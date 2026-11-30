@@ -1,65 +1,91 @@
 # Market Intelligence Agent — Guide français
 
-**Un point de départ partageable pour créer son propre agent de veille financière.**
+**Reproduire un rapport quotidien de veille macro-financière par recherche web directe, puis le valider et le publier en PDF A4.**
 
-Ce dépôt décrit une architecture **reproductible** inspirée du fonctionnement observable des rapports Market Intelligence : collecte, provenance, validation, analyse, scénarios, portefeuille facultatif, rendu PDF et export JSON.
+La méthode de référence est documentée dans [docs/METHODE_WEB_DU_VENDREDI.md](docs/METHODE_WEB_DU_VENDREDI.md). Le prompt prêt à l'emploi est dans [prompts/market_intelligence_fr.md](prompts/market_intelligence_fr.md).
 
-**Ce n'est pas une copie du fonctionnement interne de ChatGPT** : pas de raisonnement caché, pas de prompts système confidentiels, pas de moteur de recherche propriétaire, pas de clés API personnelles.
+## Périmètre réel
 
-## Ce qui est déjà utilisable
+Le processus repose sur la recherche web et la navigation ordinaires de l'assistant : requêtes ciblées, consultation des pages publiques, vérification des dates et fuseaux, recoupement des chiffres, lecture des publications officielles et de la presse financière, analyse et rédaction.
 
-- Un programme Python qui reçoit une photographie structurée du marché, en vérifie les dates, les sources et les types d'affirmation ;
-- Un contrôle des poids de portefeuille et du rapprochement valeur liquidative / titres / liquidités **lorsque des données réelles autorisées sont fournies** ;
-- Un PDF A4 structuré en sept rubriques et un JSON consommable par d'autres projets ;
-- Un exemple entièrement fictif, clairement marqué, et des tests automatiques GitHub Actions.
+- Pas d'API FRED/SEC/Reuters.
+- Pas de clé API, abonnement, compte ou connecteur supplémentaire.
+- Pas de scraping ni de contournement de paywall.
+- Pas d'accès IBKR : le rapport indique que le portefeuille n'est pas accessible, sauf nouvel instantané daté fourni par l'utilisateur.
+- Pas d'exécution d'ordres.
 
-## Installation
+**Le navigateur/recherche web est utilisé par l'assistant, pas par le code Python du dépôt.** Le code intervient après la recherche pour vérifier la structure et la provenance du snapshot, puis générer le PDF et le JSON. Une exécution du CLI seule ne collecte aucune cotation ni actualité.
 
-Sur Windows ou Linux (Python 3.11 minimum) :
+## Workflow recommandé
 
-    git clone https://github.com/Medbouz1/market-intelligence-agent.git
-    cd market-intelligence-agent
-    python -m venv .venv
-    # Activer l'environnement virtuel :
-    # Windows : .venv\Scripts\activate
-    # Linux/macOS : source .venv/bin/activate
-    python -m pip install -e .
-    market-intelligence --input examples/demo_snapshot.json --out reports --allow-synthetic
+### 1. Préparer l'espace de recherche
 
-Le programme crée deux fichiers dans le répertoire reports : un PDF et un JSON. **Les prix du fichier de démonstration sont inventés uniquement pour tester le logiciel.** Ils ne doivent jamais être interprétés comme des cotations.
+Python 3.11+ :
 
-## Comment construire son propre agent, étape par étape
+```bash
+git clone https://github.com/Medbouz1/market-intelligence-agent.git
+cd market-intelligence-agent
+python -m venv .venv
+# Windows : .venv\\Scripts\\activate
+# Linux/macOS : source .venv/bin/activate
+python -m pip install -e .
+python tools/new_research_workspace.py --date YYYY-MM-DD
+```
 
-1. **Copier le prompt public** du dossier prompts dans son assistant préféré. Ce prompt donne la structure d'un rapport institutionnel français.
-2. **Choisir les sources de données** dans le [registre permanent des sources](SOURCES_REGISTRY.md), qui décrit les sources primaires et secondaires, leur fréquence, leur fuseau, leur vérification et leur statut.
-3. **Écrire un adaptateur** qui collecte les données et fournit le JSON attendu (l'exemple contient la structure des champs). Toutes les valeurs réelles exigent source URL et horodatage.
-4. **Vérifier le résultat** avec le moteur Python, qui refuse les cours sans preuve, les heures futures et les compositions IBKR non disponibles.
-5. **Créer le PDF et le JSON**. La génération elle-même ne nécessite pas un abonnement LLM.
-6. **Automatiser** à 08 h Europe/Paris les jours ouvrés, sur GitHub Actions, un serveur, un orchestrateur, ou via une tâche planifiée de son assistant si son environnement autorise la génération de fichiers. La planification n'est pas activée automatiquement par le dépôt.
-7. **Brancher un courtier uniquement si nécessaire et avec autorisation en lecture seule.** Ne jamais publier ses positions ni ses identifiants dans GitHub.
+Le script, écrit avec la bibliothèque standard Python, crée :
 
-## Ce qui reste à développer
+- `research/YYYY-MM-DD/research_log.md` : journal des pages réellement consultées ;
+- `research/YYYY-MM-DD/snapshot.json` : structure de données à remplir après vérification.
 
-Le projet v0.1 n'interroge pas encore automatiquement les marchés, ne lit pas le compte IBKR et n'écrit pas tout seul une analyse d'actualité à partir d'un LLM. Une installation seule **ne** produit donc **pas** de véritable édition du jour.
+Il ne fait aucune requête réseau et ne remplit aucune valeur de marché.
 
-Ces modules figurent dans ROADMAP.md. Un système complet exige aussi un budget API éventuel, des licences de données, du contrôle qualité et un journal de corrections.
+### 2. Effectuer la recherche web
 
-## Usage avec Alpha Lab / Quorum AI
+Copier le prompt [prompts/market_intelligence_fr.md](prompts/market_intelligence_fr.md) dans l'assistant disposant d'une recherche web. Suivre les étapes de [la méthode du vendredi](docs/METHODE_WEB_DU_VENDREDI.md) : indices, taux, devises, matières premières, macroéconomie, actualité et résultats d'entreprises.
 
-Le JSON du rapport est conçu comme **contexte de recherche** : observations macro, risques, dates, sources, fenêtres temporelles. Il pourra alimenter des études d'allocation, de volatilité, de réactions aux événements ou de sensibilité aux taux et à l'énergie.
+Priorité aux sources primaires (administrateurs d'indices, banques centrales, Trésors, instituts statistiques, émetteurs), puis recoupement par Reuters accessible et autres médias financiers. Yahoo Finance, Investing.com et Boursorama peuvent servir de recoupement, pas de preuve primaire universelle.
 
-Il **ne constitue pas** un signal d'achat/vente. L'intégration aux dépôts privés n'a pas encore été réalisée. Le document docs/ALPHA_LAB_INTEGRATION.md décrit une interface qui exige contrôles temporels, validation de données et absence de connexion directe à la passation d'ordres.
+Chaque chiffre doit conserver son URL exacte, son horodatage, son statut (clôture, fixing, référence, intraday, différé ou indisponible), son unité et sa base de comparaison. Toute donnée absente reste indisponible.
 
-## Partager
+### 3. Construire le snapshot
 
-Lien du dépôt : https://github.com/Medbouz1/market-intelligence-agent
+Renseigner le JSON à partir des observations effectivement vérifiées. Le schéma de démonstration [examples/demo_snapshot.json](examples/demo_snapshot.json) illustre la structure, mais ses chiffres sont fictifs et ne doivent jamais être réutilisés comme données réelles.
 
-Créer sa propre copie : https://github.com/Medbouz1/market-intelligence-agent/generate
+Pour IBKR, ne pas se connecter. Utiliser le statut `inaccessible` et le message « Portefeuille IBKR non accessible pour cette édition ». Ne pas recycler de positions historiques.
 
-Licence MIT ; toute contribution doit conserver les garde-fous sur la provenance des sources, la confidentialité et les ordres.
+### 4. Contrôler et générer le PDF
 
-## Comment les informations sont collectées (Reuters, Yahoo, Investing, Boursorama, API officielles)
+```bash
+python -m unittest discover -s tests -v
+python -m market_intelligence.cli --input research/YYYY-MM-DD/snapshot.json --out reports/YYYY-MM-DD
+```
 
-Le [registre permanent des sources](SOURCES_REGISTRY.md) est le catalogue de référence. Le guide [Collecte automatique et vérification des sources](docs/COLLECTE_AUTOMATISEE.md) explique les méthodes de recherche, les limites juridiques des quatre plateformes, les API BCE/FRED/BLS/BEA/Treasury et la stratégie de validation. Un [exemple Python EUR/USD via la BCE](examples/ecb_eurusd.py) est fourni.
+Le programme vérifie les champs, les sources, les horodatages, les statuts et les trois risques/événements, puis produit un PDF A4 et un JSON. Il ne recherche pas les données à la place de l'assistant.
 
-**Important :** la présence de ces documents ne signifie pas que le dépôt dispose déjà de connecteurs de production aux quatre sites. Les données de marché doivent provenir de sources officielles ou autorisées, et chaque source nécessite une vérification des droits d'utilisation.
+### 5. Vérifier le livrable
+
+Ouvrir le PDF et contrôler les sept sections, les tableaux, les sources, les dates, les avertissements, la pagination et la cohérence avec le snapshot. Si le PDF ne peut pas être vérifié, fournir le rapport en texte et le signaler ; ne jamais présenter une maquette comme un rapport terminé.
+
+## Structure du rapport
+
+1. Synthèse exécutive.
+2. Tableau marchés : S&P 500, Nasdaq 100, CAC 40, Euro Stoxx 50, Treasury 2Y/10Y, Bund 2Y/10Y, EUR/USD, or, Brent et WTI.
+3. Analyse macroéconomique et financière, avec séparation des faits, explications attribuées et hypothèses.
+4. Trois risques majeurs et scénarios conditionnels.
+5. Trois événements prioritaires à venir, horaires et fuseaux vérifiés.
+6. Sources effectivement consultées.
+7. Impact portefeuille IBKR (inaccessible par défaut).
+
+## Sources et contrôles
+
+- [Registre permanent des sources](SOURCES_REGISTRY.md)
+- [Méthode web détaillée du 27 novembre](docs/METHODE_WEB_DU_VENDREDI.md)
+- [Prompt opérationnel](prompts/market_intelligence_fr.md)
+- [Checklist qualité](docs/QUALITY_CHECKLIST.md)
+- [Architecture et limites](docs/ARCHITECTURE.md)
+
+Le dépôt ne donne aucun droit d'accès aux flux payants ni de redistribution. Vérifier les conditions des sources consultées, respecter les paywalls et ne jamais prétendre qu'une donnée est temps réel sans preuve.
+
+## Sécurité et usage
+
+Ne jamais committer identifiants, tokens, cookies, relevés IBKR ou positions privées. Le rapport est un document de recherche, pas un conseil en investissement ni un signal d'achat/vente. Aucune connexion courtier et aucun ordre ne sont autorisés.
