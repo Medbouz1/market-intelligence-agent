@@ -31,7 +31,8 @@ def build_snapshot(report_date: str) -> dict:
             "period_start": None,
             "period_end": cutoff.isoformat(),
         },
-        "synthetic": False,
+        # Keep draft templates blocked by the CLI until real research is complete.
+        "synthetic": True,
         "sources": [],
         "summary": [],
         "markets": [
@@ -122,7 +123,6 @@ def main() -> None:
         help="Report date YYYY-MM-DD (default: today in Europe/Paris)")
     parser.add_argument("--out", type=Path, default=Path("research"))
     args = parser.parse_args()
-    # Validate date and timezone conversion before creating files.
     datetime.strptime(args.date, "%Y-%m-%d")
     folder = args.out / args.date
     folder.mkdir(parents=True, exist_ok=True)
@@ -137,6 +137,7 @@ def main() -> None:
     print(f"- {snapshot_path}")
     print(f"- {log_path}")
     print("No market data was fetched. Populate only from sources actually consulted.")
+    print("After completing and verifying all real research, set synthetic=false.")
 
 
 if __name__ == "__main__":
