@@ -27,7 +27,7 @@ python -m pip install -e .
 python tools/new_research_workspace.py --date YYYY-MM-DD
 ```
 
-The workspace generator uses only the Python standard library. It creates a blank research log and JSON snapshot template; it does not fetch prices, news or macro data.
+The workspace generator uses only the Python standard library. It creates a blank research log and JSON snapshot template; it does not fetch prices, news or macro data. The draft snapshot is marked `synthetic=true` and the CLI blocks publication until the assistant has completed and verified real research and the field is changed to `false`.
 
 After the assistant has completed web research and populated the snapshot:
 
