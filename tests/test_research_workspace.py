@@ -1,0 +1,36 @@
+import importlib.util
+from pathlib import Path
+import unittest
+
+SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "new_research_workspace.py"
+SPEC = importlib.util.spec_from_file_location("new_research_workspace", SCRIPT)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+
+
+class ResearchWorkspaceTests(unittest.TestCase):
+    def test_snapshot_has_all_required_market_slots(self):
+        snapshot = MODULE.build_snapshot("2026-11-30")
+        self.assertEqual(len(snapshot["markets"]), 12)
+        self.assertTrue(all(row["status"] == "unavailable" for row in snapshot["markets"]))
+        self.assertTrue(all(row["value"] is None for row in snapshot["markets"]))
+
+    def test_snapshot_never_fabricates_portfolio_access(self):
+        snapshot = MODULE.build_snapshot("2026-11-30")
+        self.assertEqual(snapshot["portfolio"]["status"], "inaccessible")
+        self.assertIsNone(snapshot["portfolio"]["nav"])
+        self.assertEqual(snapshot["portfolio"]["positions"], [])
+
+    def test_cutoff_uses_paris_timezone(self):
+        snapshot = MODULE.build_snapshot("2026-11-30")
+        self.assertEqual(snapshot["edition"]["timezone"], "Europe/Paris")
+        self.assertIn("+01:00", snapshot["edition"]["asof"])
+
+    def test_research_log_is_only_a_blank_evidence_ledger(self):
+        log = MODULE.build_log("2026-11-30")
+        self.assertIn("Sources effectivement consultées", log)
+        self.assertIn("Ne pas se connecter à IBKR", log)
+
+
+if __name__ == "__main__":
+    unittest.main()
