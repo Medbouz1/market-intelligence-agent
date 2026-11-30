@@ -1,40 +1,62 @@
-# Architecture — what this framework does and does not do
+# Architecture — Friday web research method
 
-The daily Market Intelligence assistant built in ChatGPT uses tools available inside that environment. This repo does not reproduce model internals, hidden system instructions, private reasoning, or proprietary tools.
+## Operating model
 
-This independently implemented framework accepts a structured JSON snapshot produced by a collector or human analyst.
+The active Market Intelligence workflow is the manual web-research process documented in [METHODE_WEB_DU_VENDREDI.md](METHODE_WEB_DU_VENDREDI.md) and enforced by [the public prompt](../prompts/market_intelligence_fr.md).
 
-    Official exchanges / Treasury / ECB / issuers / reputable press
-                         |
-                Pluggable collectors (future)
-                         |
-              timestamped snapshot + URLs
-                         |
-              Deterministic validation gate
-                         |
-             Editorial fact / interpretation / hypothesis
-                         |
-              Optional read-only portfolio snapshot
-                         |
-                      PDF + JSON
-                         |
-              Research-only Alpha Lab / Quorum AI
+    Assistant web search + browser
+                |
+      Open public source pages
+                |
+      Evidence log + exact URLs
+                |
+      Cross-check / timestamp / status
+                |
+      Facts vs attributed explanations vs hypotheses
+                |
+      Structured JSON snapshot
+                |
+      Deterministic validation gate
+                |
+      A4 PDF + JSON
+                |
+      Research-only downstream use
 
-### Non-negotiable controls
+The assistant uses only the ordinary web search and browser capabilities available in its session. This repository does not reproduce those browser capabilities or access hidden model internals.
 
-- Market observations must be dated, source-linked and not later than report cutoff.
-- A value that is unavailable must be null and explicitly marked unavailable.
-- At 08:00 Paris, use US previous-day closes, not imaginary European intraday figures.
-- Do not conflate fixing, intraday, close, delayed or daily reference.
-- Market explanations must be attributed to a source; hypotheses are distinguished.
-- NAV must be reconciled against positions + cash, and discrepancies shown.
-- ETF domicile is not ultimate economic exposure. Constituents need independently dated look-through sources.
-- No account numbers, API tokens or actual private positions in public examples.
+## What the code does
 
-### Implemented
+- Creates a dated blank research workspace (standard-library Python only).
+- Validates a structured snapshot supplied by the assistant/researcher.
+- Checks source references, ISO timestamps, cutoff, market statuses, risks/events and portfolio status.
+- Calculates portfolio weights/reconciliation only when a current, dated and authorized snapshot is explicitly supplied.
+- Generates PDF and JSON from the validated report.
 
-This version supplies a basic offline snapshot validator and PDF/JSON renderer. It is not yet a fully automated news or market data pipeline.
+## What the code does not do
 
-### To operate every morning
+- It does not fetch market quotes, macro releases or news.
+- It does not call FRED, SEC, Reuters or other external data APIs.
+- It does not scrape pages, bypass paywalls or access licensed feeds.
+- It does not connect to IBKR or any broker.
+- It does not place orders or execute portfolio actions.
+- It does not schedule or distribute daily reports by itself.
 
-Deploy your own scheduler with Europe/Paris time zone, configure data collectors with their own authorized API access, save immutable dated snapshots, then run the CLI. Do not schedule a synthetic demo as a public live report.
+## Non-negotiable controls
+
+- Market observations must be dated, source-linked and no later than the report cutoff.
+- Unavailable values remain null and explicitly marked unavailable.
+- Distinguish close, fixing, reference, intraday and delayed observations.
+- Explanations must be attributed; hypotheses must be conditional.
+- Never use old holdings as current positions.
+- Do not expose account identifiers, tokens, cookies or private financial records.
+- No trading actions.
+
+## Run
+
+```bash
+python tools/new_research_workspace.py --date YYYY-MM-DD
+python -m unittest discover -s tests -v
+python -m market_intelligence.cli --input research/YYYY-MM-DD/snapshot.json --out reports/YYYY-MM-DD
+```
+
+The workspace script creates templates only. It performs no network requests. The report is only as reliable as the evidence entered into the snapshot.
