@@ -14,30 +14,35 @@ Le processus repose sur la recherche web et la navigation ordinaires de l'assist
 - Pas d'accès IBKR : le rapport indique que le portefeuille n'est pas accessible, sauf nouvel instantané daté fourni par l'utilisateur.
 - Pas d'exécution d'ordres.
 
-**Le navigateur/recherche web est utilisé par l'assistant, pas par le code Python du dépôt.** Le code intervient après la recherche pour vérifier la structure et la provenance du snapshot, puis générer le PDF et le JSON. Une exécution du CLI seule ne collecte aucune cotation ni actualité.
+**Le navigateur/recherche web est utilisé par l'assistant, pas par le code Python du dépôt.** Le code intervient après la recherche pour contrôler la provenance du snapshot, puis générer le PDF/JSON. Une exécution du CLI seule ne collecte aucune cotation ni actualité.
 
-## Workflow recommandé
+## Installation
 
-### 1. Préparer l'espace de recherche
-
-Python 3.11+ :
+Sur Windows ou Linux (Python 3.11 minimum) :
 
 ```bash
 git clone https://github.com/Medbouz1/market-intelligence-agent.git
 cd market-intelligence-agent
 python -m venv .venv
+# Activer l'environnement virtuel :
 # Windows : .venv\\Scripts\\activate
 # Linux/macOS : source .venv/bin/activate
 python -m pip install -e .
+```
+
+## Workflow quotidien
+
+### 1. Préparer l'espace de recherche
+
+```bash
 python tools/new_research_workspace.py --date YYYY-MM-DD
 ```
 
 Le script, écrit avec la bibliothèque standard Python, crée :
-
 - `research/YYYY-MM-DD/research_log.md` : journal des pages réellement consultées ;
 - `research/YYYY-MM-DD/snapshot.json` : structure de données à remplir après vérification.
 
-Il ne fait aucune requête réseau et ne remplit aucune valeur de marché.
+Il ne fait aucune requête réseau et ne remplit aucune valeur de marché. Le snapshot commence avec `synthetic=true`, ce qui bloque volontairement sa publication.
 
 ### 2. Effectuer la recherche web
 
@@ -50,6 +55,8 @@ Chaque chiffre doit conserver son URL exacte, son horodatage, son statut (clôtu
 ### 3. Construire le snapshot
 
 Renseigner le JSON à partir des observations effectivement vérifiées. Le schéma de démonstration [examples/demo_snapshot.json](examples/demo_snapshot.json) illustre la structure, mais ses chiffres sont fictifs et ne doivent jamais être réutilisés comme données réelles.
+
+Une fois toutes les observations et sources réelles vérifiées, définir `synthetic=false`. Ne jamais le faire pour un snapshot incomplet ou contenant des valeurs de démonstration.
 
 Pour IBKR, ne pas se connecter. Utiliser le statut `inaccessible` et le message « Portefeuille IBKR non accessible pour cette édition ». Ne pas recycler de positions historiques.
 
