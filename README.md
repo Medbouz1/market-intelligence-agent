@@ -35,7 +35,8 @@ To publish a real report, provide a trusted snapshot with synthetic=false, real 
 
 - src/market_intelligence/ — validation, reconciliation, PDF exporter and CLI
 - prompts/market_intelligence_fr.md — public starting prompt
-- docs/SOURCES.md — official portals and source rules
+- SOURCES_REGISTRY.md — permanent source catalog, verification and reporting rules
+- docs/SOURCES.md — short source and provenance policy
 - docs/ARCHITECTURE.md — design and exact implemented boundaries
 - docs/ALPHA_LAB_INTEGRATION.md — research-only JSON contract
 - docs/SECURITY.md — confidentiality, IBKR and model safety
