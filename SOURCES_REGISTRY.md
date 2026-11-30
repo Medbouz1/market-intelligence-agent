@@ -1,10 +1,13 @@
 # Registre permanent des sources — Market Intelligence
 
-**Révision documentaire : 30 novembre 2026.** Ce registre est le catalogue de référence pour choisir, contrôler et citer les sources dans les rapports Market Intelligence.
+**Révision documentaire : 30 novembre 2026.** Ce registre aide à identifier les sources publiques à consulter et à vérifier pour les rapports Market Intelligence.
 
-> **Périmètre réel du dépôt :** la version 0.1 valide un snapshot fourni et produit un rapport PDF/JSON. Elle n’interroge pas ces sites automatiquement et ne dispose pas d’un flux de marché, d’un connecteur presse ou d’un accès courtier intégré. La présence d’une source ci-dessous ne signifie ni qu’elle a été consultée pour un rapport donné, ni que le dépôt possède une licence, un abonnement, une API ou des droits de redistribution. Chaque rapport doit lister les sources effectivement consultées.
+> **Méthode active :** recherche web directe et navigation ordinaire, selon [la procédure opérationnelle du 27 novembre](docs/METHODE_WEB_DU_VENDREDI.md). Ce registre est un répertoire de référence, pas une liste d'API ou de connecteurs à activer. La méthode quotidienne n'utilise aucune API FRED/SEC/Reuters, clé, compte, abonnement ou connecteur supplémentaire. Chaque rapport ne cite que les pages réellement consultées.
 
-Les heures indiquées sont celles publiées par la source ou le calendrier officiel quand elles ont été vérifiées. Quand elles ne sont pas documentées de façon stable, elles sont marquées « à relever sur la publication ». Les pages de marché peuvent différer selon l’instrument, la place, l’abonnement et le délai de cotation.
+> **Périmètre réel du dépôt :** le code valide un snapshot fourni et produit un rapport PDF/JSON. Il n'interroge pas automatiquement les sites, ne dispose pas d'un flux de marché, d'un connecteur presse ou d'un accès courtier intégré. La présence d'une source ci-dessous ne signifie ni qu'elle a été consultée pour un rapport donné, ni que le dépôt possède une licence, un abonnement, une API ou des droits de redistribution.
+
+Les heures indiquées sont celles publiées par la source ou le calendrier officiel quand elles ont été vérifiées. Quand elles ne sont pas documentées de façon stable, elles sont marquées « à relever sur la publication ». Les pages de marché peuvent différer selon l'instrument, la place, l'abonnement et le délai de cotation.
+
 
 ## Niveaux et statuts
 
