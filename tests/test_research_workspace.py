@@ -15,6 +15,10 @@ class ResearchWorkspaceTests(unittest.TestCase):
         self.assertTrue(all(row["status"] == "unavailable" for row in snapshot["markets"]))
         self.assertTrue(all(row["value"] is None for row in snapshot["markets"]))
 
+    def test_draft_snapshot_is_blocked_as_synthetic(self):
+        snapshot = MODULE.build_snapshot("2026-11-30")
+        self.assertTrue(snapshot["synthetic"])
+
     def test_snapshot_never_fabricates_portfolio_access(self):
         snapshot = MODULE.build_snapshot("2026-11-30")
         self.assertEqual(snapshot["portfolio"]["status"], "inaccessible")
