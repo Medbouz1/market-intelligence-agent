@@ -1,6 +1,6 @@
 # Market Intelligence Agent
 
-**Open-source workflow for French-language macro-financial briefings using ordinary web research, followed by deterministic validation and A4 PDF/JSON generation.**
+**Open-source workflow for French-language macro-financial briefings using ordinary web research, followed by deterministic validation and A4 PDF/JSON generation — plus, on request, a detailed single-stock analysis ([`equity_research/`](equity_research/)).**
 
 This is a public, reproducible reference implementation. It is not an export of ChatGPT's hidden instructions, private reasoning or proprietary search internals.
 
@@ -62,6 +62,12 @@ The CLI validates the supplied snapshot and creates a PDF and JSON. It is not a 
 - Browser/search automation inside this repository.
 - Broker integration or IBKR access.
 - Automatic daily scheduling or distribution.
+
+## Detailed single-stock analysis (`equity_research/`)
+
+[`equity_research/`](equity_research/) holds the institutional single-stock research method imported on 30 November 2026, with its history, from the former `equity-research-method` repository: fundamentals, valuation (multiples and three-scenario DCF), technical analysis, risk statistics, cycles, look-ahead-free backtests, 6/12-month scenarios and a BUY/HOLD/SELL conclusion. Reference example: [NVIDIA (NVDA), November 2026](equity_research/examples/NVDA_2026-11/).
+
+It is separate from the daily briefing: like the NVDA example, it collects its data with the yfinance library (Yahoo Finance), while the daily briefing keeps the web research method above. See [equity_research/README.md](equity_research/README.md) and [equity_research/METHODOLOGY.md](equity_research/METHODOLOGY.md).
 
 ## Principles
 
