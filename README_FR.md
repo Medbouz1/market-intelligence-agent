@@ -24,14 +24,13 @@ Sur Windows ou Linux (Python 3.11 minimum) :
     # Windows : .venv\Scripts\activate
     # Linux/macOS : source .venv/bin/activate
     python -m pip install -e .
-    market-intelligence --input examples/demo_snapshot.json --out reports --allow-synthetic
 
 Le programme crée deux fichiers dans le répertoire reports : un PDF et un JSON. **Les prix du fichier de démonstration sont inventés uniquement pour tester le logiciel.** Ils ne doivent jamais être interprétés comme des cotations.
 
 ## Comment construire son propre agent, étape par étape
 
 1. **Copier le prompt public** du dossier prompts dans son assistant préféré. Ce prompt donne la structure d'un rapport institutionnel français.
-2. **Choisir les sources de données** : banques centrales, bureaux statistiques, administrateurs d'indices, données des émetteurs, fournisseurs ayant les droits de diffusion. Voir docs/SOURCES.md.
+2. **Choisir les sources de données** dans le [registre permanent des sources](SOURCES_REGISTRY.md), qui décrit les sources primaires et secondaires, leur fréquence, leur fuseau, leur vérification et leur statut.
 3. **Écrire un adaptateur** qui collecte les données et fournit le JSON attendu (l'exemple contient la structure des champs). Toutes les valeurs réelles exigent source URL et horodatage.
 4. **Vérifier le résultat** avec le moteur Python, qui refuse les cours sans preuve, les heures futures et les compositions IBKR non disponibles.
 5. **Créer le PDF et le JSON**. La génération elle-même ne nécessite pas un abonnement LLM.
@@ -60,6 +59,6 @@ Licence MIT ; toute contribution doit conserver les garde-fous sur la provenance
 
 ## Comment les informations sont collectées (Reuters, Yahoo, Investing, Boursorama, API officielles)
 
-Le guide complet [Collecte automatique et vérification des sources](docs/COLLECTE_AUTOMATISEE.md) explique ce que fait une recherche web, les limites juridiques des quatre plateformes, les API BCE/FRED/BLS/BEA/Treasury et la stratégie de validation. Un [exemple Python EUR/USD via la BCE](examples/ecb_eurusd.py) est fourni.
+Le [registre permanent des sources](SOURCES_REGISTRY.md) est le catalogue de référence. Le guide [Collecte automatique et vérification des sources](docs/COLLECTE_AUTOMATISEE.md) explique les méthodes de recherche, les limites juridiques des quatre plateformes, les API BCE/FRED/BLS/BEA/Treasury et la stratégie de validation. Un [exemple Python EUR/USD via la BCE](examples/ecb_eurusd.py) est fourni.
 
 **Important :** la présence de ces documents ne signifie pas que le dépôt dispose déjà de connecteurs de production aux quatre sites. Les données de marché doivent provenir de sources officielles ou autorisées, et chaque source nécessite une vérification des droits d'utilisation.
