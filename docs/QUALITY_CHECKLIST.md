@@ -1,17 +1,21 @@
 # Checklist avant diffusion d'une édition Market Intelligence
 
 - [ ] Date et cutoff en Europe/Paris, dates de séance et changements d'heure vérifiés
-- [ ] Source HTTPS et horodatage pour chaque valeur publiée
+- [ ] Période depuis le rapport précédent correctement définie (week-end inclus le lundi)
+- [ ] Source HTTPS exacte et horodatage pour chaque valeur publiée
 - [ ] Indices : clôture officielle vs future/prémarché différenciés
 - [ ] Taux : points de base, observation, méthodologie et date
 - [ ] EUR/USD : fixing vs spot clairement distingué
-- [ ] Or / Brent / WTI : unité, contrat/spot et status explicités
-- [ ] Fact / interpretation / hypothesis séparés
-- [ ] Les interprétations causales sont attribuées aux sources ; pas de causalité inventée
-- [ ] Exactement trois risques/scénarios et trois événements importants datés
-- [ ] Portefeuille interrogé pour cette édition ou mention explicitement inaccessible
-- [ ] Si disponible : poids calculés sur la NAV, MV+cash rapprochés, cours temps réel/différé
-- [ ] Aucun identifiant, clé ou donnée personnelle dans une sortie publique
-- [ ] PDF et version structurée sont cohérents, tableaux non coupés
+- [ ] Or / Brent / WTI : unité, contrat/spot, échéance et statut explicités
+- [ ] Faits, interprétations attribuées et hypothèses séparés
+- [ ] Les interprétations causales sont attribuées ; aucune causalité inventée
+- [ ] Exactement trois risques/scénarios et trois événements prioritaires
+- [ ] Horaires des événements vérifiés sur les calendriers officiels ; fuseaux explicites
+- [ ] Aucun accès IBKR : mention « Portefeuille IBKR non accessible pour cette édition » sauf nouvel instantané daté transmis par l'utilisateur
+- [ ] Aucune position historique présentée comme actuelle
+- [ ] Si un instantané récent est fourni : poids calculés sur NAV seulement si devises et périmètre rapprochables
+- [ ] Aucun identifiant, clé, cookie ou donnée personnelle dans une sortie publique
+- [ ] PDF et version structurée cohérents, tableaux non coupés, pagination vérifiée
 - [ ] Données fictives bloquées en édition réelle
 - [ ] Aucune action de trading
+- [ ] Aucune API, clé, abonnement ou connecteur supplémentaire requis par la méthode web
