@@ -24,6 +24,7 @@ Sur Windows ou Linux (Python 3.11 minimum) :
     # Windows : .venv\Scripts\activate
     # Linux/macOS : source .venv/bin/activate
     python -m pip install -e .
+    market-intelligence --input examples/demo_snapshot.json --out reports --allow-synthetic
 
 Le programme crée deux fichiers dans le répertoire reports : un PDF et un JSON. **Les prix du fichier de démonstration sont inventés uniquement pour tester le logiciel.** Ils ne doivent jamais être interprétés comme des cotations.
 
