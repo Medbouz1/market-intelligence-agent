@@ -1,0 +1,22 @@
+,année test,stratégie,paramètres,Sharpe train
+0,2020,SMA 50/200,"{'fast': 50, 'slow': 150}",0.79
+1,2020,RSI 30/70,"{'low': 35, 'high': 70}",0.81
+2,2020,Combinée tendance+momentum+vol,"{'trend': 100, 'vol_q': 0.7, 'mom': 45}",0.89
+3,2021,SMA 50/200,"{'fast': 50, 'slow': 200}",1.14
+4,2021,RSI 30/70,"{'low': 40, 'high': 80}",1.25
+5,2021,Combinée tendance+momentum+vol,"{'trend': 200, 'vol_q': 0.9, 'mom': 45}",0.98
+6,2022,SMA 50/200,"{'fast': 50, 'slow': 200}",1.7
+7,2022,RSI 30/70,"{'low': 40, 'high': 80}",2.26
+8,2022,Combinée tendance+momentum+vol,"{'trend': 200, 'vol_q': 0.8, 'mom': 55}",1.54
+9,2023,SMA 50/200,"{'fast': 50, 'slow': 100}",1.2
+10,2023,RSI 30/70,"{'low': 25, 'high': 80}",1.17
+11,2023,Combinée tendance+momentum+vol,"{'trend': 200, 'vol_q': 0.8, 'mom': 55}",1.16
+12,2024,SMA 50/200,"{'fast': 50, 'slow': 100}",1.59
+13,2024,RSI 30/70,"{'low': 35, 'high': 80}",1.18
+14,2024,Combinée tendance+momentum+vol,"{'trend': 100, 'vol_q': 0.7, 'mom': 55}",1.38
+15,2025,SMA 50/200,"{'fast': 50, 'slow': 150}",1.57
+16,2025,RSI 30/70,"{'low': 35, 'high': 80}",1.19
+17,2025,Combinée tendance+momentum+vol,"{'trend': 100, 'vol_q': 0.8, 'mom': 55}",1.38
+18,2026,SMA 50/200,"{'fast': 50, 'slow': 100}",1.85
+19,2026,RSI 30/70,"{'low': 35, 'high': 80}",1.95
+20,2026,Combinée tendance+momentum+vol,"{'trend': 100, 'vol_q': 0.8, 'mom': 45}",1.6

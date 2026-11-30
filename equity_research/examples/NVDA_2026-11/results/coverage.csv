@@ -1,0 +1,7 @@
+état,périodes_colonnes,périodes_renseignées,première,dernière,colonnes_vides
+income_annual,5,4,2023-01-31,2026-01-31,2022-01-31
+income_quarterly,6,5,2025-07-31,2026-07-31,2026-10-31
+balance_annual,5,4,2023-01-31,2026-01-31,2022-01-31
+balance_quarterly,6,5,2025-07-31,2026-07-31,2025-04-30
+cashflow_annual,5,4,2023-01-31,2026-01-31,2022-01-31
+cashflow_quarterly,5,5,2025-07-31,2026-07-31,

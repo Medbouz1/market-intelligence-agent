@@ -83,6 +83,16 @@ Ouvrir le PDF et contrôler les sept sections, les tableaux, les sources, les da
 6. Sources effectivement consultées.
 7. Impact portefeuille IBKR (inaccessible par défaut).
 
+## Analyse détaillée d'une action (`equity_research/`)
+
+Le dossier [`equity_research/`](equity_research/) contient la méthode d'analyse financière institutionnelle d'une action, importée le 30 novembre 2026 avec son historique depuis l'ancien dépôt `equity-research-method` : fondamentaux, valorisation (multiples et DCF à trois scénarios), analyse technique, statistiques de risque, cycles, backtests sans look-ahead, scénarios à 6 et 12 mois et décision BUY / HOLD / SELL.
+
+- Méthode : [equity_research/METHODOLOGY.md](equity_research/METHODOLOGY.md)
+- Mode d'emploi : [equity_research/README.md](equity_research/README.md)
+- Exemple de référence : [NVIDIA (NVDA), novembre 2026](equity_research/examples/NVDA_2026-11/) — rapport PDF de 24 pages, notebook, 17 graphiques, données et résultats.
+
+Cette analyse est **distincte de la veille quotidienne** : comme pour l'exemple NVDA, elle collecte ses données avec la bibliothèque yfinance (Yahoo Finance), tandis que la veille suit la méthode web décrite plus haut. Ses dépendances sont dans `equity_research/requirements.txt` et ses commandes se lancent depuis le dossier `equity_research/`.
+
 ## Sources et contrôles
 
 - [Registre permanent des sources](SOURCES_REGISTRY.md)
