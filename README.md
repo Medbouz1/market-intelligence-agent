@@ -1,67 +1,70 @@
 # Market Intelligence Agent
 
-**Open-source framework for auditable institutional market briefings in French.**
+**Open-source workflow for French-language macro-financial briefings using ordinary web research, followed by deterministic validation and A4 PDF/JSON generation.**
 
-This is a public, reproducible *reference implementation*, NOT an export of ChatGPT's hidden instructions, proprietary architecture or internal reasoning.
+This is a public, reproducible reference implementation. It is not an export of ChatGPT's hidden instructions, private reasoning or proprietary search internals.
 
-**Goal:** provide a shareable starter for friends and a research-only interface to Alpha Lab / Quorum AI.
+## Active workflow
 
-## Workflow
+The daily process is documented in:
+- [Friday 27 November web research method](docs/METHODE_WEB_DU_VENDREDI.md)
+- [Operational French prompt](prompts/market_intelligence_fr.md)
+- [French setup guide](README_FR.md)
+- [Permanent source registry](SOURCES_REGISTRY.md)
 
-1. Collect prices, yields, FX, commodities, macro releases and issuer publications from trusted sources.
-2. Preserve URL, timestamp, timezone, observation status and comparison basis for every number.
-3. Validate the snapshot. Never fill missing information with a guess.
-4. Distinguish fact, sourced interpretation and conditional hypothesis.
-5. Attempt portfolio reading only with explicit read-only access; never reuse old positions as current.
-6. Export an A4 PDF and normalized JSON; never produce trading orders.
-7. Feed verified observations (not trading decisions) to research systems.
+The assistant performs targeted web searches, opens public pages, verifies timestamps and source status, cross-checks figures, attributes explanations and separates facts from hypotheses.
+
+**No FRED/SEC/Reuters APIs, API keys, extra accounts, subscriptions or connectors are required or used by this workflow.** No scraping or paywall bypass. No IBKR access. No trading orders.
 
 ## Setup (Python 3.11+)
 
-    git clone https://github.com/Medbouz1/market-intelligence-agent.git
-    cd market-intelligence-agent
-    python -m venv .venv
-    # Activate the environment, then:
-    python -m pip install -e .
-    market-intelligence --input examples/demo_snapshot.json --out reports --allow-synthetic
+```bash
+git clone https://github.com/Medbouz1/market-intelligence-agent.git
+cd market-intelligence-agent
+python -m venv .venv
+# Activate the environment, then:
+python -m pip install -e .
+python tools/new_research_workspace.py --date YYYY-MM-DD
+```
 
-Output files: reports/market_intelligence.pdf and reports/market_intelligence.json.
+The workspace generator uses only the Python standard library. It creates a blank research log and JSON snapshot template; it does not fetch prices, news or macro data.
 
-**Demo data are entirely fictional. They must not be published as real financial prices.** The CLI refuses synthetic snapshots unless --allow-synthetic is explicitly passed.
+After the assistant has completed web research and populated the snapshot:
 
-To publish a real report, provide a trusted snapshot with synthetic=false, real source URLs, timestamps and citations. No built-in live quote provider or IBKR connection is claimed in v0.1.
+```bash
+python -m unittest discover -s tests -v
+python -m market_intelligence.cli --input research/YYYY-MM-DD/snapshot.json --out reports/YYYY-MM-DD
+```
 
-## Repository map
+The CLI validates the supplied snapshot and creates a PDF and JSON. It is not a live market-data collector.
 
-- src/market_intelligence/ — validation, reconciliation, PDF exporter and CLI
-- prompts/market_intelligence_fr.md — public starting prompt
-- SOURCES_REGISTRY.md — permanent source catalog, verification and reporting rules
-- docs/SOURCES.md — short source and provenance policy
-- docs/ARCHITECTURE.md — design and exact implemented boundaries
-- docs/ALPHA_LAB_INTEGRATION.md — research-only JSON contract
-- docs/SECURITY.md — confidentiality, IBKR and model safety
-- examples/ — explicitly synthetic input
-- tests/ — automated verification
-- ROADMAP.md — work remaining before production
+## Report structure
 
-## Status: implemented vs planned
+1. Executive summary.
+2. S&P 500, Nasdaq 100, CAC 40, EURO STOXX 50, U.S. Treasury 2Y/10Y, German Bund 2Y/10Y, EUR/USD, gold, Brent and WTI.
+3. Macro and financial analysis with facts, attributed explanations and hypotheses separated.
+4. Three major risks and conditional scenarios.
+5. Three upcoming events with verified dates, times and time zones.
+6. Sources actually consulted.
+7. IBKR portfolio impact — inaccessible by default; no broker connection.
 
-| Area | Status |
-|---|---|
-| Source, cutoff, quote-status checks | Implemented |
-| Reject synthetic reports by default | Implemented |
-| PDF + JSON generation from a provided snapshot | Implemented |
-| NAV/positions weights and reconciliation, when data supplied | Implemented |
-| Offline unit tests | Implemented |
-| Live market data ingestion | NOT integrated |
-| LLM news research and fact-checking | NOT integrated |
-| IBKR authentication and read-only connector | NOT integrated |
-| Automatic daily delivery at 08:00 Europe/Paris | NOT deployed |
-| Actual Quorum AI integration | Contract only |
+## Implemented
 
-## Design principles
+- Dated blank research workspace generator.
+- Snapshot validation and provenance checks.
+- Portfolio reconciliation only for a newly supplied, dated and authorized snapshot.
+- A4 PDF and JSON generation.
+- Unit tests and GitHub Actions test workflow.
 
-**No invented numbers. No unsourced causality. No orders. No secrets.**
+## Not implemented
 
-Public template: [Use this template](https://github.com/Medbouz1/market-intelligence-agent/generate).
-MIT licensed. Contributions and tests welcome.
+- Automatic market-data or news collection.
+- Browser/search automation inside this repository.
+- Broker integration or IBKR access.
+- Automatic daily scheduling or distribution.
+
+## Principles
+
+**No invented numbers. No unsourced causality. No stale holdings presented as current. No secrets. No orders.**
+
+MIT licensed. See [SECURITY.md](docs/SECURITY.md).
