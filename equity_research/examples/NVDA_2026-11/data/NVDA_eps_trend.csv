@@ -1,0 +1,5 @@
+period,current,7daysAgo,30daysAgo,60daysAgo,90daysAgo,currency,methodology
+0q,2.87956,2.88028,2.74622,2.74295,2.74567,USD,normalized
++1q,3.32477,3.33029,3.20003,3.17003,3.17571,USD,normalized
+0y,9.67246,9.66925,9.31242,9.30713,9.28846,USD,normalized
++1y,16.60528,15.90883,15.9146,15.68263,12.99922,USD,normalized

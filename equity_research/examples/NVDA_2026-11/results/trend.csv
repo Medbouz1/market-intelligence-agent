@@ -1,0 +1,4 @@
+,date,clôture,SMA50,SMA200,pente_SMA_lente_%,ADX,+DI,-DI,RSI14,score_0_4,tendance,SMA10,SMA40,SMA6,SMA12
+Journalier (SMA50/200),2026-11-27,150.49,202.28,202.68,-0.33,47.2,17.4,39.8,38.1,0,Baissière,,,,
+Hebdomadaire (SMA10/40 ≈ 50/200 j),2026-11-23,150.49,,,-1.51,25.1,13.7,34.5,35.7,0,Baissière,194.35,201.06,,
+Mensuel (SMA6/12),2026-11-01,150.49,,,2.81,43.2,21.6,22.8,45.9,2,Neutre,,,200.86,195.42

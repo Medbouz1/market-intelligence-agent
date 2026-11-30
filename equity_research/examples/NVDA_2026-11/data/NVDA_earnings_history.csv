@@ -1,0 +1,5 @@
+quarter,epsActual,epsEstimate,epsDifference,surprisePercent,methodology
+2026-01-31,1.62,1.53812,0.08,0.053200003,normalized
+2026-04-30,1.87,1.77191,0.1,0.0554,normalized
+2026-07-31,2.22,2.09113,0.13,0.0616,normalized
+2026-10-31,2.68,2.47313,0.21,0.0836,normalized
