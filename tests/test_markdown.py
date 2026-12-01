@@ -24,28 +24,34 @@ class TestMarkdown(unittest.TestCase):
 
     def test_header_lines(self):
         lines = render_markdown(R).splitlines()
-        self.assertEqual(lines[2], "Lundi 16 novembre 2026 · édition de 8h00, heure de Paris")
+        self.assertEqual(lines[2], "Lundi 16 novembre 2026 · heure de Paris")
+        self.assertEqual(lines[3], "Données arrêtées à 8h00")          # no collection window in 0.2
+        self.assertIn("Recherche terminée à 8h20", lines)
+        self.assertNotIn("édition de 8h00", "\n".join(lines))
         self.assertIn("Période couverte : depuis l'édition du vendredi 13 novembre (8h00)", lines)
         self.assertIn("> DONNÉES FICTIVES — démonstration", lines)
         real = copy.deepcopy(R)
         real["synthetic"] = False
         self.assertNotIn("DONNÉES FICTIVES", render_markdown(real))
 
-    def test_sections_in_order(self):
+    def test_parts_in_order(self):
         md = render_markdown(R)
-        heads = ["## L'essentiel", "### Diagnostic du matin", "### Météo des marchés",
-                 "### Ce matin avant 8h", "### Le rendez-vous clé du jour", "### Valeurs à suivre aujourd'hui",
-                 "## 1. Synthèse exécutive", "## 2. Tableau des marchés",
-                 "## 3. Analyse macroéconomique et financière", "## 4. Trois risques majeurs et scénarios",
-                 "## 5. Agenda", "## 6. Sources consultées", "## 7. Impact sur le portefeuille IBKR"]
+        heads = ["## 1. Tableau de bord", "### Diagnostic du matin", "### Météo des marchés",
+                 "### Les 12 marchés suivis", "### Ce matin avant 8h00", "### Le rendez-vous clé du jour",
+                 "### Valeurs à suivre aujourd'hui",
+                 "## 2. Intelligence macroéconomique", "### Analyse par zone et par thème",
+                 "## 3. Analyse cross-asset", "### Mouvements du jour",
+                 "## 4. Risques et scénarios", "## 5. Secteurs, valeurs et portefeuille", "### Registres",
+                 "### Portefeuille", "## 6. Agenda, sources et limites", "### Agenda",
+                 "### Provenance des marchés", "### Sources consultées", "### Limites des données",
+                 "### Calendrier de l'édition"]
         positions = [md.index("\n" + h + "\n") for h in heads]
         self.assertEqual(positions, sorted(positions))
-        self.assertIn("\n### 3.1 États-Unis\n", md)
-        self.assertIn("\n### 3.3 Autres faits\n", md)
-        self.assertIn("\n### 1. Inflation\n", md)
+        self.assertIn("\n#### États-Unis\n", md)
+        self.assertIn("\n#### Autres faits\n", md)
+        self.assertIn("\n### 4.1 Inflation\n", md)
         self.assertNotIn("Contrôles automatiques", md)
-        self.assertNotIn("### Les 12 marchés suivis", md)
-        self.assertEqual(md.count("| Marché | Niveau | Variation | Statut | Source |"), 1)
+        self.assertEqual(md.count("| S&P 500 | 1" + NB + "000,00 |"), 1)      # one level, one place
 
     def test_arrows_and_signs(self):
         md = render_markdown(R)
@@ -53,8 +59,8 @@ class TestMarkdown(unittest.TestCase):
         self.assertIn("- Or : – Indisponible", md)
         self.assertIn("- Nikkei 225 : ▲ +1,50" + NB + "% — 38" + NB + "000 · Tokyo, en séance", md)
         self.assertIn("| S&P 500 | 1" + NB + "000,00 | ▲ +0,65" + NB + "% (+6,46" + NB + "pts) | Clôture 13/11 | "
-                      "[Agrégateur fictif](https://example.org/quotes) |", md)
-        self.assertIn("| WTI | Indisponible | – | Non vérifié | – |", md)
+                      "13/11 22h00 | – | [Agrégateur fictif](https://example.org/quotes) |", md)
+        self.assertIn("| WTI | Indisponible | – | Non vérifié | – | – | – |", md)
         self.assertIn("- **Société B (fictive)** ▼ " + M + "3,1" + NB + "% vendredi — EXEMPLE FICTIF : avertissement sur ses marges.",
                       md)
         self.assertIn("- ▼ Scénario défavorable : Nouvelle surprise haussière", md)
@@ -71,9 +77,9 @@ class TestMarkdown(unittest.TestCase):
         self.assertIn("- **18 nov.** Ventes au détail fictives aux États-Unis (EXEMPLE) — 14h30 (heure de Paris)", md)
         self.assertIn("Autres rendez-vous : Production industrielle fictive (EXEMPLE) (17/11) · "
                       "Indice fictif des directeurs d'achat (EXEMPLE) (01/12)", md)
-        self.assertIn("### Sources officielles\n- **Banque centrale fictive** — "
+        self.assertIn("#### Sources officielles\n- **Banque centrale fictive** — "
                       "[Communiqué de démonstration](https://example.org/official)", md)
-        self.assertIn("- **Or** : EXEMPLE FICTIF : valeur du matin", md)
+        self.assertIn("| EXEMPLE FICTIF : valeur du matin", md)               # note in the provenance table
         self.assertIn("Signal transversal à surveiller (hypothèse) : EXEMPLE : si le dollar", md)
         self.assertIn("contrat de décembre\n\nSources : [Agrégateur fictif](https://example.org/quotes)\n", md)
 
@@ -84,9 +90,9 @@ class TestMarkdown(unittest.TestCase):
 
     def test_v01_markdown(self):
         md = render_markdown(build_report(strip_v02(DEMO)))
-        self.assertIn("\n## 1. Synthèse exécutive\n", md)
-        self.assertNotIn("## L'essentiel", md)
-        self.assertEqual(md.count("| Marché | Niveau | Variation | Statut | Source |"), 1)
+        self.assertIn("\n## 3. Analyse cross-asset\n\n### Mouvements du jour\n", md)
+        self.assertIn("\n## 1. Tableau de bord\n\n### Les 12 marchés suivis\n", md)
+        self.assertEqual(md.count("| S&P 500 | 1" + NB + "000,00 |"), 1)
         for absent in ("### Diagnostic du matin", "### Météo des marchés", "### Ce matin avant 8h",
                        "rendez-vous clé", "### Valeurs à suivre"):
             self.assertNotIn(absent, md)
@@ -101,7 +107,7 @@ class TestMarkdown(unittest.TestCase):
         snap = copy.deepcopy(DEMO)
         next(m for m in snap["markets"] if m["instrument"] == "S&P 500")["change_value"] = 65
         md = render_markdown(build_report(snap))
-        self.assertIn("\n## Contrôles automatiques\n- S&P 500 : variation inhabituelle", md)
+        self.assertIn("\n### Contrôles automatiques\n- S&P 500 : variation inhabituelle", md)
 
     def test_cli_writes_three_files(self):
         with tempfile.TemporaryDirectory() as tmp:

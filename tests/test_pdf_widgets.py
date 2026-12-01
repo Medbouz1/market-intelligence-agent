@@ -7,19 +7,25 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
 
 from market_intelligence.engine import build_report
+from market_intelligence.fmt import NB
 from market_intelligence.fonts import register_fonts
 from market_intelligence.pdf_widgets import (
-    AMB, Bars, Chips, Tiles, Timeline, assign_lanes, draw_arrow, fit_text,
+    AMB, CONFIDENCE, Bars, Chips, Tiles, Timeline, assign_lanes, draw_arrow, fit_text, tile_when,
 )
-from market_intelligence.view import build_view
+from market_intelligence.view import CALCULATED, build_view
 
-from tests.helpers import DEMO
+from tests.helpers import DEMO, DEMO_V3_FULL
 
 F = register_fonts()
 HELV = register_fonts(candidates=[])
 R = build_report(DEMO)
 V = build_view(R)
+V3 = build_view(build_report(copy.deepcopy(DEMO_V3_FULL)))
 ARROWS = set("▲▼►")
+
+
+def row(view, title):
+    return next(r["tiles"] for r in view["tile_rows"] if r["title"] == title)
 
 
 class RecordingCanvas(Canvas):
@@ -90,29 +96,87 @@ class TestLanes(unittest.TestCase):
         self.assertEqual(assign_lanes([0, 30 + 1 * mm], [30, 30], gap=1 * mm), [0, 0])
 
 
-class TestWidgets(unittest.TestCase):
-    def test_tiles_height_three_rows(self):
+class TestTileWhen(unittest.TestCase):
+    def test_status_gets_the_paris_observation_time(self):
+        self.assertEqual(tile_when({"status_text": "Clôture 30/11", "observed_text": "30/11 22h00"}),
+                         "Clôture 30/11 22h00")
+        self.assertEqual(tile_when({"status_text": "Fixing BCE 13/11", "observed_text": "13/11 22h00"}),
+                         "Fixing BCE 13/11 22h00")
+
+    def test_time_never_written_twice(self):
+        self.assertEqual(tile_when({"status_text": "Séance 01/12 07:30", "observed_text": "01/12 7h30"}),
+                         "Séance 01/12 07:30")
+        self.assertEqual(tile_when({"status_text": "Clôture 30/11", "observed_text": "30/11"}), "Clôture 30/11")
+
+    def test_other_day_or_no_time(self):
+        self.assertEqual(tile_when({"status_text": "Clôture", "observed_text": "30/11 22h00"}),
+                         "Clôture · 30/11 22h00")
+        self.assertEqual(tile_when({"status_text": "Non vérifié", "observed_text": None}), "Non vérifié")
+
+
+class TestTiles(unittest.TestCase):
+    def test_row_height_grows_only_for_the_extra_lines(self):
+        plain = Tiles(row(V, "Actions"), 182 * mm, F, cols=4)
+        self.assertAlmostEqual(plain.wrap(182 * mm, 500 * mm)[1], Tiles.HEIGHT, places=1)
+        titled = Tiles(row(V, "Actions"), 182 * mm, F, cols=4, title="Actions")
+        self.assertAlmostEqual(titled.wrap(182 * mm, 500 * mm)[1], Tiles.HEIGHT + Tiles.TITLE, places=1)
+        extra = Tiles(row(V3, "Actions"), 182 * mm, F, cols=4)          # S&P 500 has 1-week and 1-month changes
+        self.assertAlmostEqual(extra.wrap(182 * mm, 500 * mm)[1], Tiles.HEIGHT + Tiles.EXTRA, places=1)
+        dense = Tiles(row(V, "Actions"), 182 * mm, F, cols=4, dense=True)
+        self.assertLess(dense.wrap(182 * mm, 500 * mm)[1], Tiles.HEIGHT)
+
+    def test_grid_of_twelve_still_supported(self):
         w, h = Tiles(V["tiles"], 182 * mm, F).wrap(182 * mm, 500 * mm)
-        self.assertAlmostEqual(h, 3 * 20.5 * mm + 2 * 2.6 * mm, places=1)
+        self.assertAlmostEqual(h, 3 * Tiles.HEIGHT + 2 * Tiles.GAP, places=1)
 
     def test_tiles_draw_values_and_vector_arrows(self):
         texts = [t for t, _, _ in render(Tiles(V["tiles"], 182 * mm, F))]
         self.assertIn("Treasury 2 ans", texts)
         self.assertIn("Indisponible", texts)
-        self.assertIn("Fixing BCE 13/11", texts)
+        self.assertIn("Fixing BCE 13/11 22h00", texts)
         self.assertFalse(any(ARROWS & set(t) for t in texts))
+
+    def test_row_title_drawn(self):
+        texts = [t for t, _, _ in render(Tiles(row(V3, "Taux et devises"), 182 * mm, F, cols=5,
+                                               title="Taux et devises"))]
+        self.assertEqual(texts[0], "TAUX ET DEVISES")
+
+    def test_confidence_badge_class_time_and_calculated(self):
+        texts = [t for t, _, _ in render(Tiles(row(V3, "Actions"), 182 * mm, F, cols=4))]
+        self.assertIn("élevée", texts)                                   # S&P 500: two independent origins
+        self.assertIn("moyenne", texts)
+        self.assertIn("Clôture 30/11 22h00 · agence", texts)
+        self.assertIn(CALCULATED, texts)                                 # Euro Stoxx 50 change is computed
+        self.assertIn("1 sem. +1,80" + NB + "% · 1 mois +3,10" + NB + "%", texts)
+        self.assertEqual(texts.count(CALCULATED), 1)
+        self.assertEqual(set(CONFIDENCE), {"élevée", "moyenne", "faible"})
+
+    def test_unavailable_tile_has_no_badge(self):
+        texts = [t for t, _, _ in render(Tiles(row(V3, "Matières premières"), 182 * mm, F, cols=3))]
+        self.assertIn("faible", texts)                                   # Gold: contradicted, gap documented
+        self.assertIn("Indisponible", texts)                             # WTI
+        self.assertEqual(sum(t in CONFIDENCE for t in texts), 2)
 
     def test_long_tile_text_is_truncated(self):
         tiles = copy.deepcopy(V["tiles"])
         tiles[0]["label"] = "Un nom de marché beaucoup trop long pour sa tuile"
         tiles[0]["status_text"] = "Un libellé de statut lui aussi bien trop long pour la place"
         drawn = render(Tiles(tiles, 182 * mm, F))
-        tile_w = (182 * mm - 3 * 2.6 * mm) / 4
+        tile_w = (182 * mm - 3 * Tiles.GAP) / 4
         long = [(t, f, s) for t, f, s in drawn if t.endswith("…")]
         self.assertEqual(len(long), 2)
         for t, f, s in long:
-            self.assertLess(stringWidth(t, f, s), tile_w - 3.6 * mm)
+            self.assertLess(stringWidth(t, f, s), tile_w - 3.4 * mm)
 
+    def test_five_narrow_tiles_keep_their_texts_inside(self):
+        drawn = render(Tiles(row(V3, "Taux et devises"), 182 * mm, F, cols=5))
+        inner = (182 * mm - 4 * Tiles.GAP) / 5 - 3.4 * mm - 1.6 * mm
+        for t, f, s in drawn:
+            self.assertLessEqual(stringWidth(t, f, s), inner + 0.01, t)
+        self.assertFalse(any(t.endswith("…") for t, _, _ in drawn))
+
+
+class TestWidgets(unittest.TestCase):
     def test_chips(self):
         chips = Chips(V["weather"], 182 * mm, F)
         self.assertEqual(chips.wrap(182 * mm, 500 * mm), (182 * mm, 12 * mm))   # météo : pas de détail
@@ -127,7 +191,7 @@ class TestWidgets(unittest.TestCase):
         w, h = bars.wrap(88 * mm, 500 * mm)
         self.assertAlmostEqual(h, 7 * mm + 6 * 5.6 * mm + 2 * mm, places=1)
         texts = [t for t, _, _ in render(bars, 88 * mm)]
-        # title and names only: each figure is in the table right below
+        # title and names only: each figure is in the tiles of part 1
         self.assertEqual(texts, ["Variations en %"] + [label for label, _, _ in V["bars_pct"]])
         zero = Bars("Taux", [("Bund 2 ans", 0, 0)], 88 * mm, F)
         self.assertEqual([t for t, _, _ in render(zero, 88 * mm)], ["Taux", "Bund 2 ans"])
@@ -161,8 +225,8 @@ class TestWidgets(unittest.TestCase):
         self.assertEqual(circles[-1][1], AMB.hexval())
 
     def test_helvetica_fallback_draws_safe_text(self):
-        for flowable in (Tiles(V["tiles"], 182 * mm, HELV), Chips(V["weather"], 182 * mm, HELV),
-                         Bars("x", V["bars_pb"], 88 * mm, HELV),
+        for flowable in (Tiles(V["tiles"], 182 * mm, HELV), Tiles(row(V3, "Actions"), 182 * mm, HELV, cols=4),
+                         Chips(V["weather"], 182 * mm, HELV), Bars("x", V["bars_pb"], 88 * mm, HELV),
                          Timeline(V["timeline"]["days"], V["timeline"]["items"], 182 * mm, HELV)):
             texts = [t for t, _, _ in render(flowable)]
             self.assertFalse(any("−" in t or ARROWS & set(t) for t in texts), flowable)

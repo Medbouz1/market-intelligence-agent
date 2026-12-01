@@ -1,4 +1,4 @@
-"""Vector elements of the PDF: tiles, chips, diverging bars and the agenda timeline.
+"""Vector elements of the PDF: tiles with their confidence badge, chips, diverging bars and the agenda timeline.
 
 Arrows are always drawn as triangles (``draw_arrow``), whatever the font, and every
 drawn string goes through ``safe_text`` then ``fit_text`` for its box width: text
@@ -6,12 +6,15 @@ that does not fit is shrunk, then cut with « … », never overlapping.
 """
 from __future__ import annotations
 
+import re
+
 from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import Flowable
 
 from .fonts import safe_text
+from .view import CALCULATED
 
 H = colors.HexColor
 NAVY, INK, INK2, MUTED = H("#13243C"), H("#1b2430"), H("#52514e"), H("#898781")
@@ -23,6 +26,7 @@ UP = (H("#15803d"), H("#16a34a"), H("#e9f7ee"))
 DOWN = (H("#b91c1c"), H("#dc2626"), H("#fdeeee"))
 FLAT = (H("#6b6a66"), H("#9b9a95"), H("#f2f2f0"))
 TONES = {1: UP, -1: DOWN, 0: FLAT, None: (INK2, LINE, colors.white)}   # (texte, trait, fond)
+CONFIDENCE = {"élevée": (TEAL, H("#e3f2ee")), "moyenne": (INK2, H("#eeede9")), "faible": (AMB_T, AMB_BG)}
 ELLIPSIS = "…"
 LANE_ORDER = (0, 2, 1, 3)
 
@@ -117,51 +121,114 @@ class Chips(Flowable):
                 _text(c, f, px, 2.4 * mm, item["detail"], f.regular, 6.6, inner, INK2)
 
 
-class Tiles(Flowable):
-    """Grid of market tiles (4 × 3 for the 12 instruments)."""
+TIME_IN_TEXT = re.compile(r"\d{1,2}[h:]\d{2}")
 
-    def __init__(self, tiles, width, fonts, cols=4, height=20.5 * mm, gap=2.6 * mm):
+
+def tile_when(tile):
+    """« Clôture 30/11 22h00 »: the status, completed by the Paris observation time it lacks."""
+    status, observed = tile.get("status_text") or "", tile.get("observed_text")
+    if not observed or TIME_IN_TEXT.search(status):
+        return status
+    day, _, hour = observed.partition(" ")
+    if day in status:
+        return status + (" " + hour if hour else "")
+    return status + " · " + observed
+
+
+def draw_badge(canv, fonts, right, base, level, size=5.6):
+    """Discreet confidence pill ending at ``right``, text on ``base``; returns its width (0 without level)."""
+    if level not in CONFIDENCE:
+        return 0
+    text_c, bg = CONFIDENCE[level]
+    shown = safe_text(level, fonts)
+    width = stringWidth(shown, fonts.semibold, size) + 2.4 * mm
+    canv.setFillColor(bg)
+    canv.roundRect(right - width, base - 1.1 * mm, width, 3.3 * mm, 1.2 * mm, stroke=0, fill=1)
+    canv.setFillColor(text_c)
+    canv.setFont(fonts.semibold, size)
+    canv.drawString(right - width + 1.2 * mm, base, shown)
+    return width
+
+
+class Tiles(Flowable):
+    """Market tiles in ``cols`` columns, optionally under a row title (« ACTIONS »).
+
+    Each tile: label and confidence badge; level and unit; arrow, signed change, « (calculé) » and
+    absolute change when room allows; 1-week / 1-month changes; status with the Paris observation
+    time and the data class. The extra line exists only when a tile of the row has such changes.
+    """
+
+    HEIGHT, DENSE, EXTRA, TITLE, GAP = 19 * mm, 17.8 * mm, 3 * mm, 3.9 * mm, 2.4 * mm
+    PAD_L, PAD_R = 3.4 * mm, 1.6 * mm
+
+    def __init__(self, tiles, width, fonts, cols=4, title=None, dense=False):
         super().__init__()
-        self.tiles, self.w, self.fonts, self.cols, self.th, self.gap = list(tiles), width, fonts, cols, height, gap
+        self.tiles, self.w, self.fonts, self.cols, self.title = list(tiles), width, fonts, cols, title
         self.rows = (len(self.tiles) + cols - 1) // cols
+        self.extra = any(t.get("changes_text") for t in self.tiles)
+        self.th = (self.DENSE if dense else self.HEIGHT) + (self.EXTRA if self.extra else 0)
+        self.drop = (10 if dense else 10.4) * mm          # from the top of a tile to the baseline of its level
 
     def wrap(self, *_):
-        return self.w, (self.rows * self.th + (self.rows - 1) * self.gap if self.rows else 0)
+        grid = self.rows * self.th + (self.rows - 1) * self.GAP if self.rows else 0
+        return self.w, grid + (self.TITLE if self.title else 0)
 
     def draw(self):
         c, f = self.canv, self.fonts
-        tw = (self.w - (self.cols - 1) * self.gap) / self.cols
-        top = self.rows * self.th + (self.rows - 1) * self.gap
-        inner = tw - 3.6 * mm - 2 * mm
+        _, height = self.wrap()
+        if self.title:
+            _text(c, f, 0, height - 2.6 * mm, self.title.upper(), f.semibold, 6.6, self.w, MUTED)
+        tw = (self.w - (self.cols - 1) * self.GAP) / self.cols
+        top = self.rows * self.th + (self.rows - 1) * self.GAP
         for i, t in enumerate(self.tiles):
             r, k = divmod(i, self.cols)
-            x, y = k * (tw + self.gap), top - (r + 1) * self.th - r * self.gap
-            d = t.get("direction")
-            text_c, trait_c, _ = TONES[d]
-            c.setFillColor(colors.white)
-            c.setStrokeColor(LINE)
-            c.setLineWidth(0.6)
-            c.roundRect(x, y, tw, self.th, 1.8 * mm, stroke=1, fill=1)
-            c.setFillColor(trait_c)
-            c.roundRect(x, y, 1.3 * mm, self.th, 0.6 * mm, stroke=0, fill=1)
-            px = x + 3.6 * mm
-            _text(c, f, px, y + self.th - 4.6 * mm, t["label"], f.semibold, 7.4, inner, INK2)
-            unit = t.get("unit") or ""
-            unit_w = stringWidth(safe_text(unit, f), f.regular, 7.5) + 1.2 * mm if unit else 0
-            vw = _text(c, f, px, y + self.th - 10.6 * mm, t["value_text"], f.bold, 14.5, inner - unit_w, INK)
-            if unit:
-                _text(c, f, px + vw + 1.2 * mm, y + self.th - 10.6 * mm, unit, f.regular, 7.5, unit_w, INK2)
-            base = y + 4.6 * mm
-            if t.get("change_text"):
-                c.setFillColor(text_c)
-                aw = draw_arrow(c, px, base + 0.3, 5.2, d)
-                cw = _text(c, f, px + aw, base, t["change_text"], f.semibold, 8.6, inner - aw, text_c)
-                room = inner - aw - cw - 1.6 * mm
-                if t.get("abs_text") and room > 8 * mm:
-                    _text(c, f, px + aw + cw + 1.6 * mm, base, "(" + t["abs_text"] + ")", f.regular, 7, room, text_c)
-            elif t["value_text"] != "Indisponible":
+            self._tile(t, k * (tw + self.GAP), top - (r + 1) * self.th - r * self.GAP, tw)
+
+    def _tile(self, t, x, y, tw):
+        c, f = self.canv, self.fonts
+        d = t.get("direction")
+        text_c, trait_c, _ = TONES[d]
+        c.setFillColor(colors.white)
+        c.setStrokeColor(LINE)
+        c.setLineWidth(0.6)
+        c.roundRect(x, y, tw, self.th, 1.8 * mm, stroke=1, fill=1)
+        c.setFillColor(trait_c)
+        c.roundRect(x, y, 1.3 * mm, self.th, 0.6 * mm, stroke=0, fill=1)
+        px, inner, head = x + self.PAD_L, tw - self.PAD_L - self.PAD_R, y + self.th - 4.4 * mm
+        badge = draw_badge(c, f, x + tw - self.PAD_R, head, t.get("confidence"))
+        _text(c, f, px, head, t["label"], f.semibold, 7.4, inner - (badge + 1.2 * mm if badge else 0), INK2)
+        self._level(t, px, y + self.th - self.drop, inner)
+        changes = y + 4.5 * mm
+        self._change(t, px, changes + (self.EXTRA if self.extra else 0), inner, text_c)
+        if t.get("changes_text"):
+            _text(c, f, px, changes, t["changes_text"], f.regular, 6.2, inner, INK2, min_ratio=0.8)
+        status = " · ".join(x for x in (tile_when(t), t.get("data_class")) if x)
+        _text(c, f, px, y + 1.5 * mm, status, f.regular, 6.2, inner, MUTED, min_ratio=0.8)
+
+    def _level(self, t, px, base, inner):
+        c, f = self.canv, self.fonts
+        unit = t.get("unit") or ""
+        unit_w = stringWidth(safe_text(unit, f), f.regular, 7.5) + 1.2 * mm if unit else 0
+        vw = _text(c, f, px, base, t["value_text"], f.bold, 14.5, inner - unit_w, INK)
+        if unit:
+            _text(c, f, px + vw + 1.2 * mm, base, unit, f.regular, 7.5, unit_w, INK2)
+
+    def _change(self, t, px, base, inner, text_c):
+        """Arrow and signed change, then « (calculé) », then the absolute change if it still fits."""
+        c, f = self.canv, self.fonts
+        if not t.get("change_text"):
+            if t["value_text"] != "Indisponible":
                 _text(c, f, px, base, "–", f.regular, 8.6, inner, MUTED)
-            _text(c, f, px, y + 1.5 * mm, t["status_text"], f.regular, 6.4, inner, MUTED)
+            return
+        c.setFillColor(text_c)
+        used = draw_arrow(c, px, base + 0.3, 5.2, t.get("direction"))
+        used += _text(c, f, px + used, base, t["change_text"], f.semibold, 8.6, inner - used, text_c)
+        if t.get("computed"):
+            used += 1.2 * mm + _text(c, f, px + used + 1.2 * mm, base, CALCULATED, f.regular, 6,
+                                     inner - used - 1.2 * mm, MUTED)
+        room = inner - used - 1.4 * mm
+        if t.get("abs_text") and room > 8 * mm:
+            _text(c, f, px + used + 1.4 * mm, base, "(" + t["abs_text"] + ")", f.regular, 7, room, text_c)
 
 
 class Bars(Flowable):

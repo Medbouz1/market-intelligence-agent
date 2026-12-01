@@ -1,17 +1,31 @@
 """Text edition (Markdown) generated from the same presentation model as the PDF.
 
-Arrows and signs carry the direction (no colours); a direction that cannot be
-read is written « – ». Absent blocks are omitted, never left as empty headings.
+Six parts (ARCHITECTURE_CIBLE §4), rendered in the order of ``view["parts"]``. Arrows and
+signs carry the direction (no colours); a direction that cannot be read is written « – ».
+Absent blocks are omitted, never left as empty headings. A market level or change is
+printed once: in the tiles (12 markets) or in the extended table (``markets_ext``).
 """
 from __future__ import annotations
 
 import re
 
 from .fmt import NB, number
-from .view import LEGEND, SAFETY, VIGILANCE, build_view
+from .view import CALCULATED, LEGEND, SAFETY, VIGILANCE, build_view
 
 ARROW = {1: "▲", -1: "▼", 0: "►"}
 DASH = "–"
+TILE_HEAD = ("Marché", "Niveau", "Variation", "Statut", "Observé (Paris)", "Classe · confiance", "Source")
+EXT_HEAD = ("Marché", "Niveau", "Variation", "Type", "Observé (Paris)", "Classe · confiance", "Source")
+RELEASE_HEAD = ("Indicateur", "Réalisé", "Consensus", "Précédent", "Surprise", "Variation sur la période", "Lecture")
+TECH_HEAD = ("Instrument", "Observations", "Moyennes mobiles", "RSI 14", "MACD − signal", "Volatilité 20 j",
+             "Momentum 20 j", "Support / résistance")
+PROVENANCE_HEAD = ("Instrument", "Type et contrat", "Observation (Paris)", "Collecte", "Source et origine",
+                   "Vérification", "Confiance", "Base de comparaison", "Notes")
+SURPRISE_NOTE = ("_Surprise = réalisé − consensus ; variation sur la période = réalisé − précédent (révisé s'il "
+                 "existe). Deux mesures distinctes, calculées._")
+PROVENANCE_NOTE = ("_Niveaux et variations : tuiles de la partie 1 et tableau des marchés étendus de la partie 3 ; "
+                   "ce tableau n'en répète aucun._")
+TECH_NOTE = "_Indicateurs descriptifs calculés sur l'historique local, sans valeur prédictive._"
 
 
 class _Lines:
@@ -41,34 +55,68 @@ class _Lines:
         self.lines.append("- " + text)
         self.last = "li"
 
+    def table(self, head, rows):
+        self.p("| " + " | ".join(head) + " |")
+        self.lines.append("|" + "---|" * len(head))
+        for row in rows:
+            self.lines.append("| " + " | ".join(_cell(x) for x in row) + " |")
+
     def text(self):
         return re.sub(r"\n{3,}", "\n\n", "\n".join(self.lines)).strip("\n") + "\n"
 
+
+# --- small helpers ---------------------------------------------------------------------------
 
 def _arrow(direction):
     return ARROW.get(direction, DASH)
 
 
+def _anchor(link):
+    return "[%s](%s)" % (link["label"], link["url"])
+
+
 def _links(links):
     if not links:
         return ""
-    return " (Sources : " + ", ".join("[%s](%s)" % (x["org"], x["url"]) for x in links) + ")"
+    return " (Sources : " + ", ".join(_anchor(x) for x in links) + ")"
+
+
+def _sources_line(links):
+    return "Sources : " + ", ".join(_anchor(x) for x in links)
 
 
 def _cell(text):
     return (text or DASH).replace("|", "\\|")
 
 
-def _variation(tile):
-    if not tile["change_text"]:
+def _dotted(*parts, sep=" · "):
+    return sep.join(p for p in parts if p)
+
+
+def _variation(row):
+    if not row["change_text"]:
         return DASH
-    text = _arrow(tile["direction"]) + " " + tile["change_text"]
-    return text + (" (" + tile["abs_text"] + ")" if tile["abs_text"] else "")
+    text = _arrow(row["direction"]) + " " + row["change_text"]
+    text += " (" + row["abs_text"] + ")" if row.get("abs_text") else ""
+    text += " " + CALCULATED if row.get("computed") else ""
+    return _dotted(text, row.get("changes_text"))
 
 
 def _level(tile):
     unit = tile["unit"] if tile["value_text"] != "Indisponible" else ""
     return tile["value_text"] + (NB + unit if unit else "")
+
+
+def _observed(row):
+    return _dotted(row["observed_text"], row["precision_text"], sep=", ")
+
+
+def _quality(row):
+    return _dotted(row["data_class"], row["confidence"])
+
+
+def _source(row):
+    return _anchor(row["source"]) if row["source"] else DASH
 
 
 def _claim(block):
@@ -81,59 +129,361 @@ def _claim(block):
     return theme + block["text"] + _links(block["links"])
 
 
-def _tiles_table(out, tiles):
-    out.p("| Marché | Niveau | Variation | Statut | Source |")
-    out.lines.append("|---|---|---|---|---|")
-    for t in tiles:
-        source = "[%s](%s)" % (t["source"]["org"], t["source"]["url"]) if t["source"] else DASH
-        out.lines.append("| " + " | ".join(_cell(x) for x in (
-            t["label"], _level(t), _variation(t), t["status_text"], source)) + " |")
+def _number_of(v, block):
+    return next(p["number"] for p in v["parts"] if block in p["blocks"])
 
 
-def _essentials(out, v):
-    if not any((v["diagnostic"], v["weather"], v["morning"], v["key_event"], v["watchlist"])):
-        return
-    out.h("## L'essentiel")
-    if v["diagnostic"]:
-        out.h("### Diagnostic du matin")
-        out.p(v["diagnostic"]["text"] + _links(v["diagnostic"]["links"]))
-    if v["weather"]:
-        out.h("### Météo des marchés")
-        for chip in v["weather"]:
-            detail = " (" + chip["detail"] + ")" if chip["detail"] else ""
-            out.li(chip["name"] + " : " + _arrow(chip["direction"]) + " " + chip["main"] + detail)
-    if v["morning"]:
-        out.h("### Ce matin avant 8h")
-        for chip in v["morning"]:
-            detail = " — " + chip["detail"] if chip["detail"] else ""
-            out.li(chip["name"] + " : " + _arrow(chip["direction"]) + " " + chip["main"] + detail)
-        if v["morning_links"]:
-            out.p("Sources : " + ", ".join("[%s](%s)" % (x["org"], x["url"]) for x in v["morning_links"]))
+# --- header and part 1 ----------------------------------------------------------------------------
+
+def _header(out, v):
+    out.lines += ["MARKET INTELLIGENCE — %s — %s Europe/Paris" % (v["date_iso"], v["time_hm"]), "",
+                  v["title_date"] + " · heure de Paris"]
+    out.lines += [line for line in (v["stamp"]["text"], v["stamp"]["produced"], v["period_text"], SAFETY) if line]
+    if v["synthetic"]:
+        out.lines.append("> DONNÉES FICTIVES — démonstration")
+    out.last = "p"
+
+
+def _diagnostic(out, v):
+    out.h("### Diagnostic du matin")
+    out.p(v["diagnostic"]["text"] + _links(v["diagnostic"]["links"]))
+
+
+def _regime(out, v):
+    r = v["regime"]
+    out.h("### Régime de marché")
+    out.p("**" + r["label"] + "** — règle : " + r["rule"])
+    inputs = ", ".join(i["label"] + " " + _arrow(i["direction"]) for i in r["inputs"])
+    out.p("Entrées : " + inputs + " (" + str(r["known"]) + " connues sur " + str(len(r["inputs"])) + ").")
+    out.p("_" + r["note"] + "_")
+
+
+def _weather(out, v):
+    out.h("### Météo des marchés")
+    for chip in v["weather"]:
+        detail = " (" + chip["detail"] + ")" if chip["detail"] else ""
+        out.li(chip["name"] + " : " + _arrow(chip["direction"]) + " " + chip["main"] + detail)
+
+
+def _tile_rows(out, v):
+    rows = v["tile_rows"]
+    out.h("### Les %d marchés suivis" % sum(len(r["tiles"]) for r in rows))
+    for row in rows:
+        out.h("#### " + row["title"])
+        out.table(TILE_HEAD, [(t["label"], _level(t), _variation(t), t["status_text"], _observed(t), _quality(t),
+                               _source(t)) for t in row["tiles"]])
+    out.p(LEGEND)
+
+
+def _morning(out, v):
+    out.h("### Ce matin avant " + v["edition_hour"])
+    for chip in v["morning"]:
+        detail = " — " + chip["detail"] if chip["detail"] else ""
+        out.li(chip["name"] + " : " + _arrow(chip["direction"]) + " " + chip["main"] + detail)
+    if v["morning_links"]:
+        out.p(_sources_line(v["morning_links"]))
+
+
+def _key_event(out, v):
     ke = v["key_event"]
-    if ke:
-        out.h("### " + ke["heading"])
-        out.p("**" + ke["title"] + "**")
-        out.li("Quand : " + ke["when"])
-        out.li("Pourquoi : " + ke["why"])
-        out.li("À regarder (hypothèse) : " + ke["watch"])
-        if ke["links"]:
-            out.li("Sources : " + ", ".join("[%s](%s)" % (x["org"], x["url"]) for x in ke["links"]))
-    if v["watchlist"]:
-        out.h("### Valeurs à suivre aujourd'hui")
-        for w in v["watchlist"]:
-            out.li("**" + w["name"] + "** " + _arrow(w["direction"]) + " " + w["move"] + " — " + w["reason"])
-        out.p(("Sources : " + ", ".join("[%s](%s)" % (x["org"], x["url"]) for x in v["watch_links"]) + ". "
-               if v["watch_links"] else "") + "_" + VIGILANCE + "_")
+    out.h("### " + ke["heading"])
+    out.p("**" + ke["title"] + "**")
+    out.li("Quand : " + ke["when"])
+    out.li("Pourquoi : " + ke["why"])
+    out.li("À regarder (hypothèse) : " + ke["watch"])
+    if ke["links"]:
+        out.li(_sources_line(ke["links"]))
 
 
-def _agenda(out, v):
-    out.h("## 5. Agenda")
+def _watchlist(out, v):
+    out.h("### Valeurs à suivre aujourd'hui")
+    for w in v["watchlist"]:
+        out.li("**" + w["name"] + "** " + _arrow(w["direction"]) + " " + w["move"] + " — " + w["reason"])
+    out.p((_sources_line(v["watch_links"]) + ". " if v["watch_links"] else "") + "_" + VIGILANCE + "_")
+
+
+def _sectors_watch(out, v):
+    out.h("### Secteurs à surveiller")
+    for s in v["sectors_watch"]:
+        out.li(s["name"] + (" (" + s["nature_label"].lower() + ")" if s["nature_label"] else ""))
+
+
+# --- part 2 -----------------------------------------------------------------------------------------
+
+def _release_label(r):
+    return _dotted(r["zone"], r["label"], r["period_text"], r["unit_text"])
+
+
+def _reading_text(reading):
+    return reading["label"] + " : " + reading["text"] if reading else None
+
+
+def _releases(out, v):
+    rows = v["releases"]
+    out.h("### Statistiques publiées")
+    out.table(RELEASE_HEAD, [(_release_label(r), r["actual"], r["consensus"], r["previous"], r["surprise"],
+                              r["delta"], _reading_text(r["reading"])) for r in rows])
+    out.p(SURPRISE_NOTE)
+    for r in rows:
+        if r["details"] or r["links"]:
+            details = " ; ".join(d.rstrip(" .") for d in r["details"])
+            out.li("**" + r["label"] + "** : " + (details + "." if details else "") + _links(r["links"]))
+
+
+def _macro(out, v):
+    out.h("### Analyse par zone et par thème")
+    for group in v["macro"]:
+        if group["title"]:
+            out.h("#### " + group["title"])
+        for block in group["blocks"]:
+            out.p(_claim(block))
+
+
+def _upcoming(out, v):
+    out.h("### Publications à venir")
+    for r in v["upcoming"]:
+        reading = " — " + _reading_text(r["reading"]) if r["reading"] else ""
+        out.li("**" + r["label"] + "** — " + _dotted(r["zone"], r["period_text"], r["unit_text"]) + " — "
+               + r["when_text"] + " — " + r["consensus_line"] + reading + _links(r["links"]))
+
+
+# --- part 3 -----------------------------------------------------------------------------------------
+
+def _summary(out, v):
+    out.h("### Mouvements du jour")
+    for block in v["summary"]:
+        out.p(_claim(block))
+
+
+def _markets_ext(out, v):
+    out.h("### Marchés étendus")
+    for group in v["markets_ext"]:
+        out.h("#### " + group["title"])
+        out.table(EXT_HEAD, [(r["label"], r["value_text"], _variation(r), r["type_text"], _observed(r), _quality(r),
+                              _source(r)) for r in group["rows"]])
+
+
+def _coverage(out, v):
+    if not v["markets_ext"]:
+        out.h("### Marchés étendus")
+    out.p("**Couverture.** " + v["coverage"]["text"])
+
+
+def _derived(out, v):
+    out.h("### Écarts calculés")
+    for d in v["derived"]:
+        out.li("**" + d["label"] + "** : " + d["value_text"] + " — " + d["text"] + " · " + d["gap_text"])
+
+
+def _alignment(out, v):
+    out.h("### Simultanéité des observations")
+    out.p(v["alignment"]["text"])
+    out.p(v["alignment"]["note"])
+
+
+def _comovements(out, v):
+    out.h("### Co-mouvements")
+    for c in v["comovements"]:
+        out.p("**" + c["name"] + "**")
+        out.li("Attendu : " + c["expected_text"])
+        out.li("Observé : " + c["observed_text"] + " (configuration observée : " + c["match_text"] + ")")
+        out.li("Concomitance : " + c["concomitance_text"])
+        out.li("Statistique : " + c["statistics_text"])
+        if c["alternatives"]:
+            out.li("Autres explications possibles : " + " ; ".join(c["alternatives"]))
+    out.p("_" + v["comovements"][0]["note"] + "_")
+
+
+def _readings(out, v):
+    out.h("### Lectures cross-asset")
+    for r in v["readings"]:
+        text = "_" + r["text"] + "_" if r["kind"] == "hypothesis" else r["text"]
+        others = " Autres explications possibles : " + " ; ".join(r["alternatives"]) + "." if r["alternatives"] else ""
+        out.p(r["label"].upper() + " — " + text + others + _links(r["links"]))
+
+
+def _technicals(out, v):
+    tech = v["technicals"]
+    out.h("### Indicateurs techniques")
+    if not tech["rows"]:
+        out.p(tech["message"])
+        return
+    out.table(TECH_HEAD, [(r["label"], str(r["n"]) + " (au " + r["last_date"] + ")", r["trend"], r["rsi"], r["macd"],
+                           r["hv20"], r["momentum"], _dotted(r["support"], r["resistance"], sep=" / "))
+                          for r in tech["rows"]])
+    for r in tech["rows"]:
+        if r["missing"] or r["notes"]:
+            out.li("**" + r["label"] + "** — non calculés : " + " ; ".join(r["missing"] + r["notes"]))
+    out.p(TECH_NOTE)
+
+
+# --- part 4 -----------------------------------------------------------------------------------------
+
+def _legacy_risk(out, risk, note):
+    """0.1 / 0.2 risk (or 0.3 risk without block): the two paths, as before."""
+    if risk["trigger"]:
+        out.li("Déclencheurs : " + risk["trigger"])
+    out.li("▼ Scénario défavorable : " + (risk["downside"] or DASH))
+    out.li("▲ Scénario de détente : " + (risk["upside"] or DASH))
+    if risk["invalidation"]:
+        out.li("Ce qui changerait la lecture : " + risk["invalidation"])
+    if note:
+        out.p("_" + note + "_")
+
+
+def _scenario(out, s):
+    title = s["label"] + (" — probabilité " + s["probability_text"] if s["probability_text"] else "")
+    out.p("**" + title + "**")
+    pairs = (("Hypothèse", s["hypothesis"]), ("Justification de la probabilité", s["rationale"]),
+             ("Déclencheurs mesurables", " ; ".join(s["triggers"])), ("Horizon", s["horizon_text"]),
+             ("Catalyseurs", " ; ".join(s["catalysts"])), ("Actifs concernés", ", ".join(s["assets"])),
+             ("Impacts", s["impacts"]), ("Confirmations", " ; ".join(s["confirmations"])),
+             ("Invalidation", s["invalidation"]))
+    for head, text in pairs:
+        if text:
+            out.li(head + " : " + text)
+    if s["links"]:
+        out.li(_sources_line(s["links"]))
+
+
+def _scenarios(out, v):
+    n = _number_of(v, "scenarios")
+    for i, (risk, legacy) in enumerate(zip(v["scenarios"], v["risks"]), 1):
+        out.h("### %d.%d %s" % (n, i, risk["title"]))
+        if risk["legacy"]:
+            _legacy_risk(out, legacy, risk["note"])
+            continue
+        if risk["trigger"]:
+            out.li("Déclencheurs : " + risk["trigger"])
+        if risk["invalidation"]:
+            out.li("Ce qui changerait la lecture : " + risk["invalidation"])
+        for s in risk["scenarios"]:
+            _scenario(out, s)
+        if risk["note"]:
+            out.p("_" + risk["note"] + "_")
+
+
+def _cross_signal(out, v):
+    out.p("Signal transversal à surveiller (hypothèse) : " + v["cross_signal"])
+
+
+def _learning(out, v):
+    learning = v["learning"]
+    out.h("### Suivi des anticipations")
+    if not learning["provided"]:
+        out.p(learning["message"])
+    else:
+        out.p("Anticipations échues à résoudre : " + str(len(learning["due"])) + ("." if learning["due"] else
+                                                                                   " (aucune)."))
+        for line in learning["due"]:
+            out.li(line)
+        for line in learning["score_lines"] + learning["hypotheses_lines"]:
+            out.p(line)
+    if learning["resolutions"]:
+        out.p("Résolutions établies dans cette édition :")
+        for r in learning["resolutions"]:
+            out.li(_dotted(r["forecast_id"] + " : " + (r["outcome_text"] or DASH), r["evidence"], sep=" — ")
+                   + _links(r["links"]))
+
+
+# --- part 5 -----------------------------------------------------------------------------------------
+
+def _sector(out, s):
+    out.h("#### " + s["name"] + (" — " + s["nature_label"] if s["nature_label"] else ""))
+    sourced = [(head, block["text"] + _links(block["links"])) for head, block in
+               (("Performance relative", s["relative_performance"]), ("Flux", s["flows"])) if block]
+    pairs = [("Nature", s["nature_rationale"]), ("Catalyseurs", " ; ".join(s["catalysts"])),
+             ("Risques", " ; ".join(s["risks"])), ("Sociétés les plus exposées", ", ".join(s["exposed"]))] + sourced
+    for head, text in pairs:
+        if text:
+            out.li(head + " : " + text)
+    if s["links"]:
+        out.li(_sources_line(s["links"]))
+
+
+def _sectors(out, v):
+    out.h("### Secteurs")
+    for s in v["sectors"]:
+        _sector(out, s)
+
+
+def _opportunity(out, o):
+    out.p("**" + _dotted(o["asset"], o["move_label"], sep=" — ") + "**")
+    pairs = (("Hypothèse", o["thesis"]), ("Niveau de référence", o["reference"]), ("Conditions", o["conditions"]),
+             ("Risques", o["risks"]), ("Invalidation", o["invalidation"]), ("Horizon", o["horizon_text"]))
+    for head, text in pairs:
+        if text:
+            out.li(head + " : " + text)
+    if o["links"]:
+        out.li(_sources_line(o["links"]))
+
+
+def _opportunities(out, v):
+    opp = v["opportunities"]
+    out.h("### Hypothèses de marché")
+    if not opp["items"]:
+        out.p("**Hypothèses de marché : aucune.** " + (opp["statement"] or ""))
+    else:
+        if opp["statement"]:
+            out.p(opp["statement"])
+        for item in opp["items"]:
+            _opportunity(out, item)
+    out.p("_" + opp["label"] + "_")
+
+
+def _registers(out, v):
+    out.h("### Registres")
+    for r in v["registers"]:
+        out.li("**" + r["name"] + "** : " + r["text"])
+
+
+def _portfolio(out, v):
+    p = v["portfolio"]
+    out.h("### Portefeuille")
+    if p["status"] == "inaccessible":
+        out.p(p["message"] + ". Aucune connexion au compte n'a été tentée ; les anciennes positions ne sont pas "
+              "utilisées. Aucun ordre n'est passé.")
+        return
+    cur = p.get("base_currency", "USD")
+    out.p("NAV : %s %s · liquidités : %s %s · observé le %s" % (
+        number(p["nav"], 2), cur, number(p["cash"], 2), cur, p["asof"]))
+    out.table(("Titre", "Quantité", "Valeur", "Poids NAV"), [
+        (str(x["ticker"]), str(x["quantity"]), number(x["market_value"], 2) + " " + x["currency"],
+         number(x["weight_pct"], 2) + NB + "%") for x in p["positions"]])
+    out.p("Écart de rapprochement : " + number(p["reconciliation_difference"], 2))
+
+
+def _pairs(pairs):
+    return " · ".join(label + " " + value for label, value in pairs) or DASH
+
+
+def _exposures(out, v):
+    e = v["exposures"]
+    out.p("**Expositions calculées** (en % de la NAV, devise de base " + e["base"] + ")")
+    lines = (("Par devise", _pairs(e["by_currency"])), ("Par secteur", _pairs(e["by_sector"])),
+             ("Par classe d'actifs", _pairs(e["by_asset_class"])), ("5 premières lignes", _pairs(e["top5"])),
+             ("Concentration (HHI)", e["hhi"]), ("Sensibilité aux taux", e["rate_sensitivity"]),
+             ("Lignes non converties", ", ".join(e["unconverted"])))
+    for head, text in lines:
+        if text:
+            out.li(head + " : " + text)
+    for link in e["links"]:
+        out.li("Lien avec un scénario : " + link["ticker"] + " — " + link["risk"] + ", " + link["scenario"]
+               + " (" + link["matched"] + ")")
+    for warning in e["warnings"]:
+        out.li(warning)
+
+
+# --- part 6 -----------------------------------------------------------------------------------------
+
+def _events(out, v):
+    out.h("### Agenda")
     titles = [e["title"] for e in v["events"]]
     for e in v["events"]:
         when = e["when"] or "heure à vérifier"
-        date = ("**" + e["day"] + " " + e["month"].lower() + "** ") if e["day"] else ""
+        day = ("**" + e["day"] + " " + e["month"].lower() + "** ") if e["day"] else ""
         impact = " — " + e["impact"] if e["impact"] else ""
-        out.li(date + e["title"] + " — " + when + impact + _links(e["links"]))
+        out.li(day + e["title"] + " — " + when + impact + _links(e["links"]))
     tl = v["timeline"]
     if tl:
         others = []
@@ -146,87 +496,83 @@ def _agenda(out, v):
             out.p("Autres rendez-vous : " + " · ".join(others))
 
 
-def _portfolio(out, p):
-    out.h("## 7. Impact sur le portefeuille IBKR")
-    if p["status"] == "inaccessible":
-        out.p(p["message"] + ". Aucune connexion au compte n'a été tentée ; les anciennes positions ne sont pas "
-              "utilisées. Aucun ordre n'est passé.")
-        return
-    cur = p.get("base_currency", "USD")
-    out.p("NAV : %s %s · liquidités : %s %s · observé le %s" % (
-        number(p["nav"], 2), cur, number(p["cash"], 2), cur, p["asof"]))
-    out.p("| Titre | Quantité | Valeur | Poids NAV |")
-    out.lines.append("|---|---|---|---|")
-    for x in p["positions"]:
-        out.lines.append("| " + " | ".join(_cell(s) for s in (
-            str(x["ticker"]), str(x["quantity"]), number(x["market_value"], 2) + " " + x["currency"],
-            number(x["weight_pct"], 2) + NB + "%")) + " |")
-    out.p("Écart de rapprochement : " + number(p["reconciliation_difference"], 2))
+def _source_cell(row):
+    if not row["source"]:
+        return None
+    origin = row["origins"] if row["origins"] and row["origins"] != row["source"]["org"] else None
+    return _dotted(_anchor(row["source"]), "origine : " + origin if origin else None)
 
 
-def render_markdown(report):
-    v = build_view(report)
-    out = _Lines()
-    out.lines.append("MARKET INTELLIGENCE — %s — %s Europe/Paris" % (v["date_iso"], v["time_hm"]))
-    out.lines.append("")
-    out.lines.append(v["title_date"] + " · édition de " + v["edition_hour"] + ", heure de Paris")
-    for line in (v["period_text"], v["produced_text"], SAFETY):
-        if line:
-            out.lines.append(line)
-    if v["synthetic"]:
-        out.lines.append("> DONNÉES FICTIVES — démonstration")
-    out.last = "p"
+def _provenance(out, v):
+    out.h("### Provenance des marchés")
+    out.p(PROVENANCE_NOTE)
+    out.table(PROVENANCE_HEAD, [(r["label"], r["type_text"], r["observed"], r["collected"], _source_cell(r),
+                                 r["verification"], r["confidence"], r["basis"], r["notes"]) for r in v["provenance"]])
 
-    _essentials(out, v)
 
-    if v["summary"]:
-        out.h("## 1. Synthèse exécutive")
-        for block in v["summary"]:
-            out.p(_claim(block))
-
-    out.h("## 2. Tableau des marchés")
-    _tiles_table(out, v["tiles"])
-    out.p(LEGEND)
-    if v["notes"]:
-        out.p("**À savoir sur ces chiffres**")
-        for name, text in v["notes"]:
-            out.li("**" + name + "** : " + text)
-
-    if v["macro"]:
-        out.h("## 3. Analyse macroéconomique et financière")
-        k = 0
-        for group in v["macro"]:
-            if group["title"]:
-                k += 1
-                out.h("### 3.%d %s" % (k, group["title"]))
-            for block in group["blocks"]:
-                out.p(_claim(block))
-
-    out.h("## 4. Trois risques majeurs et scénarios")
-    for i, r in enumerate(v["risks"], 1):
-        out.h("### %d. %s" % (i, r["title"]))
-        if r["trigger"]:
-            out.li("Déclencheurs : " + r["trigger"])
-        out.li("▼ Scénario défavorable : " + (r["downside"] or DASH))
-        out.li("▲ Scénario de détente : " + (r["upside"] or DASH))
-        if r["invalidation"]:
-            out.li("Ce qui changerait la lecture : " + r["invalidation"])
-    if v["cross_signal"]:
-        out.p("Signal transversal à surveiller (hypothèse) : " + v["cross_signal"])
-
-    _agenda(out, v)
-
-    out.h("## 6. Sources consultées")
+def _sources(out, v):
+    out.h("### Sources consultées")
     for group in v["sources"]:
-        out.h("### " + group["group"])
+        out.h("#### " + group["group"])
         for s in group["items"]:
-            out.li("**%s** — [%s](%s)" % (s["org"], s["title"], s["url"]) if s["title"]
-                   else "[**%s**](%s)" % (s["org"], s["url"]))
+            head = ("**%s** — [%s](%s)" % (s["org"], s["title"], s["url"]) if s["title"]
+                    else "[**%s**](%s)" % (s["org"], s["url"]))
+            origin = "origine : " + s["origin"] if s["origin"] else None
+            out.li(_dotted(head, origin, s["published_text"], s["retrieved_text"], s["read_mode_text"]))
 
-    _portfolio(out, v["portfolio"])
 
-    if v["warnings"]:
-        out.h("## Contrôles automatiques")
-        for w in v["warnings"]:
-            out.li(w)
+def _collection(out, v):
+    c = v["collection"]
+    out.h("### Journal de collecte")
+    out.p(_dotted(c["pages_text"], c["counts_text"]))
+    for f in c["failures"]:
+        at = " (" + f["at"] + ")" if f["at"] else ""
+        out.li(f["status"] + " — " + (f["url"] or DASH) + at + (" : " + f["note"] if f["note"] else ""))
+
+
+def _limits(out, v):
+    out.h("### Limites des données")
+    for line in v["limits"]:
+        out.li(line)
+
+
+def _calendar(out, v):
+    out.h("### Calendrier de l'édition")
+    for row in v["calendar"]:
+        out.li(row["label"] + " : " + row["value"])
+
+
+def _warnings(out, v):
+    out.h("### Contrôles automatiques")
+    for w in v["warnings"]:
+        out.li(w)
+
+
+# Text renderer of each block; the stamp is in the header, the bars and the timeline are graphics.
+RENDER = {
+    "diagnostic": _diagnostic, "regime": _regime, "weather": _weather, "tile_rows": _tile_rows,
+    "morning": _morning, "key_event": _key_event, "watchlist": _watchlist, "sectors_watch": _sectors_watch,
+    "releases": _releases, "macro": _macro, "upcoming": _upcoming,
+    "summary": _summary, "markets_ext": _markets_ext, "coverage": _coverage, "derived": _derived,
+    "alignment": _alignment, "comovements": _comovements, "readings": _readings, "technicals": _technicals,
+    "scenarios": _scenarios, "cross_signal": _cross_signal, "learning": _learning,
+    "sectors": _sectors, "opportunities": _opportunities, "registers": _registers, "portfolio": _portfolio,
+    "exposures": _exposures,
+    "events": _events, "provenance": _provenance, "sources": _sources, "collection": _collection,
+    "limits": _limits, "calendar": _calendar, "warnings": _warnings,
+}
+
+
+def render_markdown(report, cfg=None):
+    """Text edition: the header (first line « MARKET INTELLIGENCE — AAAA-MM-JJ — HH:MM Europe/Paris », HH:MM
+    being the data cutoff), then the six parts in order, each only with the blocks it holds."""
+    v = build_view(report, cfg)
+    out = _Lines()
+    _header(out, v)
+    for part in v["parts"]:
+        names = [name for name in part["blocks"] if name in RENDER]
+        if names:
+            out.h("## %d. %s" % (part["number"], part["title"]))
+            for name in names:
+                RENDER[name](out, v)
     return out.text()

@@ -1,0 +1,576 @@
+# Documentation technique — Market Intelligence Agent
+
+Ce document décrit le code tel qu'il est : paquet `src/market_intelligence`, outil `tools/new_research_workspace.py` et tests. Il complète :
+- le contrat cible : [ARCHITECTURE_CIBLE.md](ARCHITECTURE_CIBLE.md) ;
+- la méthode de collecte : [METHODE_WEB_DU_VENDREDI.md](METHODE_WEB_DU_VENDREDI.md) ;
+- la méthode d'analyse : [METHODOLOGIE_ANALYSE.md](METHODOLOGIE_ANALYSE.md).
+
+Quand le code s'écarte du contrat cible, l'écart est signalé ici (« État actuel »).
+
+## 1. Principes d'implémentation
+
+- **Dépendances** : bibliothèque standard, `reportlab`, et `tzdata` sous Windows. Ni pandas ni numpy. Python 3.11 minimum (`tomllib`).
+- **Aucun réseau** : ni le paquet ni l'outil n'ouvrent une connexion. Aucune API, aucune clé, aucun courtier, aucun ordre.
+- **Fonctions pures** partout, sauf aux bords :
+  - `cli.py` lit le snapshot et écrit les rapports ;
+  - `history.py` et `learning.py` lisent et écrivent l'historique et le registre ;
+  - `pdf.py` écrit le PDF ; `fonts.py` cherche les polices du système ;
+  - `config.py` lit les deux fichiers de configuration.
+- **Erreurs** : un problème bloquant lève `ValueError` avec un message en français ; la génération s'arrête. Un problème de qualité est un **avertissement** (chaîne de caractères) : il est imprimé par la CLI et repris dans `report["quality_warnings"]`, puis dans la rubrique « Contrôles automatiques » du rapport.
+- **Langues** : textes affichés en français (espaces insécables et signe moins typographique via `fmt.py`), identifiants en anglais.
+
+## 2. Les cinq étages
+
+```
+COLLECTE (IA, recherche web)       research/D/snapshot.json + research_log.md   (hors git)
+   │   gabarit : tools/new_research_workspace.py
+   ▼
+VALIDATION                         engine.validate → schema_v2.validate_v2 → schema_v3.validate_v3
+   │                               (provenance + contrôles des modules)
+   ▼
+ANALYSE                            engine.build_report : provenance et bloc analytics
+   │                               (provenance, crossasset, macro, scenarios, sectors, technicals, portfolio_intel)
+   ▼
+GÉNÉRATION                         view.build_view → markdown.render_markdown, pdf.render_pdf
+   │                               reports/D/market_intelligence.{json,md,pdf}
+   ▼
+ÉVALUATION                         history (history/*.csv), learning (ledger/*.jsonl)   (hors git)
+```
+
+| Étage | Entrée | Sortie | Modules |
+|---|---|---|---|
+| Collecte | pages web publiques, lues par l'IA | snapshot JSON, journal de recherche | aucun code de collecte ; `tools/new_research_workspace.py` crée les gabarits |
+| Validation | snapshot | avertissements, ou `ValueError` | `engine.py`, `schema_v2.py`, `schema_v3.py`, `provenance.py`, contrôles de `macro.py`, `crossasset.py`, `scenarios.py`, `sectors.py`, `learning.py`, `portfolio_intel.py` |
+| Analyse | snapshot validé, historique et bloc du registre fournis par la CLI | rapport (dict) avec `provenance` et `analytics` | `engine.py`, `provenance.py`, `crossasset.py`, `macro.py`, `scenarios.py`, `sectors.py`, `technicals.py`, `portfolio_intel.py` |
+| Génération | rapport | modèle de présentation, Markdown, PDF | `view.py`, `markdown.py`, `pdf.py`, `pdf_widgets.py`, `fmt.py`, `fonts.py` |
+| Évaluation | rapport d'une édition réelle 0.3 | lignes d'historique, anticipations, résolutions, scores | `history.py`, `learning.py` |
+
+### Déroulé d'une exécution de `market-intelligence`
+
+1. Lecture du snapshot (JSON illisible : statut 1).
+2. Refus d'une édition fictive (`synthetic: true`) sans `--allow-synthetic` : statut 2.
+3. Chargement de la configuration (`config.load_config`, `--config` ou `MI_CONFIG`).
+4. Édition 0.3 seulement : lecture de l'historique des instruments de l'édition (si le dossier existe) et calcul du bloc du registre : anticipations échues, scores, hypothèses (si le dossier du registre existe).
+5. `engine.build_report` : validation, puis provenance et bloc `analytics`. Fonction pure : aucune lecture de fichier.
+6. Pose de `generated_at` (heure de Paris, à la seconde) et de `code_version` (`market_intelligence.__version__`).
+7. Écriture de `market_intelligence.json`, puis `.md`, puis `.pdf`.
+8. Édition réelle (`synthetic: false`) au schéma 0.3, sans `--no-record` : ajout à l'historique (`history.append_from_report`), puis au registre (`learning.record`, `learning.record_resolutions`).
+
+Une édition invalide n'écrit rien. Les rapports sont écrits avant l'enregistrement : si l'enregistrement échoue (par exemple une résolution qui vise une anticipation absente du registre), la CLI sort en statut 1 alors que les rapports existent déjà, et une partie de l'historique a pu être ajoutée. Une nouvelle exécution reste idempotente.
+
+## 3. Modules et API publiques
+
+Les signatures ci-dessous sont celles du code. Les fonctions dont le nom commence par `_` sont internes.
+
+### 3.1 Transverse
+
+| Module | Rôle | API publique |
+|---|---|---|
+| `__init__.py` | version du paquet | `__version__` (« 0.1.0 », reprise dans `code_version`) |
+| `__main__.py` | `python -m market_intelligence` | appelle `cli.main` |
+| `config.py` + `default_config.toml` | chargement et fusion de la configuration | `config.load_config(path=None)`, `config.get_config()` (copie en cache, en lecture seule), `config.reset_cache()`, `config.deep_merge(base, override)`, `config.instrument_spec(code, cfg)` ; constantes `config.ENV_VAR` (« MI_CONFIG »), `config.DEFAULT_NAME` |
+| `fmt.py` | nombres, dates et statuts en français ; table des 12 instruments | `fmt.number(x, decimals, sign=False)`, `fmt.change_text(value, unit)`, `fmt.direction(value, threshold)`, `fmt.typo(text)`, `fmt.to_paris(iso)`, `fmt.edition_day(asof)`, `fmt.hour_text(dt)`, `fmt.status_text(status, asof)` ; `fmt.INSTRUMENTS`, `fmt.WEATHER_GROUPS`, `fmt.PARIS`, `fmt.NB`, `fmt.MINUS` |
+
+`config.instrument_spec` rend, pour un code connu, `code`, `label`, `decimals`, `unit`, `change_unit`, `threshold`, `asset_class`, `kind`, `id`, `freshness_hours` et `group` ; `None` pour un code inconnu. Les 12 instruments du tableau fusionnent `fmt.INSTRUMENTS` et `[instruments.core]` ; les autres viennent de `[instruments.extended]`.
+
+### 3.2 Validation
+
+| Module | Rôle | API publique |
+|---|---|---|
+| `engine.py` | règles 0.1, routage des versions, rapport | `engine.validate(data, cfg=None)` → avertissements ; `engine.parse_time(value)` (ISO 8601 avec fuseau obligatoire) ; constantes `engine.MARKETS`, `engine.STATES`, `engine.KINDS`, `engine.SCHEMA_VERSIONS`, `engine.V03_KEYS`, `engine.ANALYTICS_KEYS` |
+| `schema_v2.py` | règles 0.2 : page 1, variations numériques, « un chiffre, une seule place » | `schema_v2.validate_v2(data, sources, cutoff)`, `schema_v2.find_advice(text)` (garde anti-recommandation commune) ; `schema_v2.SOURCE_KINDS` |
+| `schema_v3.py` | orchestration des règles 0.3 | `schema_v3.validate_v3(data, sources, cutoff, cfg=None)` ; `schema_v3.MODULE_CHECKS` (liste ordonnée de couples bloc, contrôle) ; `schema_v3.RISK_TEXTS`, `schema_v3.EVENT_TEXTS` |
+| `provenance.py` | origines, indépendance, vérification, confiance, point-in-time | contrôles : `provenance.check_edition(edition, cutoff)`, `provenance.check_sources(data, cutoff, cfg)`, `provenance.check_collection_log(edition)`, `provenance.check_observation(item, spec, sources, cutoff, cfg, where)`, `provenance.check_point_in_time(data, sources, cutoff)` ; calculs : `provenance.origin_of(source, cfg)`, `provenance.independent_origins(source_ids, sources, cfg)`, `provenance.evidence_origins(item, sources, cfg, unit=None)`, `provenance.agrees(a, b, unit, cfg)`, `provenance.change_agrees(a, b, unit, cfg)`, `provenance.confidence(item, sources, cfg)`, `provenance.data_class(item, sources)`, `provenance.describe(item, sources, cfg)`, `provenance.time_alignment(items)`, `provenance.value_in_extract(value, extract)`, `provenance.organisation(source)` |
+
+Chaque contrôle de `schema_v3.MODULE_CHECKS` a la signature `(data, sources, cutoff, cfg)` et lève `ValueError` ou rend des avertissements. Ordre : `releases` (`macro.check_releases`), `cross_asset` (`crossasset.check_readings`), `scenarios` (adaptateur transitoire, voir §4.11), `sectors` (adaptateur de `sectors.check_sectors`), `opportunities` (`sectors.check_opportunities`), `resolutions` (`learning.check_resolutions`), `portfolio` (`portfolio_intel.check_portfolio`).
+
+### 3.3 Analyse
+
+| Module | Rôle | API publique |
+|---|---|---|
+| `macro.py` | publications, surprises | `macro.check_releases(data, sources, cutoff, cfg)`, `macro.surprise(release)`, `macro.change_vs_previous(release)`, `macro.release_rows(releases)` ; `macro.CALCULATED` |
+| `crossasset.py` | marchés étendus, écarts, régime, co-mouvements, lectures | `crossasset.check_markets_ext(data, sources, cutoff, cfg)`, `crossasset.check_readings(data, sources, cutoff=None, cfg=None)`, `crossasset.all_markets(report)`, `crossasset.coverage(data, cfg)`, `crossasset.signs(markets_by_code, cfg)`, `crossasset.derived(markets_by_code, cfg)`, `crossasset.regime(markets_by_code, cfg)`, `crossasset.comovements(markets_by_code, cfg, history=None, cutoff=None)`, `crossasset.correlation(xs, ys)` ; `crossasset.REGIME_NOTE`, `crossasset.COMOVEMENT_NOTE`, `crossasset.READING_KINDS` |
+| `scenarios.py` | trois trajectoires, probabilités | `scenarios.check_scenarios(data, sources, cutoff, cfg)`, `scenarios.scenario_view(risk, schema_version)`, `scenarios.most_likely(risk, schema_version)` ; `scenarios.KEYS`, `scenarios.LABELS`, `scenarios.MIN_RATIONALE`, `scenarios.NO_PROBABILITY_NOTE`, `scenarios.LEGACY_NOTE` |
+| `sectors.py` | secteurs, hypothèses de marché | `sectors.check_sectors(data, sources, cfg)`, `sectors.check_opportunities(data, sources, cutoff, cfg)`, `sectors.sectors_view(data)`, `sectors.opportunities_view(data, cfg=None)` ; `sectors.OPPORTUNITY_LABEL`, `sectors.NO_RECOMMENDATION`, `sectors.NATURES`, `sectors.MOVES` |
+| `technicals.py` | indicateurs en fonctions pures (dernier point, sans regarder le futur) | `technicals.sma(xs, n)`, `technicals.ema(xs, n)`, `technicals.rsi(xs, n=14)` (Wilder), `technicals.macd(xs, fast=12, slow=26, signal=9)`, `technicals.atr(highs, lows, closes, n=14)`, `technicals.hist_vol(xs, n=20, kind='price', unit=None)`, `technicals.momentum(xs, n=20, kind='price', unit=None)`, `technicals.relative_strength(a, b, n=20)`, `technicals.support_resistance(xs, window=20)`, `technicals.drawdown(xs)`, `technicals.technical_summary(rows, kind, cfg, until=None)` ; `technicals.KINDS`, `technicals.MAX_GAP_DAYS`, `technicals.MAX_MEDIAN_GAP_DAYS` |
+| `portfolio_intel.py` | relevé fourni, conversions, expositions | `portfolio_intel.check_portfolio(data, sources, cutoff, cfg)`, `portfolio_intel.check_portfolio_v3(data, cutoff, cfg=None)`, `portfolio_intel.convert(amount, currency, base, fx_rates)`, `portfolio_intel.exposures(portfolio, fx_rates, *, cutoff=None, sources=None, cfg=None)`, `portfolio_intel.scenario_links(portfolio, risks)` ; `portfolio_intel.REGISTERS` |
+| `engine.py` | assemblage du rapport | `engine.build_report(data, cfg=None, history=None, ledger=None)`, `engine.portfolio_analysis(p)` |
+
+Contenu des calculs :
+- `crossasset.derived` : chaque écart `[[derived]]` dont les deux valeurs existent ; deux rendements en % donnent des points de base ; `gap_hours` et `aligned` (tolérance `[time] alignment_tolerance_hours`).
+- `crossasset.regime` : première règle `[[regime.rules]]` vérifiée sur les signes affichés (seuil de chaque instrument), « Indéterminé » sous `[regime] min_inputs` entrées connues, sinon `default_label`.
+- `crossasset.comovements` : pour chaque `[[comovements]]`, `match` (oui, partiel, non, indéterminé), `concomitance` (écart d'heures des instruments qui ont bougé) et `statistics` : corrélation des variations quotidiennes de chaque instrument avec le premier listé, sur l'historique connu au cutoff et depuis la dernière rupture, publiée seulement à partir de `[history.min_points] correlation` intervalles communs.
+- `macro.surprise` et `macro.change_vs_previous` : différences calculées sur les valeurs arrondies à `decimals` (arrondi au plus proche, moitié vers le haut), pour que l'écart affiché corresponde aux chiffres affichés.
+- `provenance.confidence` : élevée (source officielle à l'heure exacte ou conventionnelle, ou deux origines indépendantes concordantes), faible (estimée, non vérifiée, contradictoire, lue en résumé, ou agrégateur seul à l'heure estimée), moyenne sinon ; avec ses raisons.
+
+### 3.4 Génération
+
+| Module | Rôle | API publique |
+|---|---|---|
+| `view.py` | modèle de présentation commun au texte et au PDF | `view.build_view(report, cfg=None)` ; `view.PART_TITLES`, `view.PART_BLOCKS`, `view.TILE_ROWS`, `view.ASSET_CLASSES`, `view.MISSING_SCENARIOS`, `view.NO_LEDGER`, `view.NO_TECHNICALS`, `view.NO_OPPORTUNITY` |
+| `markdown.py` | version texte en six parties | `markdown.render_markdown(report, cfg=None)` ; `markdown.RENDER` (bloc → fonction de rendu) |
+| `pdf.py` | PDF A4 en six parties | `pdf.render_pdf(report, output, fonts=None, cfg=None)` → `{pages, sections}` (première page de chaque partie), `pdf.dashboard_overflows(layout)` ; `pdf.SECTIONS` (titres des parties), `pdf.RENDER` (bloc → méthode de rendu) |
+| `pdf_widgets.py` | éléments vectoriels du PDF | tuiles avec pastille de confiance, pastilles de la météo, barres, frise (`Tiles`, `Chips`, `Bars`, `Timeline`) |
+| `fonts.py` | polices : Segoe UI (Windows), DejaVu Sans (Linux, CI), sinon Helvetica | `fonts.register_fonts(candidates=None)`, `fonts.safe_text(text, fonts)` |
+
+`view.build_view` rend chaque bloc sous sa clé et `parts` : la liste des six parties `{number, title, blocks}`, où `blocks` ne contient que les blocs qui ont des données. Un bloc indisponible est omis sans titre vide. Le texte et le PDF parcourent tous deux `parts`, pour toutes les versions du snapshot.
+
+PDF : la partie 1 occupe la page 1 (bandeau avec données arrêtées, fenêtre de collecte et heure de génération ; mise en page plus dense si nécessaire) ; `pdf.dashboard_overflows` signale un débordement et la CLI avertit. Les parties 2 à 6 commencent sur une nouvelle page s'il reste moins de `[report] part_break_min_space_mm`. Les barres ne portent aucun chiffre ; un niveau de marché n'est imprimé qu'une fois (tuiles pour les 12, tableau étendu pour `markets_ext`).
+
+**État actuel.** La CLI appelle `markdown.render_markdown` et `pdf.render_pdf` sans transmettre la configuration de `--config` : le rendu lit `config.get_config()` (configuration livrée ou `MI_CONFIG`). La validation et l'analyse, elles, utilisent bien `--config`. Voir [ROADMAP.md](../ROADMAP.md).
+
+### 3.5 Évaluation et orchestration
+
+| Module | Rôle | API publique |
+|---|---|---|
+| `history.py` | historique local, import CSV, ruptures | `history.load(code, directory)`, `history.append_from_report(report, directory, allow_synthetic=False)`, `history.import_csv(code, path, directory, origin='user_csv', unit=None)`, `history.since_break(rows)`, `history.until(rows, day)`, `history.file_for(code, directory)`, `history.directory_from(cfg, override=None)`, `history.main(argv=None)` ; `history.COLUMNS`, `history.ORIGINS`, `history.BREAK_FIELDS`, `history.STORED_STATUSES` |
+| `learning.py` | registre, résolutions, scores, rendement hypothétique | `learning.forecast_id(day_iso, risk_index, key)`, `learning.hypothesis_id(day_iso, index)`, `learning.group_of(fid)`, `learning.forecasts_from_report(report)`, `learning.hypotheses_from_report(report)`, `learning.record(report, directory, allow_synthetic=False)`, `learning.check_resolutions(data, sources, cutoff, cfg=None)`, `learning.record_resolutions(report, directory, allow_synthetic=False)`, `learning.due(directory, day)`, `learning.score(directory, cfg)`, `learning.evaluate_hypotheses(directory, history_directory, cfg, day, loader=None)`, `learning.main(argv=None)` ; `learning.OUTCOMES`, `learning.FORECASTS`, `learning.HYPOTHESES`, `learning.RESOLUTIONS` |
+| `cli.py` | ligne de commande | `cli.main(argv=None)` |
+
+### 3.6 Outil de gabarit (`tools/new_research_workspace.py`)
+
+Hors paquet, bibliothèque standard seulement : `build_snapshot(report_date, budget_pages=60)`, `build_log(report_date)`, `create_workspace(report_date, out, force=False, budget_pages=60, now=None)`, `main(argv=None)`.
+- Le snapshot créé est un squelette 0.3, `synthetic: true` : les 12 marchés avec tous leurs champs à `null`, trois risques avec les trois scénarios vides, `opportunities.status` à `null` (choix explicite obligatoire). Les listes à longueur variable (sources, `markets_ext`, `releases`, lectures, secteurs, résolutions, `fx_rates`) restent vides : leurs champs sont décrits par les tableaux du journal.
+- Le journal `research_log.md` reprend les colonnes du schéma 0.3 et liste l'univers étendu lu dans `default_config.toml`.
+- Refus d'écraser si `snapshot.json` ou `research_log.md` existe ; `--force` garde d'abord une copie datée `<nom>.<AAAAMMJJ-HHMMSS>[-n].bak`.
+
+## 4. Schéma 0.3, champ par champ
+
+Légende : **B** = bloquant (`ValueError`), **A** = avertissement, **—** = facultatif sans contrôle, **P** = règle du prompt, non contrôlée par le code.
+
+### 4.1 Versions et routage
+
+| Règle | Type |
+|---|---|
+| `schema_version` ∈ « 0.1 », « 0.2 », « 0.3 » ; absent = 0.1 | B |
+| Bloc 0.2 (`diagnostic`, `key_event`, `watchlist`, `morning`, `agenda`, `cross_signal`, variations numériques) sans `schema_version` | B |
+| Bloc 0.3 (`markets_ext`, `releases`, `sectors`, `opportunities`, `cross_asset`, `resolutions`, `fx_rates`) ou `risks[].scenarios` hors 0.3 | B |
+| Les règles 0.1 s'appliquent à toutes les versions, les règles 0.2 en 0.2 et 0.3, les règles 0.3 en 0.3 | — |
+
+Rétrocompatibilité : une édition 0.1 ou 0.2 se valide et se rend toujours ; `analytics` vaut `None` et `provenance` `{}` avant 0.3.
+
+### 4.2 Racine
+
+Clés obligatoires (B) : `edition`, `synthetic` (booléen), `sources`, `summary`, `markets`, `macro`, `risks`, `events`, `portfolio`. Clés 0.2 : `diagnostic`, `key_event`, `watchlist`, `morning`, `agenda`, `cross_signal`. Clés 0.3 : `markets_ext`, `releases`, `cross_asset`, `sectors`, `opportunities`, `resolutions`, `fx_rates`. Le snapshot ne contient jamais `generated_at` ni `code_version`.
+
+### 4.3 `edition`
+
+| Champ | Règle | Type |
+|---|---|---|
+| `asof` | cutoff des données, ISO 8601 avec fuseau | B |
+| `timezone` | « Europe/Paris » | B |
+| `period_start`, `produced_at` | ISO 8601 avec fuseau s'ils sont présents | B |
+| `collection.started_at`, `collection.ended_at` | obligatoires en 0.3 ; `started_at` ≤ `ended_at` ≤ `produced_at` | B |
+| `collection.ended_at` après le cutoff | « recherche terminée après le cutoff » (normal, mais affiché) | A |
+| `collection.pages_opened`, `collection.budget_pages` | entiers positifs ou nuls | B |
+| `pages_opened` > `budget_pages` | « budget de recherche dépassé » | A |
+| `collection.log[]` | liste ; chaque entrée : `url` HTTPS, `at` ISO avec fuseau, `status` ∈ `ok`, `failed`, `paywall`, `not_found`, `stale`, `summary_only`, `blocked` ; `note` sans recommandation | B |
+
+### 4.4 `sources[]`
+
+| Champ | Règle | Type |
+|---|---|---|
+| `id` | unique | B |
+| `url` | HTTPS avec hôte | B |
+| `kind` | `official`, `press`, `aggregator`, `calendar` ou `estimate` (obligatoire en 0.3) | B |
+| `read_mode` | `verbatim`, `browser` ou `summary` | B |
+| `retrieved_at` | obligatoire, ISO avec fuseau ; antérieur à `published_at` (au jour près si la précision est `date`) | B |
+| `published_precision` | `exact`, `date` ou `unknown` ; défaut : `exact` si `published_at` existe, sinon `unknown` | B |
+| `published_at` | obligatoire sauf précision `unknown` | B |
+| `origin` | non vide s'il est présent ; sinon titre « Organisme - titre » obligatoire ; une origine déclarée qui contredit l'agence nommée par le titre | B |
+| `title` | — (sert à déduire l'organisme et l'agence) | — |
+
+**Origine et indépendance** (`provenance.origin_of`, `provenance.independent_origins`). L'origine est `origin` (ramené à son nom canonique par `[sources] origin_patterns`), sinon l'agence reconnue dans le titre, sinon l'organisme écrit avant « - », sinon l'hôte de l'URL. Deux sources ont la même origine si leurs noms coïncident, ou si elles partagent un hôte et que l'une n'a pas d'origine établie (déclarée ou reconnue par un motif). Les groupes liés fusionnent : le compte ne dépend pas de l'ordre.
+
+### 4.5 `markets[]` (12 instruments) et `markets_ext[]`
+
+Règles 0.1 et 0.2 (`markets`) :
+
+| Champ | Règle | Type |
+|---|---|---|
+| `instrument` | les 12 codes de `engine.MARKETS`, chacun une fois | B |
+| `status` | `close`, `intraday`, `fixing`, `reference`, `delayed` ou `unavailable` | B |
+| `value` | nombre ; `null` seulement avec `unavailable` et `change` nul | B |
+| `source_id`, `asof` | source connue, heure ISO avant le cutoff | B |
+| `delay_minutes` | absent avec `delayed` | A |
+| `change_value`, `change_unit` | clé présente (0.2) ; nombre dans l'unité de l'instrument (% ou pb) ; `null` exige `comparison_basis` | B |
+| `change_abs`, `change_abs_unit` | nombre, unité `pts`, `USD` ou vide ; signe contraire à `change_value` | B / A |
+| Variation inhabituelle ou minuscule | probable erreur d'unité | A |
+| Âge > 72 h | en 0.1 et 0.2 seulement (en 0.3 : fraîcheur par instrument) | A |
+
+Règles 0.3 (`provenance.check_observation`), pour chaque valeur non nulle de `markets` et de `markets_ext` :
+
+| Champ | Règle | Type |
+|---|---|---|
+| `data_type` | `close`, `settlement`, `fixing`, `reference_rate`, `yield_curve`, `bond_yield`, `spot`, `future_last`, `intraday`, `estimate` | B |
+| `asof_precision` | `exact`, `convention`, `date`, `estimated` | B |
+| `contract.month` | AAAA-MM, obligatoire pour `settlement` et `future_last` | B |
+| `collected_at` | défaut : `retrieved_at` de la source ; antérieur à `asof` | B |
+| Source primaire lue en résumé | « relire le texte brut » | B |
+| `verification.status` | `confirmed`, `single_source`, `contradicted`, `unverified`, `estimated` | B |
+| `verification.checks[]` | `source_id` connu, `agrees` booléen, `value` numérique, `asof` avant le cutoff | B |
+| `confirmed` sans source officielle ni deux origines indépendantes concordantes | « donnée non vérifiée présentée comme confirmée » | B |
+| `verification.discrepancy` | obligatoire avec `contradicted` : texte, ou objet dont la `source_id` est connue | B |
+| Recoupement déclaré concordant mais sans valeur, lu en résumé, estimé ou hors tolérance | non retenu comme preuve | A |
+| `change_origin` | `published` ou `computed`, obligatoire dès que `change_value` existe ; l'unité doit être celle de l'instrument | B |
+| `comparison_basis` | absente avec `change_origin: "computed"` | A |
+| `changes.1w`, `changes.1m` | `value` numérique, `unit` de l'instrument, `origin`, `source_id` connue et non lue en résumé | B |
+| `extract` | absent, ou valeur introuvable dans l'extrait | A |
+| Âge > `freshness_hours` de l'instrument (EUR/USD 30 h, autres 72 h par défaut) | « donnée ancienne » | A |
+| `notes`, `comparison_basis`, `discrepancy`, `checks[].note` | aucune recommandation | B |
+
+Règles propres à `markets_ext` (`crossasset.check_markets_ext`) : liste (B) ; `instrument` présent, configuré dans `[instruments.extended]`, absent des 12 et non répété (B) ; valeur nulle seulement avec `status: "unavailable"` et sans variation (B) ; valeur avec source connue, `asof` avant le cutoff, `change_unit` de la configuration (B). Les instruments configurés non valorisés sont listés « non collectés » (`crossasset.coverage`).
+
+**Calculé, jamais saisi** : `report["provenance"][code]` = `{confidence: {level, reasons}, data_class, origins}` pour chaque valeur de `markets` et `markets_ext`.
+
+### 4.6 Règle point-in-time (`provenance.check_point_in_time`)
+
+| Situation | Type |
+|---|---|
+| Source publiée après le cutoff et citée par un bloc « fort » (tout bloc sauf `events`, `agenda`, `key_event` et les publications à venir) | B |
+| Même source citée seulement par le calendrier, ou non citée | A |
+| Source citée par un bloc fort sans date de publication, ou publiée le jour du cutoff avec une date seule | A |
+
+Un bloc ajouté plus tard est couvert d'office : toute clé `source_id` ou `source_ids`, à toute profondeur, compte comme citation.
+
+### 4.7 Blocs rédigés 0.1 et 0.2
+
+| Bloc | Règles principales | Type |
+|---|---|---|
+| `summary[]`, `macro[]` | `kind` ∈ `fact`, `interpretation`, `hypothesis` ; sources connues ; un fait ou une interprétation a au moins une source ; texte non vide | B |
+| `diagnostic` | texte et sources connues, reprises par la synthèse ou l'analyse (hors hypothèses) ; plus de 650 caractères | B / A |
+| `morning[]` | 6 au plus ; libellé ; aucun des 12 instruments ; sources connues ; `asof` avant le cutoff ; variation en % ou pb, sinon `value_text` | B |
+| `key_event` | `event_index` 0, 1 ou 2 ; `why` et `watch` non vides, sans recommandation ; texte long | B / A |
+| `watchlist[]` | 6 au plus ; nom, mouvement, raison, `direction` −1, 0 ou 1, sources ; raison sans recommandation ; sens contraire au signe | B / A |
+| `events[]` | exactement 3 ; `date` AAAA-MM-JJ ; `verified` exige sources et `asof` ; date passée ou différente de l'heure vérifiée | B / A |
+| `agenda[]` | 5 au plus ; date, titre, sources connues ; `time_verified` exige `when` et des sources | B |
+| `risks[]` | exactement 3 ; `trigger` et `invalidation` non vides | B |
+| Répétition d'un niveau ou d'une variation des 12 marchés dans le diagnostic, la synthèse, l'analyse, le rendez-vous clé ou les notes | « chiffres déjà dans le tableau » | A |
+
+**État actuel.** La règle « un chiffre, une seule place » n'est contrôlée que pour les 12 marchés ; pour `markets_ext`, elle est assurée par le rendu (niveaux seulement dans le tableau étendu de la partie 3) et par le prompt.
+
+### 4.8 `releases[]` (`macro.check_releases`)
+
+| Champ | Règle | Type |
+|---|---|---|
+| `id` | non vide, unique | B |
+| `indicator`, `zone`, `period`, `unit` | textes non vides | B |
+| `decimals` | entier de 0 à 4 (défaut 1) | B |
+| `status` | `published` ou `upcoming` | B |
+| `importance` | `high`, `medium` ou `low` | B |
+| `previous`, `revised_previous` | nombres s'ils sont présents | B |
+| `published` : `actual`, `released_at` | nombre ; heure avant le cutoff | B |
+| `published` : `source_id` | connue, non lue en résumé | B |
+| `published` : qualité | source de la valeur réalisée non officielle ; `previous` absent | A |
+| `upcoming` | `actual` nul, aucune `reaction`, `interpretation` seulement `hypothesis` ; `scheduled_at` ISO s'il est présent | B |
+| `consensus` | objet ; `value` numérique ; `source_id` connue ; `range` [bas, haut] qui contient la valeur | B |
+| `consensus.asof` | absent, postérieur à la publication, ou (publication à venir) postérieur au cutoff | A |
+| `consensus.source_id` | source lue en résumé : surprise à confirmer | A |
+| `priced_in`, `reaction`, `interpretation` | objets avec texte et sources connues (une interprétation `hypothesis` peut n'en avoir aucune) ; `interpretation.kind` ∈ `interpretation`, `hypothesis` | B |
+| Précision | valeur plus précise que `decimals` : arrondie à l'affichage et dans les écarts | A |
+| `why_it_matters`, `higher_means`, textes de `priced_in`, `reaction`, `interpretation` | aucune recommandation | B |
+
+Calculé : surprise et variation sur la période (`macro.release_rows`, mention « (calculé) »).
+
+### 4.9 `cross_asset.readings[]` (`crossasset.check_readings`)
+
+| Règle | Type |
+|---|---|
+| `cross_asset` objet, `readings` liste | B |
+| `kind` ∈ `correlation`, `attributed`, `hypothesis` ; `text` non vide ; `source_ids` connues | B |
+| `attributed` sans source | B |
+| `correlation` sans source et sans `computed: true` | B |
+| `computed: true` : `comovement` nommé dans `[[comovements]]`, aucun chiffre écrit | B |
+| `hypothesis` sans `alternatives` non vides, ou sans verbe au conditionnel | B |
+| Formulation causale dans une corrélation, ou hors conditionnel dans une hypothèse | B |
+| Futur affirmatif dans une corrélation ou une hypothèse | B |
+| Recommandation dans un texte | B |
+
+### 4.10 `risks[].scenarios` (`scenarios.check_scenarios`)
+
+| Règle | Type |
+|---|---|
+| Bloc `scenarios` avec exactement `central`, `favorable`, `adverse` | B |
+| Chaque scénario : `hypothesis`, au moins un `triggers[]` `{indicator, condition}`, `invalidation`, `horizon`, `horizon_end` AAAA-MM-JJ pas avant le jour de l'édition | B |
+| `catalysts`, `confirmations`, `assets` : listes de textes ; `impacts`, `rationale` : textes ; `source_ids` connues | B |
+| `assets` vide | A |
+| Probabilités : toutes ou aucune ; entiers de 0 à 100 ; somme exactement 100 ; `rationale` d'au moins 20 caractères pour chacune | B |
+| Recommandation dans un texte du risque ou de ses scénarios | B |
+| Aucune probabilité inventée sans base | P |
+
+**État actuel (transitoire).** `schema_v3.MODULE_CHECKS` passe par un adaptateur : ces règles ne s'appliquent que si au moins un risque porte la clé `scenarios` ; elles deviennent alors obligatoires pour les trois risques. Une édition 0.3 sans aucun bloc `scenarios` est acceptée et rendue avec la mention `view.MISSING_SCENARIOS`. Le prompt, lui, exige les trois trajectoires.
+
+### 4.11 `sectors[]` et `opportunities`
+
+| Champ | Règle | Type |
+|---|---|---|
+| `sectors[].name` | non vide, sans doublon (casse ignorée) ; hors de `[sectors] names` | B / A |
+| `catalysts`, `risks`, `exposed` | listes de textes ; au moins un catalyseur ou un risque | B |
+| `relative_performance`, `flows` | `{text, source_ids}` avec au moins une source connue | B |
+| `nature` | `structurel`, `conjoncturel` ou `indetermine` ; `nature_rationale` obligatoire sauf `indetermine` | B |
+| `source_ids` | absentes : avertissement ; inconnues : bloquant | A / B |
+| `opportunities.status` | `none` (constat `statement` obligatoire, aucun élément) ou `some` (au moins un élément) | B |
+| Élément : `asset`, `thesis`, `conditions`, `risks`, `invalidation` | textes non vides | B |
+| Élément : `expected_move` | `hausse` ou `baisse` | B |
+| Élément : `horizon_end` | AAAA-MM-JJ, pas avant le jour de l'édition | B |
+| Élément : `source_ids` | au moins une source connue | B |
+| Élément : `reference_level` | nombre ou nul ; instrument inconnu de la configuration, niveau absent, ou niveau éloigné de la valeur observée dans `markets`/`markets_ext` | B / A |
+| Tous les textes des secteurs et des opportunités | aucune recommandation, y compris « surpondérer », « objectif de cours », « point d'entrée », « stop » | B |
+| Bloc `opportunities` absent ou `{}` | accepté par le code ; le prompt exige un statut explicite | P |
+
+### 4.12 `resolutions[]` (`learning.check_resolutions`)
+
+| Règle | Type |
+|---|---|
+| Liste ; chaque entrée un objet | B |
+| `forecast_id` au format `AAAA-MM-JJ:r<risque>:<scénario>`, daté **avant** le jour de l'édition | B |
+| `outcome` ∈ `central`, `favorable`, `adverse`, `invalidated`, `unresolved` | B |
+| `resolved_at` : obligatoire, avant le cutoff, pas avant le jour de l'anticipation | B |
+| `evidence` et `source_ids` (connues) obligatoires sauf `unresolved` ; recommandation dans `evidence` | B |
+| Deux issues différentes pour le même risque d'une édition | B |
+| Même issue donnée deux fois | A |
+
+À l'enregistrement (`learning.record_resolutions`), deux contrôles s'ajoutent : l'anticipation doit exister dans le registre, et `resolved_at` doit suivre strictement son émission (cutoff de son édition, sinon `created_at`). Une issue contraire à celle déjà enregistrée est refusée.
+
+### 4.13 `portfolio` et `fx_rates`
+
+| Règle | Type |
+|---|---|
+| `status` `inaccessible` (ni positions ni NAV) ou `verified` | B |
+| `verified` : NAV > 0, `asof` avant le cutoff, positions avec `ticker`, `quantity`, `market_value`, `currency` | B |
+| 0.3 : relevé plus ancien que `[portfolio] max_age_days` | B |
+| 0.3 : `base_currency` ISO, `cash` numérique, `ticker` texte, `currency` ISO, `market_value` numérique, `duration` ≥ 0 | B |
+| `fx_rates[]` : `pair` de six lettres (« EURUSD »), `rate` > 0, `source_id` connue, `asof` avant le cutoff et pas plus ancien que `max_age_days`, une seule cotation par paire | B |
+| Position dans une devise sans taux : poids non calculés | A |
+| Écart NAV / positions + liquidités ; temps réel non déterminé | A |
+
+Avec un portefeuille `inaccessible`, `fx_rates` est accepté et sans effet.
+
+### 4.14 Garde anti-recommandation
+
+`schema_v2.find_advice` repère « acheter », « vendre », « renforcer », « alléger », « à l'achat », « à la vente », « buy », « sell », « recommand… » (accents et casse ignorés). Elle s'applique en 0.2 à `watchlist[].reason`, `key_event.why` et `key_event.watch`, et en 0.3 aussi à : `diagnostic.text`, `summary[].text`, `macro[].text`, `cross_signal`, `risks[]` (`title`, `trigger`, `invalidation`, `upside`, `downside`), `events[]` (`title`, `impact`), `agenda[].title`, aux textes de `releases`, des lectures cross-asset, des scénarios, des notes de marché, du journal de collecte, des secteurs, des opportunités et des résolutions. `sectors.py` ajoute les formes de conseil propres aux secteurs et opportunités. **Non couverts** : `morning[].note` et les intitulés (`summary[].theme`, `macro[].section`).
+
+### 4.15 Rapport produit (`market_intelligence.json`)
+
+Clés : `schema_version`, `edition`, `synthetic`, `sources`, `summary`, `markets`, `macro`, `risks`, `events`, `portfolio` (résultat de `engine.portfolio_analysis`), `quality_warnings`, `diagnostic`, `key_event`, `cross_signal`, `morning`, `watchlist`, `agenda`, `research_only` (toujours `true`), `orders_enabled` (toujours `false`), les sept clés 0.3 (`{}` ou `[]` si absentes), `provenance`, `analytics`, puis `generated_at` et `code_version` posés par la CLI.
+
+`analytics` (0.3 seulement, sinon `None`), dans l'ordre de `engine.ANALYTICS_KEYS` :
+
+| Clé | Contenu |
+|---|---|
+| `alignment` | `provenance.time_alignment` sur les valeurs de `markets` et `markets_ext` : `spread_hours`, `earliest`, `latest`, `count` |
+| `derived` | écarts calculés |
+| `regime` | `{label, rule, inputs, known, note}` |
+| `comovements` | `{name, expected, observed, match, concomitance, statistics, alternatives, note}` par co-mouvement |
+| `coverage` | `{collected, missing}` de l'univers étendu |
+| `releases` | lignes de `macro.release_rows` |
+| `scenarios` | `scenarios.scenario_view` de chaque risque |
+| `sectors`, `opportunities` | `sectors.sectors_view`, `sectors.opportunities_view` |
+| `technicals` | `{code: technicals.technical_summary}` pour chaque instrument configuré dont l'historique, coupé au cutoff, n'est pas vide |
+| `exposures`, `scenario_links` | seulement si le portefeuille est `verified`, sinon `None` |
+| `learning` | bloc du registre calculé par la CLI (`due`, `score`, `hypotheses`), sinon `None` |
+
+Point-in-time des indicateurs techniques : jour retenu = le plus tôt de la veille du cutoff (heure de Paris) et de la date d'observation de l'instrument dans l'édition. Les lignes sont coupées à ce jour (`history.until`), puis limitées à la série ouverte par la dernière rupture (`history.since_break`). Une clôture datée du jour du cutoff n'entre donc pas dans les indicateurs de l'édition.
+
+## 5. Configuration
+
+`src/market_intelligence/default_config.toml` est livré avec le paquet. Une surcharge vient de `--config chemin.toml`, sinon de la variable d'environnement `MI_CONFIG`. Fusion (`config.deep_merge`) :
+- une **table** complète la table par défaut, récursivement ;
+- une **valeur simple ou une liste remplace** la valeur par défaut. Les tableaux de tables (`[[derived]]`, `[[regime.rules]]`, `[[comovements]]`) et `origin_patterns` sont des listes : une surcharge qui en déclare un remplace toute la liste. Pour ajouter un élément, recopier les éléments à garder.
+
+Un fichier introuvable, non UTF-8 ou TOML invalide lève `ValueError` ; chaque motif d'origine doit être une paire `[expression, origine]` d'expressions régulières valides.
+
+| Section | Clés | Utilisée par |
+|---|---|---|
+| `[time]` | `alignment_tolerance_hours` (6), `default_freshness_hours` (72) | simultanéité, écarts, co-mouvements ; fraîcheur |
+| `[verification]` | `level_relative_tolerance` (0,1 %), `level_tolerance_pb` (1) ; `change_tolerance_pct`, `change_tolerance_pb` | niveaux : concordance des recoupements, niveau de référence des hypothèses. Variations : lues par `provenance.change_agrees`, qu'aucun contrôle n'appelle encore |
+| `[sources]` | `origin_patterns` (Reuters, Bloomberg, AFP, Associated Press, Dow Jones, Xinhua) | origine et indépendance |
+| `[instruments.core."<code>"]` | `id`, `asset_class`, `kind`, `freshness_hours` des 12 instruments | provenance, historique, indicateurs |
+| `[instruments.extended."<code>"]` | `label`, `decimals`, `unit`, `change_unit`, `threshold`, `asset_class`, `kind`, `id`, `freshness_hours` | `markets_ext`, couverture, rendu |
+| `[[derived]]` | `code`, `label`, `minuend`, `subtrahend`, `unit` | écarts calculés |
+| `[regime]` et `[[regime.rules]]` | `min_inputs`, `default_label` ; règles `label`, `all`, `any`, `none` | régime de marché |
+| `[[comovements]]` | `name`, `expected` (code → signe), `alternatives` | co-mouvements, lectures calculées |
+| `[history]` et `[history.min_points]` | `dir` ; points minimaux de `sma20` à `sma200`, `rsi14`, `macd`, `atr14`, `hv20`, `momentum20`, `correlation` | historique, indicateurs, corrélations |
+| `[ledger]` | `dir`, `min_resolved` (20), `cost_bps` (5) | registre, scores, rendement hypothétique |
+| `[sectors]` | `names` | contrôle des secteurs |
+| `[portfolio]` | `max_age_days` (5) | âge du relevé et des taux |
+| `[report]` | `part_break_min_space_mm` (70) | PDF : une partie commence sur une nouvelle page s'il reste moins de cette hauteur |
+
+`kind` vaut `price`, `rate`, `spread` ou `vol` : il fixe le calcul des variations (rendement pour un prix, différence en pb pour un taux ou un écart, en points pour la volatilité).
+
+## 6. Ligne de commande
+
+### 6.1 `market-intelligence`
+
+```bash
+market-intelligence --input research/AAAA-MM-JJ/snapshot.json --out reports/AAAA-MM-JJ \
+    [--allow-synthetic] [--config fichier.toml] [--history-dir DOSSIER] [--ledger-dir DOSSIER] [--no-record]
+```
+
+Équivalents : `python -m market_intelligence.cli` et `python -m market_intelligence`.
+
+| Option | Effet |
+|---|---|
+| `--input` | snapshot JSON (obligatoire) |
+| `--out` | dossier des rapports (défaut `reports`) |
+| `--allow-synthetic` | autorise une édition fictive ; elle n'est jamais enregistrée |
+| `--config` | configuration fusionnée avec celle livrée |
+| `--history-dir` | historique local (défaut `[history] dir`, relatif au dossier courant) |
+| `--ledger-dir` | registre des anticipations (défaut `[ledger] dir`) |
+| `--no-record` | n'alimente ni l'historique ni le registre |
+
+Statuts de sortie : 0 en cas de succès ; 2 pour une édition fictive sans `--allow-synthetic` ; 1 avec « ERREUR : … » sur la sortie d'erreur pour un snapshot illisible, une règle bloquante ou un échec d'enregistrement. Sorties imprimées : chemins des rapports, avertissement si la page 1 du PDF déborde, avertissements de qualité, puis le résumé de l'enregistrement ou la raison de son absence (« Édition fictive », « Édition au schéma 0.2 », « --no-record »).
+
+### 6.2 `market-intelligence-history`
+
+```bash
+market-intelligence-history import --instrument "UST 10Y" --csv fichier.csv [--dir D] [--config C] [--origin user_csv|official] [--unit %]
+market-intelligence-history show --instrument "UST 10Y" [--dir D] [--config C] [--kind price|rate|spread|vol] [--until AAAA-MM-JJ]
+```
+
+- `import` : CSV `date,close[,high,low,volume]`, dates AAAA-MM-JJ, point décimal. L'unité vient de `--unit`, sinon de l'historique, sinon de la configuration ; elle doit égaler la dernière unité de l'historique. Affiche lignes ajoutées, déjà présentes, complétées et conflits.
+- `show` : nombre de lignes, ruptures, nature de la série, dernière valeur, indicateurs calculables et raison de chaque indicateur non calculé. `--until` coupe la série à une date.
+- Statut 1 : « Erreur : … » pour un fichier ou une configuration invalide ; « Aucun historique pour … » quand `show` ne trouve pas de série.
+
+### 6.3 `market-intelligence-eval`
+
+```bash
+market-intelligence-eval [--ledger D] [--history H] [--config C] [--date AAAA-MM-JJ]
+```
+
+Imprime, au jour donné (défaut : aujourd'hui à Paris) : les anticipations échues à résoudre, la qualité des anticipations (scores seulement si l'échantillon suffit), le rendement hypothétique des hypothèses de marché et les variations des hypothèses de taux, puis « Mesures descriptives du passé, sans valeur prédictive. » Statut 1 (« ERREUR : … ») pour un registre corrompu ; statut 2 pour une date invalide.
+
+### 6.4 `tools/new_research_workspace.py`
+
+```bash
+python tools/new_research_workspace.py [--date AAAA-MM-JJ] [--out research] [--budget-pages 60] [--force]
+```
+
+Crée `<out>/<date>/snapshot.json` et `research_log.md` (§3.6). Statut 1 avec un message qui cite `--force` si l'un des deux fichiers existe ; statut 2 pour une date ou un budget invalide.
+
+## 7. Historique local et registre des anticipations
+
+### 7.1 Historique (`history/`, hors git)
+
+- Un fichier CSV par instrument : `history.file_for` remplace tout caractère autre que lettres ASCII, chiffres, `.`, `_` et `-` par `_` (« S&P 500 » → `S_P_500.csv`, « EUR/USD » → `EUR_USD.csv`).
+- Colonnes (`history.COLUMNS`) : `date`, `close`, `high`, `low`, `volume`, `unit`, `data_type`, `contract`, `source`, `origin` (`edition`, `user_csv` ou `official`), `collected_at`, `break`.
+- **Entrée depuis une édition** (`history.append_from_report`) : valeurs de `markets` et `markets_ext` dont le statut de vérification est `confirmed` ou `single_source`, ni `data_type: "estimate"`, ni `asof_precision: "estimated"`. Les autres sont exclues avec leur raison. La date de la ligne est celle de l'observation, dans le fuseau écrit. Une édition fictive est refusée.
+- **Fusion** : une date nouvelle est ajoutée ; la même date avec la même clôture complète les champs vides ; une clôture différente garde la valeur existante et produit un conflit. Écriture par fichier temporaire, puis remplacement atomique. Idempotent.
+- **Ruptures** : `break = "1"` quand le contrat, le type de donnée ou l'unité change. `history.since_break` garde les lignes depuis la dernière rupture ; `history.until` coupe à une date et s'applique avant.
+- **Indicateurs** (`technicals.technical_summary`) : moyennes mobiles 20, 50, 100 et 200 avec la position du dernier cours, RSI 14, MACD 12/26/9, ATR 14 (plus haut et plus bas requis), volatilité 20 jours annualisée, momentum 20 jours, plus bas et plus haut des 20 clôtures précédentes. Seuils : `[history.min_points]`. La série est coupée après un trou de plus de `MAX_GAP_DAYS` jours ; une fenêtre dont l'écart médian dépasse `MAX_MEDIAN_GAP_DAYS` n'est pas quotidienne et n'est pas calculée. Taux et écarts : différences en pb ; volatilité : points. Chaque indicateur manquant a sa raison (« historique insuffisant (n = …) »). Force relative et drawdown existent comme fonctions mais ne figurent pas dans le résumé.
+
+### 7.2 Registre (`ledger/`, hors git)
+
+| Fichier | Contenu | Clé d'idempotence |
+|---|---|---|
+| `forecasts.jsonl` | un enregistrement par scénario : `forecast_id`, `edition_date`, `edition_asof`, `risk_index`, `risk_title`, `scenario`, `probability`, `horizon_end`, `triggers`, `invalidation`, `reference_levels` (valeurs de `markets` et `markets_ext`), `created_at` | `forecast_id` |
+| `hypotheses.jsonl` | une ligne par hypothèse de marché (`opportunities.status = "some"`) : `hypothesis_id` (`AAAA-MM-JJ:o<n>`), actif, instrument, mouvement attendu, niveau, heure, type et contrat de la référence, `horizon_end`, `created_at` | `hypothesis_id` |
+| `resolutions.jsonl` | `forecast_id`, `group`, `outcome`, `resolved_at`, `evidence`, `source_ids`, `recorded_edition` | issue par groupe |
+
+- Identifiants : `AAAA-MM-JJ:r<risque>:<scénario>` (risques numérotés à partir de 1) ; un **groupe** est `AAAA-MM-JJ:r<risque>`.
+- Une édition fictive est refusée. Fichiers en UTF-8, une ligne JSON par enregistrement ; une ligne illisible lève « Registre corrompu ».
+- `learning.due` : groupes dont le plus lointain `horizon_end` est passé et sans issue définitive (`unresolved` laisse le groupe à résoudre).
+- `learning.score` : sur les groupes résolus en `central`, `favorable` ou `adverse` dont les trois probabilités somment à 100 :
+  - score de Brier multi-classes (moyenne de la somme des carrés des écarts) ;
+  - log-loss (plancher `MIN_PROBABILITY`) ;
+  - taux de réalisation du scénario le plus probable (égalités exclues) ;
+  - calibration par tranche de 10 points.
+
+  `sufficient` vaut vrai à partir de `[ledger] min_resolved` groupes ; sinon le message dit « Échantillon insuffisant (n = …) : aucune conclusion ». Les groupes `invalidated` et ceux sans probabilité sont comptés à part.
+- `learning.evaluate_hypotheses` : clôture de sortie = première ligne d'historique datée au plus tôt à `horizon_end`, strictement après l'édition et au plus tard au jour d'évaluation. Prix : rendement signé en %, coûts déduits (2 × `cost_bps`). Taux et écarts : variation signée en pb, sans coût, rapportée à part. Exclusions avec raison (instrument absent ou inconnu, niveau manquant, nature non évaluée, rupture de série entre la référence et la sortie). Même seuil d'échantillon.
+
+## 8. Tests et intégration continue
+
+```bash
+PYTHONPATH=src python -B -m unittest discover -s tests            # suite complète
+PYTHONPATH=src python -B -m unittest tests.test_provenance       # un module
+```
+
+Toutes les données de test sont fictives (« EXEMPLE FICTIF », URL `example.org`) ; les fichiers sont écrits en dossiers temporaires. `tests/helpers.py` fournit `DEMO` (0.2), `strip_v02(DEMO)` (0.1), `DEMO_V3` et `DEMO_V3_FULL` (chargé depuis `examples/demo_snapshot_v3.json`).
+
+| Module de test | Objet |
+|---|---|
+| `test_engine`, `test_schema_v2`, `test_schema_v3` | règles 0.1, 0.2, 0.3, routage, rétrocompatibilité, bloc `analytics` |
+| `test_provenance`, `test_config` | provenance, origines, confiance ; chargement et fusion de la configuration |
+| `test_macro`, `test_crossasset`, `test_scenarios`, `test_sectors`, `test_portfolio_intel` | contrôles et calculs de chaque module |
+| `test_technicals`, `test_history`, `test_learning` | indicateurs, historique local, registre et scores |
+| `test_view`, `test_view_v3`, `test_markdown`, `test_pdf`, `test_pdf_widgets`, `test_fmt`, `test_fonts` | rendu |
+| `test_cli`, `test_research_workspace`, `test_demo_v3` | CLI, gabarit, démonstration 0.3 complète |
+
+Intégration continue (`.github/workflows/tests.yml`, à chaque push et pull request) : Ubuntu, Python 3.11, polices DejaVu, `pip install -e .`, contrôle qu'une police Unicode est trouvée, suite complète, puis rendu de `examples/demo_snapshot.json` (schéma 0.2) avec `--allow-synthetic` et vérification que le PDF, le JSON et le Markdown existent. La démonstration 0.3 n'est pas encore rendue en CI (voir [ROADMAP.md](../ROADMAP.md)).
+
+## 9. Recettes
+
+### 9.1 Ajouter un instrument à l'univers étendu
+
+Sans toucher au code :
+1. Ajouter une table dans la configuration (fichier de surcharge ou `default_config.toml`) :
+   ```toml
+   [instruments.extended."FTSE 100"]
+   label = "FTSE 100"
+   decimals = 2
+   unit = ""
+   change_unit = "%"        # % (prix), pb (taux, écarts de crédit), pts (volatilité)
+   threshold = 0.25         # en dessous : variation affichée « stable »
+   asset_class = "actions"  # actions, taux, devises, matieres_premieres, volatilite, credit ; sinon « Autres »
+   kind = "price"           # price, rate, spread ou vol
+   id = "UKX"
+   freshness_hours = 72
+   ```
+2. Dans le snapshot, l'entrée de `markets_ext` utilise ce code exact dans `instrument`, avec les champs de provenance 0.3.
+3. Documenter sa source primaire dans [SOURCES_REGISTRY.md](../SOURCES_REGISTRY.md).
+
+L'instrument entre alors dans la couverture, le tableau étendu (groupé par `asset_class`), la provenance, l'historique et les indicateurs. Une table ajoutée par surcharge complète les autres sans les remplacer. Le gabarit de recherche liste l'univers lu dans `default_config.toml` seulement.
+
+Les **12 instruments du tableau** sont fixés dans le code (`engine.MARKETS`, `fmt.INSTRUMENTS`, `view.TILE_ROWS`, groupes de la météo) : en ajouter un demande une évolution du code et des tests, pas seulement de la configuration.
+
+### 9.2 Ajouter une règle de régime
+
+```toml
+[[regime.rules]]
+label = "Aversion au risque"
+all = [["S&P 500", -1]]                       # toutes vraies
+any = [["VIX", 1], ["US HY OAS", 1]]           # au moins une vraie (si la liste existe)
+none = [["Gold", -1]]                         # aucune vraie
+```
+
+- Codes : ceux des 12 marchés ou de l'univers étendu ; signes −1, 0 ou 1, lus sur la variation affichée et le seuil de l'instrument.
+- Les règles sont essayées **dans l'ordre** : la première vérifiée donne le libellé. Aucune : `default_label`. Moins de `min_inputs` signes connus parmi les codes cités : « Indéterminé ».
+- Une liste `[[regime.rules]]` dans un fichier de surcharge **remplace** toutes les règles par défaut : recopier celles à garder.
+- Une condition mal formée lève « Configuration invalide » à la génération.
+
+### 9.3 Ajouter un co-mouvement
+
+```toml
+[[comovements]]
+name = "Pentification par le haut"
+expected = {"UST 10Y" = 1, "UST 2Y" = 0, "EUR/USD" = -1}
+alternatives = ["hausse des primes de terme", "offre de titres longs"]
+```
+
+- `expected` associe un code à un signe −1, 0 ou 1. Le **premier** code sert de référence pour les corrélations.
+- Le rapport dit si la configuration est observée (oui, partielle, non, indéterminée), si les mouvements sont concomitants (`[time] alignment_tolerance_hours`) et sa corrélation sur l'historique local, publiée à partir de `[history.min_points] correlation` intervalles communs.
+- Une lecture `correlation` calculée (`"computed": true`) peut le citer par son `name` exact.
+- Comme les règles de régime, `[[comovements]]` en surcharge remplace la liste entière.
+
+### 9.4 Ajouter un écart calculé
+
+```toml
+[[derived]]
+code = "US 2s30s"
+label = "Pente US 2-30 ans"
+minuend = "UST 30Y"
+subtrahend = "UST 2Y"
+unit = "pb"
+```
+
+Calculé seulement si les deux valeurs existent ; deux rendements en % donnent des pb ; unités incompatibles : erreur de configuration.
+
+## 10. Ce que le code ne fait pas
+
+- Aucune collecte : ni cotations, ni statistiques, ni consensus, ni actualités.
+- Aucun appel réseau, aucune API (FRED, SEC, Reuters…), aucune clé, aucun scraping.
+- Aucune connexion à IBKR ou à un autre courtier, aucun ordre.
+- Aucune recommandation d'achat ou de vente ; une hypothèse de marché est toujours étiquetée comme telle.
+- Aucune issue d'anticipation devinée, aucune probabilité calculée à la place de l'analyste.
+- Aucune édition réelle, aucun historique et aucun registre dans le dépôt : `research/`, `reports/`, `history/` et `ledger/` sont dans `.gitignore`.

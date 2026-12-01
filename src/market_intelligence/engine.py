@@ -1,7 +1,9 @@
-"""Deterministic validation and portfolio exposure. No network, no orders."""
+"""Deterministic validation, portfolio exposure and 0.3 analytics. No network, no files, no orders."""
 from __future__ import annotations
-from datetime import datetime
+from datetime import datetime, timedelta
 from urllib.parse import urlparse
+
+from .fmt import PARIS
 
 MARKETS = (
     "S&P 500", "Nasdaq 100", "CAC 40", "Euro Stoxx 50",
@@ -27,6 +29,18 @@ V02_KEYS = ("diagnostic", "key_event", "watchlist", "morning", "agenda", "cross_
 V02_MARKET_KEYS = ("change_value", "change_unit", "change_abs", "change_abs_unit", "status_label")
 V03_KEYS = ("markets_ext", "releases", "sectors", "opportunities", "cross_asset", "resolutions", "fx_rates")
 V03_DICT_KEYS = ("opportunities", "cross_asset")     # carried as {} when absent; the others as []
+ANALYTICS_KEYS = ("alignment", "derived", "regime", "comovements", "coverage", "releases", "scenarios",
+                  "sectors", "opportunities", "technicals", "exposures", "scenario_links", "learning")
+
+
+def _check_v03_blocks(data, version):
+    """Before 0.3, no 0.3 block: none of them would be validated."""
+    if version == "0.3":
+        return
+    if any(k in data for k in V03_KEYS):
+        raise ValueError('Blocs 0.3 présents : schema_version "0.3" obligatoire')
+    if any(isinstance(r, dict) and "scenarios" in r for r in data.get("risks") or []):
+        raise ValueError('Blocs 0.3 présents (risks[].scenarios) : schema_version "0.3" obligatoire')
 
 
 def validate(data, cfg=None):
@@ -34,8 +48,7 @@ def validate(data, cfg=None):
     version = data.get("schema_version", "0.1")
     if version not in SCHEMA_VERSIONS:
         raise ValueError("schema_version inconnu : " + repr(version))
-    if version != "0.3" and any(k in data for k in V03_KEYS):
-        raise ValueError('Blocs 0.3 présents : schema_version "0.3" obligatoire')
+    _check_v03_blocks(data, version)
     if "schema_version" not in data and (
             any(k in data for k in V02_KEYS)
             or any(k in m for m in data.get("markets", []) for k in V02_MARKET_KEYS)):
@@ -181,12 +194,82 @@ def _provenance(data, cfg):
             if item.get("value") is not None}
 
 
-def build_report(data, cfg=None):
-    """Validated report; 0.3 blocks are carried (empty when absent), provenance computed for 0.3."""
+def _history_day(item, cutoff):
+    """Last history date known at the cutoff for an instrument (point in time, as in the co-movements):
+    a close dated on the cutoff day (Paris) is published after it, and the technicals never run past
+    the edition's own observation of the instrument."""
+    day = cutoff.astimezone(PARIS).date() - timedelta(days=1)
+    if item is not None and item.get("value") is not None and item.get("asof"):
+        day = min(day, parse_time(item["asof"]).date())        # date in the offset as written (history rows)
+    return day.isoformat()
+
+
+def _technicals(markets, history, cfg, cutoff):
+    """{code: technical summary} of each configured instrument with history rows known at the cutoff."""
+    from . import history as hist, technicals     # imported here: history imports this module
+    from .config import instrument_spec
+    out = {}
+    for code, rows in (history or {}).items():
+        spec = instrument_spec(code, cfg)
+        if not rows or spec is None or spec.get("kind") not in technicals.KINDS:
+            continue
+        day = _history_day(markets.get(code), cutoff)
+        known = hist.since_break(hist.until(rows, day))
+        if known:
+            out[code] = technicals.technical_summary(known, spec["kind"], cfg, until=day)
+    return out
+
+
+def _cross_asset(data, markets, cfg, history, cutoff):
+    from . import crossasset                    # imported here: crossasset imports this module
+    from .provenance import time_alignment
+    return {"alignment": time_alignment(list(markets.values())),
+            "derived": crossasset.derived(markets, cfg), "regime": crossasset.regime(markets, cfg),
+            "comovements": crossasset.comovements(markets, cfg, history=history or None, cutoff=cutoff),
+            "coverage": crossasset.coverage(data, cfg)}
+
+
+def _written_blocks(data, cfg):
+    from . import macro, scenarios, sectors     # imported here: they import this module
+    return {"releases": macro.release_rows(data.get("releases")),
+            "scenarios": [scenarios.scenario_view(risk, data["schema_version"]) for risk in data["risks"]],
+            "sectors": sectors.sectors_view(data), "opportunities": sectors.opportunities_view(data, cfg)}
+
+
+def _portfolio_blocks(data, cfg, cutoff):
+    """Exposures and scenario links of a verified statement; None when the portfolio is inaccessible."""
+    p = data["portfolio"]
+    if p.get("status") != "verified":
+        return {"exposures": None, "scenario_links": None}
+    from .portfolio_intel import exposures, scenario_links    # imported here: it imports this module
+    sources = {item["id"]: item for item in data["sources"]}
+    return {"exposures": exposures(p, data.get("fx_rates"), cutoff=cutoff, sources=sources, cfg=cfg),
+            "scenario_links": scenario_links(p, data["risks"])}
+
+
+def _analytics(data, cfg, history, ledger):
+    """Computed blocks of a validated 0.3 snapshot, in ANALYTICS_KEYS order. ``history``: {code: rows of
+    history.load}; ``ledger``: the evaluation block computed by the CLI, carried as is."""
+    from .config import get_config
+    from .crossasset import all_markets
+    cfg = get_config() if cfg is None else cfg
+    cutoff = parse_time(data["edition"]["asof"])
+    markets = all_markets(data)
+    return (_cross_asset(data, markets, cfg, history, cutoff) | _written_blocks(data, cfg)
+            | {"technicals": _technicals(markets, history, cfg, cutoff)}
+            | _portfolio_blocks(data, cfg, cutoff) | {"learning": ledger})
+
+
+def build_report(data, cfg=None, history=None, ledger=None):
+    """Validated report; 0.3 blocks are carried (empty when absent), provenance and analytics computed
+    for 0.3 (``analytics`` is None before 0.3). Pure: ``history`` ({code: history rows}) and ``ledger``
+    (due, score, hypotheses) are read from the arguments, never from files."""
     warnings = validate(data, cfg)
     p = portfolio_analysis(data["portfolio"])
     v03 = {key: data.get(key) or ({} if key in V03_DICT_KEYS else []) for key in V03_KEYS}
-    v03["provenance"] = _provenance(data, cfg) if data.get("schema_version") == "0.3" else {}
+    current = data.get("schema_version") == "0.3"
+    v03["provenance"] = _provenance(data, cfg) if current else {}
+    v03["analytics"] = _analytics(data, cfg, history, ledger) if current else None
     return {
         "schema_version": data.get("schema_version", "0.1"),
         "edition": data["edition"], "synthetic": data["synthetic"],

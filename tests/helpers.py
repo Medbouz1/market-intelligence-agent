@@ -120,3 +120,7 @@ def to_v03(snapshot):
 
 
 DEMO_V3 = to_v03(DEMO)
+
+# Complete 0.3 demo: every block of ARCHITECTURE_CIBLE §2, entirely fictitious. Its only validation
+# warning is the research ending after the 8:00 cutoff (see tests/test_demo_v3.py).
+DEMO_V3_FULL = json.loads((Path(__file__).parent.parent / "examples/demo_snapshot_v3.json").read_text(encoding="utf-8"))
