@@ -44,9 +44,9 @@ INSTRUMENTS = {
 WEATHER_GROUPS = ("Actions US", "Actions Europe", "Taux US", "Taux allemands",
                   "Euro/dollar", "Or", "Pétrole")
 
-_MORNING_THRESHOLDS = {"%": 0.25, "pb": 2}
+_MORNING_THRESHOLDS = {"%": 0.25, "pb": 2, "pts": 0.50}
 _ABS_SUFFIX = {"pts": "pts", "USD": "$", "": ""}
-_CHANGE_DECIMALS = {"%": 2, "pb": 0}
+_CHANGE_DECIMALS = {"%": 2, "pb": 0, "pts": 2}     # pts: volatility index changes (VIX)
 
 _DAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 _DAYS_ABBR = ("lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim.")
@@ -66,7 +66,7 @@ def _round(x, decimals):
 
 
 def shown(value, unit):
-    """The change as displayed (2 decimals for %, 0 for pb): colours are decided on this value."""
+    """The change as displayed (2 decimals for % and pts, 0 for pb): colours are decided on this value."""
     return _round(value, _CHANGE_DECIMALS[unit])
 
 

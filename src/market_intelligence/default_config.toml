@@ -1,0 +1,439 @@
+# Market Intelligence Agent : configuration par défaut.
+#
+# Surcharge : --config chemin.toml ou variable d'environnement MI_CONFIG.
+# Les deux fichiers sont fusionnés en profondeur : une table complète la table par défaut,
+# une valeur simple ou une liste la remplace.
+
+[time]
+# Écart maximal (heures) entre deux observations comparées (météo, co-mouvements, écarts de taux).
+alignment_tolerance_hours = 6
+# Âge maximal (heures) d'une observation avant avertissement, si l'instrument n'en fixe pas.
+default_freshness_hours = 72
+
+[verification]
+# Recoupement des niveaux de prix : écart relatif toléré (0,1 %).
+level_relative_tolerance = 0.001
+# Recoupement des niveaux de rendement (en %) et d'écart de crédit (en pb) : écart toléré en
+# points de base. 5 pb représentent environ une journée de mouvement sur un 10 ans.
+level_tolerance_pb = 1.0
+# Recoupement des variations en % (points de pourcentage) et en points de base.
+change_tolerance_pct = 0.05
+change_tolerance_pb = 1.0
+
+[sources]
+# Producteur du contenu d'une source. Expressions régulières, insensibles à la casse.
+# - Champ « origin » renseigné : il passe par ces motifs (« Thomson Reuters » donne « Reuters »).
+# - Sinon : motifs testés d'abord sur l'organisme (titre avant « - »), puis sur le reste du titre ;
+#   la correspondance la plus à gauche l'emporte, la liste départage les ex aequo.
+# - À défaut : l'organisme, ou l'hôte de l'URL (sans « www. ») si le titre n'a pas de séparateur.
+# Deux sources de même origine ne sont pas indépendantes. Deux sources du même hôte ne le sont
+# pas non plus, sauf si leurs deux origines sont établies (déclarées ou reconnues par un motif).
+origin_patterns = [
+  ["reuters", "Reuters"],
+  ["bloomberg", "Bloomberg"],
+  ["\\bafp\\b|agence france-presse", "AFP"],
+  ["associated press", "Associated Press"],
+  ["dow jones|marketwatch|wall street journal|\\bwsj\\b", "Dow Jones"],
+  ["xinhua", "Xinhua"],
+]
+
+# ---------------------------------------------------------------------------
+# Les 12 instruments du tableau. Libellé, décimales, unités, seuil et groupe
+# viennent de fmt.INSTRUMENTS ; on ajoute ici l'identifiant, la classe d'actifs,
+# la nature (price ou rate) et la fraîcheur maximale en heures.
+# ---------------------------------------------------------------------------
+
+[instruments.core."S&P 500"]
+id = "SPX"
+asset_class = "actions"
+kind = "price"
+freshness_hours = 72
+
+[instruments.core."Nasdaq 100"]
+id = "NDX"
+asset_class = "actions"
+kind = "price"
+freshness_hours = 72
+
+[instruments.core."CAC 40"]
+id = "PX1"
+asset_class = "actions"
+kind = "price"
+freshness_hours = 72
+
+[instruments.core."Euro Stoxx 50"]
+id = "SX5E"
+asset_class = "actions"
+kind = "price"
+freshness_hours = 72
+
+[instruments.core."UST 2Y"]
+id = "US2Y"
+asset_class = "taux"
+kind = "rate"
+freshness_hours = 72
+
+[instruments.core."UST 10Y"]
+id = "US10Y"
+asset_class = "taux"
+kind = "rate"
+freshness_hours = 72
+
+[instruments.core."Bund 2Y"]
+id = "DE2Y"
+asset_class = "taux"
+kind = "rate"
+freshness_hours = 72
+
+[instruments.core."Bund 10Y"]
+id = "DE10Y"
+asset_class = "taux"
+kind = "rate"
+freshness_hours = 72
+
+[instruments.core."EUR/USD"]
+id = "EURUSD"
+asset_class = "devises"
+kind = "price"
+# Le change cote presque en continu : une cotation de plus de 30 h est ancienne.
+freshness_hours = 30
+
+[instruments.core."Gold"]
+id = "XAU"
+asset_class = "matieres_premieres"
+kind = "price"
+freshness_hours = 72
+
+[instruments.core."Brent"]
+id = "BRN"
+asset_class = "matieres_premieres"
+kind = "price"
+freshness_hours = 72
+
+[instruments.core."WTI"]
+id = "WTI"
+asset_class = "matieres_premieres"
+kind = "price"
+freshness_hours = 72
+
+# ---------------------------------------------------------------------------
+# Univers étendu (bloc markets_ext) : facultatif, jamais inventé. Un instrument
+# non collecté est signalé « non collecté » dans le rapport.
+# change_unit : % (prix), pb (taux et écarts de crédit), pts (volatilité).
+# ---------------------------------------------------------------------------
+
+[instruments.extended."Dow Jones"]
+label = "Dow Jones"
+decimals = 2
+unit = ""
+change_unit = "%"
+threshold = 0.25
+asset_class = "actions"
+kind = "price"
+id = "INDU"
+freshness_hours = 72
+
+[instruments.extended."Russell 2000"]
+label = "Russell 2000"
+decimals = 2
+unit = ""
+change_unit = "%"
+threshold = 0.25
+asset_class = "actions"
+kind = "price"
+id = "RTY"
+freshness_hours = 72
+
+[instruments.extended."DAX"]
+label = "DAX"
+decimals = 2
+unit = ""
+change_unit = "%"
+threshold = 0.25
+asset_class = "actions"
+kind = "price"
+id = "DAX"
+freshness_hours = 72
+
+[instruments.extended."Nikkei 225"]
+label = "Nikkei 225"
+decimals = 2
+unit = ""
+change_unit = "%"
+threshold = 0.25
+asset_class = "actions"
+kind = "price"
+id = "NKY"
+freshness_hours = 72
+
+[instruments.extended."Hang Seng"]
+label = "Hang Seng"
+decimals = 2
+unit = ""
+change_unit = "%"
+threshold = 0.25
+asset_class = "actions"
+kind = "price"
+id = "HSI"
+freshness_hours = 72
+
+[instruments.extended."CSI 300"]
+label = "CSI 300"
+decimals = 2
+unit = ""
+change_unit = "%"
+threshold = 0.25
+asset_class = "actions"
+kind = "price"
+id = "CSI300"
+freshness_hours = 72
+
+[instruments.extended."Kospi"]
+label = "Kospi"
+decimals = 2
+unit = ""
+change_unit = "%"
+threshold = 0.25
+asset_class = "actions"
+kind = "price"
+id = "KOSPI"
+freshness_hours = 72
+
+[instruments.extended."UST 30Y"]
+label = "Treasury 30 ans"
+decimals = 2
+unit = "%"
+change_unit = "pb"
+threshold = 2
+asset_class = "taux"
+kind = "rate"
+id = "US30Y"
+freshness_hours = 72
+
+[instruments.extended."DXY"]
+label = "Dollar index (DXY)"
+decimals = 2
+unit = ""
+change_unit = "%"
+threshold = 0.20
+asset_class = "devises"
+kind = "price"
+id = "DXY"
+freshness_hours = 72
+
+[instruments.extended."USD/JPY"]
+label = "USD/JPY"
+decimals = 2
+unit = ""
+change_unit = "%"
+threshold = 0.20
+asset_class = "devises"
+kind = "price"
+id = "USDJPY"
+freshness_hours = 72
+
+[instruments.extended."GBP/USD"]
+label = "GBP/USD"
+decimals = 4
+unit = ""
+change_unit = "%"
+threshold = 0.20
+asset_class = "devises"
+kind = "price"
+id = "GBPUSD"
+freshness_hours = 72
+
+[instruments.extended."Silver"]
+label = "Argent"
+decimals = 2
+unit = "$/oz"
+change_unit = "%"
+threshold = 0.30
+asset_class = "matieres_premieres"
+kind = "price"
+id = "XAG"
+freshness_hours = 72
+
+[instruments.extended."Natural gas"]
+label = "Gaz naturel (Henry Hub)"
+decimals = 3
+unit = "$/MMBtu"
+change_unit = "%"
+threshold = 0.50
+asset_class = "matieres_premieres"
+kind = "price"
+id = "NG"
+freshness_hours = 72
+
+[instruments.extended."Copper"]
+label = "Cuivre"
+decimals = 3
+unit = "$/lb"
+change_unit = "%"
+threshold = 0.30
+asset_class = "matieres_premieres"
+kind = "price"
+id = "HG"
+freshness_hours = 72
+
+[instruments.extended."VIX"]
+label = "VIX"
+decimals = 2
+unit = ""
+change_unit = "pts"
+threshold = 0.50
+asset_class = "volatilite"
+kind = "vol"
+id = "VIX"
+freshness_hours = 72
+
+[instruments.extended."US IG OAS"]
+label = "Crédit IG US (écart)"
+decimals = 0
+unit = "pb"
+change_unit = "pb"
+threshold = 2
+asset_class = "credit"
+kind = "spread"
+id = "US-IG-OAS"
+freshness_hours = 72
+
+[instruments.extended."US HY OAS"]
+label = "Crédit HY US (écart)"
+decimals = 0
+unit = "pb"
+change_unit = "pb"
+threshold = 5
+asset_class = "credit"
+kind = "spread"
+id = "US-HY-OAS"
+freshness_hours = 72
+
+# ---------------------------------------------------------------------------
+# Écarts calculés (minuend - subtrahend), seulement si les deux valeurs existent.
+# Affichés avec la mention « calculé » et l'écart d'heure entre les observations.
+# ---------------------------------------------------------------------------
+
+[[derived]]
+code = "US 2s10s"
+label = "Pente US 2-10 ans"
+minuend = "UST 10Y"
+subtrahend = "UST 2Y"
+unit = "pb"
+
+[[derived]]
+code = "US 10s30s"
+label = "Pente US 10-30 ans"
+minuend = "UST 30Y"
+subtrahend = "UST 10Y"
+unit = "pb"
+
+[[derived]]
+code = "DE 2s10s"
+label = "Pente allemande 2-10 ans"
+minuend = "Bund 10Y"
+subtrahend = "Bund 2Y"
+unit = "pb"
+
+[[derived]]
+code = "US-DE 2Y"
+label = "Écart de taux 2 ans US - Allemagne"
+minuend = "UST 2Y"
+subtrahend = "Bund 2Y"
+unit = "pb"
+
+[[derived]]
+code = "US-DE 10Y"
+label = "Écart de taux 10 ans US - Allemagne"
+minuend = "UST 10Y"
+subtrahend = "Bund 10Y"
+unit = "pb"
+
+# ---------------------------------------------------------------------------
+# Régime de marché : règle descriptive, non prédictive, appliquée aux signes
+# affichés (1 hausse, -1 baisse). all : toutes vraies ; any : au moins une ;
+# none : aucune. Moins de min_inputs entrées disponibles : « indéterminé ».
+# ---------------------------------------------------------------------------
+
+[regime]
+min_inputs = 3
+default_label = "Mixte"
+
+[[regime.rules]]
+label = "Appétit pour le risque"
+all = [["S&P 500", 1], ["Nasdaq 100", 1]]
+none = [["VIX", 1], ["US HY OAS", 1]]
+
+[[regime.rules]]
+label = "Aversion au risque"
+all = [["S&P 500", -1]]
+any = [["VIX", 1], ["US HY OAS", 1], ["Gold", 1], ["UST 10Y", -1]]
+
+# ---------------------------------------------------------------------------
+# Co-mouvements : configurations observées (corrélation, jamais causalité),
+# chacune avec ses explications alternatives.
+# ---------------------------------------------------------------------------
+
+[[comovements]]
+name = "Révision monétaire restrictive"
+expected = {"UST 2Y" = 1, "EUR/USD" = -1, "Gold" = -1}
+alternatives = ["dollar porté par la géopolitique", "flux de fin de mois", "données propres à la zone euro"]
+
+[[comovements]]
+name = "Fuite vers la qualité"
+expected = {"S&P 500" = -1, "UST 10Y" = -1, "Gold" = 1, "VIX" = 1}
+alternatives = ["prises de bénéfices", "rééquilibrage de fin de mois"]
+
+[[comovements]]
+name = "Reflation"
+expected = {"UST 10Y" = 1, "Brent" = 1, "S&P 500" = 1}
+alternatives = ["choc d'offre pétrolier", "hausse des primes de terme"]
+
+# ---------------------------------------------------------------------------
+# Historique local (hors git) et tailles d'échantillon minimales des indicateurs.
+# En dessous : « historique insuffisant (n = …) ».
+# ---------------------------------------------------------------------------
+
+[history]
+dir = "history"
+
+[history.min_points]
+sma20 = 20
+sma50 = 50
+sma100 = 100
+sma200 = 200
+rsi14 = 15
+macd = 35
+atr14 = 15
+hv20 = 21
+momentum20 = 21
+correlation = 60
+
+# Registre des anticipations (hors git) : scores publiés à partir de min_resolved
+# résolutions ; coûts déduits du rendement hypothétique, en points de base.
+[ledger]
+dir = "ledger"
+min_resolved = 20
+cost_bps = 5
+
+[sectors]
+names = [
+  "Technologie",
+  "Semi-conducteurs",
+  "Intelligence artificielle",
+  "Banques et services financiers",
+  "Énergie",
+  "Industrie",
+  "Défense",
+  "Santé",
+  "Consommation",
+  "Télécommunications",
+]
+
+# Relevé de portefeuille fourni par l'utilisateur : âge maximal en jours.
+[portfolio]
+max_age_days = 5
+
+# Une partie commence sur une nouvelle page s'il reste moins de cette hauteur (mm).
+[report]
+part_break_min_space_mm = 70

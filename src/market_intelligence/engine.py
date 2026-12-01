@@ -22,15 +22,20 @@ def parse_time(value):
     return dt
 
 
-SCHEMA_VERSIONS = ("0.1", "0.2")
+SCHEMA_VERSIONS = ("0.1", "0.2", "0.3")
 V02_KEYS = ("diagnostic", "key_event", "watchlist", "morning", "agenda", "cross_signal")
 V02_MARKET_KEYS = ("change_value", "change_unit", "change_abs", "change_abs_unit", "status_label")
+V03_KEYS = ("markets_ext", "releases", "sectors", "opportunities", "cross_asset", "resolutions", "fx_rates")
+V03_DICT_KEYS = ("opportunities", "cross_asset")     # carried as {} when absent; the others as []
 
 
-def validate(data):
+def validate(data, cfg=None):
+    """Check the snapshot; ``cfg`` (0.3 only) defaults to ``config.get_config()``."""
     version = data.get("schema_version", "0.1")
     if version not in SCHEMA_VERSIONS:
         raise ValueError("schema_version inconnu : " + repr(version))
+    if version != "0.3" and any(k in data for k in V03_KEYS):
+        raise ValueError('Blocs 0.3 présents : schema_version "0.3" obligatoire')
     if "schema_version" not in data and (
             any(k in data for k in V02_KEYS)
             or any(k in m for m in data.get("markets", []) for k in V02_MARKET_KEYS)):
@@ -80,7 +85,7 @@ def validate(data):
         if observed > cutoff:
             raise ValueError("Observation après cutoff : " + symbol)
         hours = (cutoff - observed).total_seconds() / 3600
-        if hours > 72:
+        if hours > 72 and version != "0.3":         # 0.3: per-instrument freshness in provenance
             warnings.append(symbol + " : cotation ancienne (" + str(round(hours)) + " h)")
         if state == "delayed" and item.get("delay_minutes") is None:
             warnings.append(symbol + " : délai inconnu")
@@ -121,9 +126,12 @@ def validate(data):
                 raise ValueError("Position incomplète")
     else:
         raise ValueError("Statut IBKR inconnu")
-    if version == "0.2":
+    if version in ("0.2", "0.3"):
         from .schema_v2 import validate_v2  # imported here: schema_v2 imports this module
         warnings += validate_v2(data, sources, cutoff)
+    if version == "0.3":
+        from .schema_v3 import validate_v3  # imported here: schema_v3 imports this module
+        warnings += validate_v3(data, sources, cutoff, cfg)
     return warnings
 
 
@@ -162,9 +170,23 @@ def portfolio_analysis(p):
     }
 
 
-def build_report(data):
-    warnings = validate(data)
+def _provenance(data, cfg):
+    """{code: confidence, data class, origins} for each valued market of markets and markets_ext."""
+    from .config import get_config          # imported here: provenance imports this module
+    from .provenance import describe
+    cfg = get_config() if cfg is None else cfg
+    sources = {item["id"]: item for item in data["sources"]}
+    return {item["instrument"]: describe(item, sources, cfg)
+            for item in data["markets"] + (data.get("markets_ext") or [])
+            if item.get("value") is not None}
+
+
+def build_report(data, cfg=None):
+    """Validated report; 0.3 blocks are carried (empty when absent), provenance computed for 0.3."""
+    warnings = validate(data, cfg)
     p = portfolio_analysis(data["portfolio"])
+    v03 = {key: data.get(key) or ({} if key in V03_DICT_KEYS else []) for key in V03_KEYS}
+    v03["provenance"] = _provenance(data, cfg) if data.get("schema_version") == "0.3" else {}
     return {
         "schema_version": data.get("schema_version", "0.1"),
         "edition": data["edition"], "synthetic": data["synthetic"],
@@ -177,4 +199,4 @@ def build_report(data):
         "morning": data.get("morning") or [], "watchlist": data.get("watchlist") or [],
         "agenda": data.get("agenda") or [],
         "research_only": True, "orders_enabled": False,
-    }
+    } | v03

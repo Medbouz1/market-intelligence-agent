@@ -12,7 +12,7 @@ from datetime import date
 from .engine import parse_time
 from .fmt import INSTRUMENTS, MINUS, NB, edition_day, number, shown, to_paris
 
-SOURCE_KINDS = {"official", "press", "aggregator", "calendar"}
+SOURCE_KINDS = {"official", "press", "aggregator", "calendar", "estimate"}
 ABS_UNITS = {"pts", "USD", ""}
 MORNING_UNITS = {"%", "pb"}
 UNUSUAL = {"%": 15, "pb": 75}
