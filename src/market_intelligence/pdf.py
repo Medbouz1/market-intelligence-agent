@@ -199,7 +199,7 @@ class _Builder:
             self.P(self.font("Pourquoi :", name=sb) + " " + self.rich(ke["why"]), "cell"),
             self.P(self.font("À regarder :", name=sb) + " <i>" + self.rich(ke["watch"]) + "</i> "
                    + self.font("(hypothèse)", VIOLET, size=6.8), "cell"),
-            self.P(self.links(ke["links"]), "cell") if ke["links"] else Spacer(1, 0),
+            self.P(self.links(ke["links"], prefix="Sources : "), "cell") if ke["links"] else Spacer(1, 0),
         ]
 
     def watchlist(self):
@@ -221,7 +221,7 @@ class _Builder:
         note = self.links(self.v["watch_links"], prefix="Sources : ")
         return [self.P(self.font(self.esc("VALEURS À SUIVRE AUJOURD'HUI"), NAVY, sb, 7.6), "cell"),
                 Spacer(1, 3), table, Spacer(1, 3),
-                self.P((note + " " if note else "") + self.esc(VIGILANCE), "small")]
+                self.P((note + ". " if note else "") + self.esc(VIGILANCE), "small")]
 
     # ---------------------------------------------------------------- sections
     def synthesis(self, n):

@@ -88,6 +88,8 @@ class TestPdf(unittest.TestCase):
                        "Points de vigilance, pas des recommandations."):
             self.assertIn(needle, joined)
         self.assertIn("progressé vendredi", joined)
+        self.assertIn("Banque centrale fictive. Points de vigilance, pas des recommandations.", joined)
+        self.assertIn("Sources : Calendrier fictif", texts)
         self.assertNotIn("**", joined)
         self.assertIn(LEGEND, texts)
 

@@ -9,7 +9,7 @@ from reportlab.pdfgen.canvas import Canvas
 from market_intelligence.engine import build_report
 from market_intelligence.fonts import register_fonts
 from market_intelligence.pdf_widgets import (
-    Bars, Chips, Tiles, Timeline, assign_lanes, draw_arrow, fit_text,
+    AMB, Bars, Chips, Tiles, Timeline, assign_lanes, draw_arrow, fit_text,
 )
 from market_intelligence.view import build_view
 
@@ -143,6 +143,25 @@ class TestWidgets(unittest.TestCase):
         self.assertEqual(len(others), 1)
         self.assertIn("Événement 4 (", others[0])
         self.assertIn("Événement 0", texts)          # the key event is always placed
+
+    def test_key_event_dot_drawn_last_on_its_day(self):
+        days = V["timeline"]["days"]
+        items = [{"day": 0, "title": "Rendez-vous clé", "sub": "heure à vérifier", "key": True},
+                 {"day": 0, "title": "Autre rendez-vous du jour", "sub": "heure à vérifier", "key": False}]
+        c = RecordingCanvas()
+        circles = []
+        original = c.circle
+
+        def circle(x, y, r, *a, **k):
+            circles.append((round(x, 2), c._fillColorObj.hexval()))
+            return original(x, y, r, *a, **k)
+
+        c.circle = circle
+        tl = Timeline(days, items, 182 * mm, F)
+        tl.wrapOn(c, 182 * mm, 500 * mm)
+        tl.drawOn(c, 0, 0)
+        self.assertEqual(len(circles), 2)
+        self.assertEqual(circles[-1][1], AMB.hexval())
 
     def test_helvetica_fallback_draws_safe_text(self):
         for flowable in (Tiles(V["tiles"], 182 * mm, HELV), Chips(V["weather"], 182 * mm, HELV),

@@ -276,7 +276,7 @@ class Timeline(Flowable):
 
         placed = [(it, lab, ctr, lane) for it, lab, ctr, lane in zip(ordered, labels, centres, lanes)
                   if lane is not None]
-        for it, _, _, lane in placed:                       # connecteurs et points d'abord
+        for it, _, _, lane in sorted(placed, key=lambda p: bool(p[0].get("key"))):   # points ; clé en dernier
             x = (it["day"] + 0.5) * step
             col = AMB if it.get("key") else NAVY
             c.setStrokeColor(col)
