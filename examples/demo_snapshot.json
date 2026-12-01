@@ -40,14 +40,14 @@
     }
   ],
   "diagnostic": {
-    "text": "EXEMPLE FICTIF : les actions américaines ont **progressé vendredi**, portées par la technologie. Les taux à deux ans ont pris 5 pb et l'euro a reculé face au dollar.",
+    "text": "EXEMPLE FICTIF : les actions américaines ont **progressé vendredi**, portées par la technologie. Les taux courts ont monté et l'euro a reculé face au dollar.",
     "source_ids": ["DEMO-OFF", "DEMO-PRESS"]
   },
   "summary": [
     {
       "kind": "fact",
       "theme": "Actions",
-      "text": "EXEMPLE FICTIF : le S&P 500 a gagné 0,65 % vendredi, le Nasdaq 100 1,27 %.",
+      "text": "EXEMPLE FICTIF : le S&P 500 et le Nasdaq 100 ont progressé vendredi ; sur la semaine, le S&P 500 gagne 1,9 %.",
       "source_ids": ["DEMO-AGG", "DEMO-PRESS"]
     },
     {
@@ -59,7 +59,7 @@
     {
       "kind": "fact",
       "theme": "Taux",
-      "text": "EXEMPLE FICTIF : le rendement américain à deux ans a pris 5 pb.",
+      "text": "EXEMPLE FICTIF : les taux courts américains ont monté plus vite que les taux longs.",
       "source_ids": ["DEMO-OFF"]
     },
     {

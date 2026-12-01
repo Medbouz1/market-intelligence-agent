@@ -231,8 +231,8 @@ class _Builder:
     def markets(self, n):
         v, f = self.v, self.f
         story = self.section(n, SECTIONS[1])
-        pct = Bars("Variation du jour, en %", v["bars_pct"], 104 * mm, "%", 2, f) if v["bars_pct"] else None
-        pb = (Bars("Taux : variation en points de base", v["bars_pb"], 74 * mm, "pb", 0, f, label_w=24 * mm)
+        pct = Bars("Variation du jour, en %", v["bars_pct"], 104 * mm, f) if v["bars_pct"] else None
+        pb = (Bars("Taux : variation en points de base", v["bars_pb"], 74 * mm, f, label_w=24 * mm)
               if v["bars_pb"] else None)
         if pct and pb:
             charts = Table([[pct, pb]], colWidths=[107 * mm, 75 * mm])

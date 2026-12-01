@@ -96,10 +96,10 @@ def _weather(markets):
         if values:
             mean = sum(shown(v, unit) for v, unit, _ in values) / len(values)
             d = direction(mean, values[0][2].threshold)
-            detail = " · ".join(change_text(v, unit) for v, unit, _ in values)
         else:
-            d, detail = None, ""
-        chips.append({"name": group, "direction": d, "main": DIRECTION_WORD[d], "detail": detail})
+            d = None
+        # no figures here: the tiles right below already show each change
+        chips.append({"name": group, "direction": d, "main": DIRECTION_WORD[d], "detail": ""})
     return chips
 
 

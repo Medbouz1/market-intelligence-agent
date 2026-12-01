@@ -11,7 +11,6 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import Flowable
 
-from .fmt import NB, number
 from .fonts import safe_text
 
 H = colors.HexColor
@@ -88,6 +87,8 @@ class Chips(Flowable):
     def __init__(self, items, width, fonts, height=15.5 * mm, gap=2.4 * mm):
         super().__init__()
         self.items, self.w, self.fonts, self.h, self.gap = list(items), width, fonts, height, gap
+        if not any(item.get("detail") for item in self.items):
+            self.h = 12 * mm          # name and word only (weather): no empty bottom line
 
     def wrap(self, *_):
         return self.w, (self.h if self.items else 0)
@@ -164,11 +165,14 @@ class Tiles(Flowable):
 
 
 class Bars(Flowable):
-    """Diverging horizontal bars on one shared axis, zero in the middle."""
+    """Diverging horizontal bars on one shared axis, zero in the middle.
 
-    def __init__(self, title, items, width, unit, decimals, fonts, label_w=26 * mm, row=5.6 * mm):
+    No figures on the bars: the market table right below shows each change (one figure, one place).
+    """
+
+    def __init__(self, title, items, width, fonts, label_w=26 * mm, row=5.6 * mm):
         super().__init__()
-        self.title, self.items, self.w, self.unit, self.dec = title, list(items), width, unit, decimals
+        self.title, self.items, self.w = title, list(items), width
         self.fonts, self.lw, self.row = fonts, label_w, row
 
     def _height(self):
@@ -184,7 +188,7 @@ class Bars(Flowable):
         _text(c, f, 0, hgt - 4 * mm, self.title, f.semibold, 8.6, self.w, NAVY)
         plot_x, plot_w = self.lw, self.w - self.lw - 2 * mm
         zero = plot_x + plot_w / 2
-        half = plot_w / 2 - 13 * mm
+        half = plot_w / 2 - 3 * mm
         biggest = max(abs(v) for _, v, _ in self.items) or 1
         y0 = hgt - 7 * mm
         c.setStrokeColor(AXIS)
@@ -193,7 +197,7 @@ class Bars(Flowable):
         bh = 3.2 * mm
         for i, (label, value, d) in enumerate(self.items):
             yc = y0 - (i + 0.5) * self.row
-            text_c, trait_c, _ = TONES[d]
+            trait_c = TONES[d][1]
             _text(c, f, plot_x - 2 * mm, yc - 2.6, label, f.regular, 7.6, plot_x - 3 * mm, INK2, align="right")
             length = max(abs(value) / biggest * half, 0.7 * mm)
             c.setFillColor(trait_c)
@@ -203,12 +207,6 @@ class Bars(Flowable):
             else:
                 c.roundRect(zero - length, yc - bh / 2, length, bh, 0.8 * mm, stroke=0, fill=1)
                 c.rect(zero - min(length, 1 * mm), yc - bh / 2, min(length, 1 * mm), bh, stroke=0, fill=1)
-            txt = number(value, self.dec, sign=True) + NB + self.unit
-            if value >= 0:
-                _text(c, f, zero + length + 1.5 * mm, yc - 2.6, txt, f.semibold, 7.6, 12 * mm, text_c)
-            else:
-                _text(c, f, zero - length - 1.5 * mm, yc - 2.6, txt, f.semibold, 7.6, 12 * mm, text_c,
-                      align="right")
 
 
 def assign_lanes(centers, widths, lanes=4, gap=1 * mm):

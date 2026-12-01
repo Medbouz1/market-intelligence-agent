@@ -39,15 +39,13 @@ class TestView(unittest.TestCase):
                                    "Euro/dollar", "Or", "Pétrole"])
         self.assertEqual(w["Taux US"]["direction"], 1)            # moyenne (+5, −1) = +2 pb
         self.assertEqual(w["Taux US"]["main"], "Hausse")
-        self.assertIn("+5" + NB + "pb", w["Taux US"]["detail"])
-        self.assertIn(M + "1" + NB + "pb", w["Taux US"]["detail"])
+        self.assertEqual({x["detail"] for x in w.values()}, {""})   # chiffres : dans les tuiles juste dessous
         self.assertEqual(w["Actions Europe"]["main"], "Stable")
         self.assertEqual(w["Actions Europe"]["direction"], 0)
         self.assertEqual(w["Taux allemands"]["main"], "Baisse")
         self.assertEqual(w["Or"]["main"], "Indisponible")
         self.assertIsNone(w["Or"]["direction"])
         self.assertEqual(w["Pétrole"]["main"], "Baisse")          # WTI indisponible, Brent seul
-        self.assertEqual(w["Pétrole"]["detail"], M + "0,44" + NB + "%")
 
     def test_weather_empty_for_v01(self):
         self.assertEqual(build_view(OLD)["weather"], [])
@@ -123,7 +121,7 @@ class TestView(unittest.TestCase):
         blocks = build_view(R)["summary"]
         self.assertEqual([b["kind"] for b in blocks], ["fact", "fact", "interpretation", "hypothesis"])
         self.assertEqual([b["theme"] for b in blocks], ["Actions", "Taux", None, None])
-        self.assertIn("le S&P 500 a gagné", blocks[0]["text"])
+        self.assertIn("le S&P 500 et le Nasdaq 100 ont progressé", blocks[0]["text"])
         self.assertIn("le CAC 40 a fini quasi stable", blocks[0]["text"])
         self.assertEqual(blocks[3]["links"], [])
 

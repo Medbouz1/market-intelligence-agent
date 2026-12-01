@@ -47,7 +47,7 @@ Chaque instrument doit comporter :
 - date/heure d'observation avec fuseau ;
 - délai en minutes si connu ;
 - ID de source relié à une URL HTTPS exacte ;
-- notes sur divergence, retard ou limites.
+- notes sur divergence, retard ou limites, sans répéter la valeur affichée (« recoupé avec X, mêmes valeurs »).
 
 Ne jamais appeler « temps réel » une valeur si la source ne le démontre pas. Ne pas mélanger indice cash et future, prix spot et future, fixing et spot, taux de courbe et rendement d'une obligation précise. Ne pas inventer de variation si les deux observations ne sont pas comparables.
 
@@ -61,7 +61,7 @@ Ne jamais appeler « temps réel » une valeur si la source ne le démontre pas.
 
 ## Blocs de la page 1 et champs 0.2 à remplir
 
-- `diagnostic` : 3 à 5 phrases courtes, uniquement des faits ou des explications attribuées déjà présents dans la synthèse ou l'analyse, avec leurs `source_ids` ; aucune hypothèse. `**gras**` possible sur deux ou trois mots clés.
+- `diagnostic` : le message dominant en 3 à 5 phrases courtes, tiré des faits et des explications attribuées des sections, avec leurs `source_ids` ; aucune hypothèse ; aucun chiffre des 12 marchés (les tuiles sont juste dessous). `**gras**` possible sur deux ou trois mots clés.
 - `key_event` : `event_index` (0, 1 ou 2) désigne l'un des trois `events` ; `why` dit pourquoi il compte ; `watch` dit ce qu'il faut regarder, formulé comme une hypothèse.
 - `watchlist` : 0 à 6 sociétés citées par les sources consultées, avec `name`, `move_text`, `direction` (-1, 0 ou 1, cohérente avec le signe de `move_text`), `reason` (courte : 60 caractères au plus) et `source_ids`. Ce sont des points de vigilance, pas des recommandations.
 - `summary[].theme` : intitulé court qui regroupe les faits (« Actions », « Taux et dollar »…) ; `macro[].section` : titre de sous-partie (« États-Unis », « Zone euro »…).
@@ -73,12 +73,15 @@ Ne jamais appeler « temps réel » une valeur si la source ne le démontre pas.
 ## Consignes de rédaction
 
 - Phrases courtes, un fait par phrase, chiffres exacts avec leur unité.
+- **Un chiffre, une seule place.** Le niveau et la variation du jour des 12 marchés ne figurent que dans `markets` (tuiles de la page 1 et tableau de la section 2). Le diagnostic, la synthèse, l'analyse, le rendez-vous clé et les `notes` ne les répètent pas : ils disent le sens en mots si besoin (« rebond mené par la technologie », « l'euro au plus bas de douze mois ») et ne chiffrent que ce que le tableau ne montre pas (variation sur le mois, autres indices, secteurs, autre contrat, valeur du matin, écart entre sources). Le validateur signale toute répétition.
+- Chaque fait et chaque lecture attribuée n'apparaissent qu'une fois : la synthèse donne les mouvements et le message dominant, l'analyse apporte les détails qui n'y sont pas. Les sociétés de `watchlist` et les marchés de `morning` ne sont pas repris dans l'analyse ; une statistique (inflation, emploi…) est chiffrée une seule fois.
 - Explications toujours attribuées (« selon … ») ; hypothèses au conditionnel.
 - Aucune recommandation : ni « acheter », « vendre », « renforcer », « alléger », « à l'achat », « à la vente », « buy », « sell » ou « recommander » dans `watchlist[].reason`, `key_event.why` et `key_event.watch`. Le validateur refuse ces formulations.
 
 ## Contrôles de la page 1
 
-- Le diagnostic reprend les chiffres et les sources des sections, sans hypothèse.
+- Le diagnostic résume le message des sections en mots, avec leurs sources, sans hypothèse ni chiffre des 12 marchés.
+- Aucun avertissement « chiffres déjà dans le tableau » : chaque chiffre a une seule place.
 - Chaque tuile montre une valeur, une variation signée avec sa flèche et un statut daté ; aucune couleur sans variation publiée.
 - La météo des marchés est cohérente avec les tuiles.
 - La bande du matin ne contient aucun des 12 instruments.

@@ -20,5 +20,6 @@
 - [ ] Aucune action de trading
 - [ ] Aucune API, clé, abonnement ou connecteur supplémentaire requis par la méthode web
 - [ ] Page 1 cohérente avec le tableau des marchés (valeurs, variations, statuts, météo, diagnostic)
+- [ ] Un chiffre, une seule place : niveaux et variations des 12 marchés seulement dans les tuiles et le tableau ; valeurs à suivre et bande du matin non reprises dans l'analyse
 - [ ] Aucune recommandation (valeurs à suivre et rendez-vous clé : points de vigilance seulement)
 - [ ] Flèche et signe présents partout où il y a une couleur

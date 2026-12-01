@@ -33,7 +33,7 @@ class TestMarkdown(unittest.TestCase):
 
     def test_sections_in_order(self):
         md = render_markdown(R)
-        heads = ["## L'essentiel", "### Diagnostic du matin", "### Météo des marchés", "### Les 12 marchés suivis",
+        heads = ["## L'essentiel", "### Diagnostic du matin", "### Météo des marchés",
                  "### Ce matin avant 8h", "### Le rendez-vous clé du jour", "### Valeurs à suivre aujourd'hui",
                  "## 1. Synthèse exécutive", "## 2. Tableau des marchés",
                  "## 3. Analyse macroéconomique et financière", "## 4. Trois risques majeurs et scénarios",
@@ -44,10 +44,12 @@ class TestMarkdown(unittest.TestCase):
         self.assertIn("\n### 3.3 Autres faits\n", md)
         self.assertIn("\n### 1. Inflation\n", md)
         self.assertNotIn("Contrôles automatiques", md)
+        self.assertNotIn("### Les 12 marchés suivis", md)
+        self.assertEqual(md.count("| Marché | Niveau | Variation | Statut | Source |"), 1)
 
     def test_arrows_and_signs(self):
         md = render_markdown(R)
-        self.assertIn("- Actions US : ▲ Hausse (+0,65" + NB + "% · +1,27" + NB + "%)", md)
+        self.assertIn("- Actions US : ▲ Hausse\n", md)
         self.assertIn("- Or : – Indisponible", md)
         self.assertIn("- Nikkei 225 : ▲ +1,50" + NB + "% — 38" + NB + "000 · Tokyo, en séance", md)
         self.assertIn("| S&P 500 | 1" + NB + "000,00 | ▲ +0,65" + NB + "% (+6,46" + NB + "pts) | Clôture 13/11 | "
@@ -83,7 +85,8 @@ class TestMarkdown(unittest.TestCase):
     def test_v01_markdown(self):
         md = render_markdown(build_report(strip_v02(DEMO)))
         self.assertIn("\n## 1. Synthèse exécutive\n", md)
-        self.assertIn("\n### Les 12 marchés suivis\n", md)
+        self.assertNotIn("## L'essentiel", md)
+        self.assertEqual(md.count("| Marché | Niveau | Variation | Statut | Source |"), 1)
         for absent in ("### Diagnostic du matin", "### Météo des marchés", "### Ce matin avant 8h",
                        "rendez-vous clé", "### Valeurs à suivre"):
             self.assertNotIn(absent, md)

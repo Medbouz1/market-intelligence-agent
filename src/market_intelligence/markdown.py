@@ -91,7 +91,7 @@ def _tiles_table(out, tiles):
 
 
 def _essentials(out, v):
-    if not any((v["diagnostic"], v["weather"], v["tiles"], v["morning"], v["key_event"], v["watchlist"])):
+    if not any((v["diagnostic"], v["weather"], v["morning"], v["key_event"], v["watchlist"])):
         return
     out.h("## L'essentiel")
     if v["diagnostic"]:
@@ -102,9 +102,6 @@ def _essentials(out, v):
         for chip in v["weather"]:
             detail = " (" + chip["detail"] + ")" if chip["detail"] else ""
             out.li(chip["name"] + " : " + _arrow(chip["direction"]) + " " + chip["main"] + detail)
-    if v["tiles"]:
-        out.h("### Les 12 marchés suivis")
-        _tiles_table(out, v["tiles"])
     if v["morning"]:
         out.h("### Ce matin avant 8h")
         for chip in v["morning"]:

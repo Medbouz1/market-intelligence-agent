@@ -10,7 +10,7 @@ import unicodedata
 from datetime import date
 
 from .engine import parse_time
-from .fmt import INSTRUMENTS, edition_day, to_paris
+from .fmt import INSTRUMENTS, MINUS, NB, edition_day, number, shown, to_paris
 
 SOURCE_KINDS = {"official", "press", "aggregator", "calendar"}
 ABS_UNITS = {"pts", "USD", ""}
@@ -259,6 +259,64 @@ def _check_sources(data):
             raise ValueError("Type de source inconnu : " + item["id"])
 
 
+_GAP = re.compile("(?<=\\d)[ \u00a0\u202f](?=\\d{3}(?!\\d))")   # thousands space
+_DOT = re.compile(r"(?<=\d)\.(?=\d)")                               # decimal point
+
+
+def _plain_numbers(text):
+    """'1 010,00', '1 010,00' or '1010.00' → '1010,00'; minus signs → '-'."""
+    text = _DOT.sub(",", _GAP.sub("", text or ""))
+    return text.replace(MINUS, "-").replace("\u2013", "-")
+
+
+def _table_figures(data):
+    """(label, regexes) for each market: its level and its % change as the table shows them."""
+    out = []
+    for item in data["markets"]:
+        spec = INSTRUMENTS[item["instrument"]]
+        if item.get("value") is None:
+            continue
+        level = number(item["value"], spec.decimals).replace(NB, "")
+        patterns = [re.compile(r"(?<![\d,.])" + re.escape(level) + r"(?!\d|,\d)")]
+        change = item.get("change_value")
+        if change is not None and spec.change_unit == "%" and shown(change, "%") != 0:
+            value = shown(change, "%")
+            body = "{:.2f}".format(abs(value)).replace(".", ",")
+            sign = "-" if value < 0 else "+"          # same sign or none: « +0,10 % » is not « −0,10 % »
+            patterns.append(re.compile(r"(?<![\d,.+-])" + re.escape(sign) + "?" + re.escape(body) + r"(?!\d)\s?%"))
+        out.append((spec.label, patterns))
+    return out
+
+
+def _texts(data):
+    """Every written block where a figure of the table could be repeated, with a reader's label."""
+    diag = data.get("diagnostic")
+    if isinstance(diag, dict):
+        yield "Diagnostic", diag.get("text")
+    for n, item in enumerate(data["summary"]):
+        yield ("Synthèse « " + item["theme"] + " »" if item.get("theme") else "Synthèse, point " + str(n + 1)), item.get("text")
+    for n, item in enumerate(data["macro"]):
+        yield ("Analyse « " + item["section"] + " »" if item.get("section") else "Analyse, point " + str(n + 1)), item.get("text")
+    ke = data.get("key_event")
+    if isinstance(ke, dict):
+        yield "Rendez-vous clé", (ke.get("why") or "") + " " + (ke.get("watch") or "")
+    for item in data["markets"]:
+        if item.get("notes"):
+            yield "À savoir « " + INSTRUMENTS[item["instrument"]].label + " »", item["notes"]
+
+
+def _check_repeats(data):
+    """One figure, one place: the 12 markets' levels and daily changes live only in the table."""
+    figures = _table_figures(data)
+    warnings = []
+    for label, text in _texts(data):
+        plain = _plain_numbers(text)
+        names = [name for name, patterns in figures if any(p.search(plain) for p in patterns)]
+        if names:
+            warnings.append(label + " : chiffres déjà dans le tableau (" + ", ".join(names) + ")")
+    return warnings
+
+
 def _check_edition(data):
     for key in ("period_start", "produced_at"):
         if data["edition"].get(key) is not None:
@@ -277,4 +335,4 @@ def validate_v2(data, sources, cutoff):
     warnings += _check_events(data, edition_day(data["edition"]["asof"]))
     _check_agenda(data, sources)
     _check_risks(data)
-    return warnings
+    return warnings + _check_repeats(data)

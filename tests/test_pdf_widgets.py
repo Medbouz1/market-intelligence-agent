@@ -115,21 +115,22 @@ class TestWidgets(unittest.TestCase):
 
     def test_chips(self):
         chips = Chips(V["weather"], 182 * mm, F)
-        self.assertEqual(chips.wrap(182 * mm, 500 * mm), (182 * mm, 15.5 * mm))
+        self.assertEqual(chips.wrap(182 * mm, 500 * mm), (182 * mm, 12 * mm))   # météo : pas de détail
+        self.assertEqual(Chips(V["morning"], 182 * mm, F).wrap(182 * mm, 500 * mm), (182 * mm, 15.5 * mm))
         texts = [t for t, _, _ in render(chips)]
         self.assertIn("Hausse", texts)
         self.assertIn("Indisponible", texts)
         self.assertEqual(Chips([], 182 * mm, F).wrap(182 * mm, 500 * mm), (182 * mm, 0))
 
     def test_bars(self):
-        bars = Bars("Variations en %", V["bars_pct"], 88 * mm, "%", 2, F)
+        bars = Bars("Variations en %", V["bars_pct"], 88 * mm, F)
         w, h = bars.wrap(88 * mm, 500 * mm)
         self.assertAlmostEqual(h, 7 * mm + 6 * 5.6 * mm + 2 * mm, places=1)
         texts = [t for t, _, _ in render(bars, 88 * mm)]
-        self.assertIn("+1,27 %", texts)
-        self.assertIn("−0,58 %", texts)
-        zero = Bars("Taux", [("Bund 2 ans", 0, 0)], 88 * mm, "pb", 0, F)
-        self.assertIn("0 pb", [t for t, _, _ in render(zero, 88 * mm)])
+        # title and names only: each figure is in the table right below
+        self.assertEqual(texts, ["Variations en %"] + [label for label, _, _ in V["bars_pct"]])
+        zero = Bars("Taux", [("Bund 2 ans", 0, 0)], 88 * mm, F)
+        self.assertEqual([t for t, _, _ in render(zero, 88 * mm)], ["Taux", "Bund 2 ans"])
 
     def test_timeline_draws_and_summarises_overflow(self):
         tl = V["timeline"]
@@ -161,7 +162,7 @@ class TestWidgets(unittest.TestCase):
 
     def test_helvetica_fallback_draws_safe_text(self):
         for flowable in (Tiles(V["tiles"], 182 * mm, HELV), Chips(V["weather"], 182 * mm, HELV),
-                         Bars("x", V["bars_pb"], 88 * mm, "pb", 0, HELV),
+                         Bars("x", V["bars_pb"], 88 * mm, HELV),
                          Timeline(V["timeline"]["days"], V["timeline"]["items"], 182 * mm, HELV)):
             texts = [t for t, _, _ in render(flowable)]
             self.assertFalse(any("−" in t or ARROWS & set(t) for t in texts), flowable)

@@ -216,6 +216,62 @@ class TestSchemaV2(unittest.TestCase):
         self.assertEqual(r["edition"]["period_start"], "2026-11-13T08:00:00+01:00")
 
 
+
+class TestRepeatedFigures(unittest.TestCase):
+    """A figure has one place: the 12 markets' levels and daily changes live only in the table."""
+
+    def setUp(self):
+        self.d = copy.deepcopy(DEMO)
+        self.d["summary"][0]["text"] = "Le S&P 500 et le Nasdaq 100 ont progressé, menés par la technologie."
+
+    def repeats(self):
+        return [w for w in validate(self.d) if "déjà dans le tableau" in w]
+
+    def test_rule_respected_gives_no_warning(self):
+        self.assertEqual(self.repeats(), [])
+
+    def test_level_in_summary(self):
+        self.d["summary"][1]["text"] = "Le CAC 40 a fini à 1 010,00 points."
+        self.assertEqual(self.repeats(), ["Synthèse « Actions » : chiffres déjà dans le tableau (CAC 40)"])
+
+    def test_change_in_diagnostic_any_spelling(self):
+        for text in ("Le S&P 500 a gagné +0,65 % vendredi.", "Le S&P 500 a gagné 0,65 %.",
+                     "S&P 500 : +0.65%.", "Le S&P 500 (" + "\u2212" + "0,58 % pour l'euro)."):
+            self.d["diagnostic"]["text"] = text
+            self.assertEqual(len(self.repeats()), 1, text)
+            self.assertTrue(self.repeats()[0].startswith("Diagnostic : chiffres déjà dans le tableau ("), text)
+
+    def test_level_spellings(self):
+        for level in ("1010,00", "1 010,00", "1" + "\u00a0" + "010,00", "1" + "\u202f" + "010,00", "1010.00"):
+            self.d["macro"][0]["text"] = "Le CAC 40 vaut " + level + " points."
+            self.assertEqual(self.repeats(), ["Analyse « États-Unis » : chiffres déjà dans le tableau (CAC 40)"],
+                             level)
+
+    def test_several_markets_one_warning_per_block(self):
+        self.d["summary"][2]["text"] = "Le 2 ans à 3,00 %, le 10 ans à 3,20 %, l'euro à 1,1000 dollar."
+        self.assertEqual(self.repeats(), ["Synthèse « Taux » : chiffres déjà dans le tableau "
+                                          "(Treasury 2 ans, Treasury 10 ans, EUR/USD)"])
+
+    def test_key_event_and_notes(self):
+        self.d["key_event"]["why"] = "Le Brent est à 80,00 $."
+        market(self.d, "Gold")["notes"] = "Recoupé avec une agence (2 000,00 $)."
+        self.assertEqual(self.repeats(), ["Rendez-vous clé : chiffres déjà dans le tableau (Brent)",
+                                          "À savoir « Or » : chiffres déjà dans le tableau (Or)"])
+
+    def test_other_numbers_are_not_repeats(self):
+        self.d["summary"][1]["text"] = ("Sur le mois, le CAC 40 gagne 2,27 % et le S&P 500 recule de 3,1 % ; "
+                                        "le Dow Jones est à 21 010,00 points, +10,65 %, +0,651 %, 0,00 %, +0,58 %, " + "−" + "0,65 %.")
+        self.d["summary"][4]["text"] = "Si le 2 ans dépassait 3,10 %, la pression monterait."
+        self.assertEqual(self.repeats(), [])
+
+    def test_unavailable_market_and_v01_are_ignored(self):
+        self.d["summary"][1]["text"] = "Le WTI n'a pas de valeur ce matin."
+        self.assertEqual(self.repeats(), [])
+        old = strip_v02(DEMO)
+        old["summary"][0]["text"] = "Le S&P 500 a gagné 0,65 %."
+        self.assertEqual([w for w in validate(old) if "déjà dans le tableau" in w], [])
+
+
 class TestReviewFixes(unittest.TestCase):
     def test_v02_blocks_require_schema_version(self):
         d = copy.deepcopy(DEMO)
