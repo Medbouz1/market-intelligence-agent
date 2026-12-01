@@ -423,6 +423,15 @@ class TestDashboardFit(Base):
         self.assertEqual(info["sections"]["Intelligence macroéconomique"], 2)
         self.assertFalse(dashboard_overflows(info))
 
+    def test_watchlist_words_are_never_split(self):
+        """« ► Assemblée générale » (0.2 demo): the arrow and the first word fit the move column."""
+        for view in (build_view(build_report(copy.deepcopy(DEMO))), build_view(full_report())):
+            table = next(fl for fl in _flatten_tables(_Builder(view, F).watchlist()) if isinstance(fl, Table))
+            for n, row in enumerate(table._cellvalues):
+                for col, cell in enumerate(row):
+                    room = table._colWidths[col] - 6       # right padding (the left one is 0)
+                    self.assertLessEqual(cell.minWidth(), room, (n, col, cell.getPlainText()))
+
     def test_long_watchlist_never_crashes_and_is_reported(self):
         snap = copy.deepcopy(DEMO)
         snap["watchlist"] = [{"name": "Société %d" % i, "move_text": "+1 %", "direction": 1,

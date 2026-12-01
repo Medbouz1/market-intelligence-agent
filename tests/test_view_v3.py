@@ -10,7 +10,7 @@ from market_intelligence import config
 from market_intelligence.config import instrument_spec, load_config, reset_cache
 from market_intelligence.crossasset import COMOVEMENT_NOTE, REGIME_NOTE
 from market_intelligence.engine import MARKETS, build_report
-from market_intelligence.fmt import NB, number
+from market_intelligence.fmt import NB, hour_text, number, to_paris
 from market_intelligence.markdown import render_markdown
 from market_intelligence.portfolio_intel import REGISTERS
 from market_intelligence.scenarios import NO_PROBABILITY_NOTE
@@ -136,6 +136,23 @@ class TestStamp(unittest.TestCase):
         old = build_report(strip_v02(DEMO))
         del old["edition"]["produced_at"]
         self.assertEqual(build_view(old)["stamp"], {"text": "Données arrêtées à 8h00", "produced": None})
+
+    def test_research_end_is_the_collection_end(self):
+        """Without a start, the research end shown is collection.ended_at, not produced_at (text and PDF)."""
+        report = full_report()
+        del report["edition"]["collection"]["started_at"]
+        end = to_paris(report["edition"]["collection"]["ended_at"])
+        self.assertNotEqual(end, to_paris(report["edition"]["produced_at"]))
+        view = build_view(report)
+        self.assertEqual(view["stamp"]["produced"], "Recherche terminée à " + hour_text(end))
+        self.assertEqual(view["produced_text"], "Recherche terminée à " + hour_text(end))
+        self.assertIn("Recherche terminée à " + hour_text(end), render_markdown(report))
+
+    def test_research_end_falls_back_to_produced_at(self):
+        report = full_report()
+        del report["edition"]["collection"]
+        produced = to_paris(report["edition"]["produced_at"])
+        self.assertEqual(build_view(report)["stamp"]["produced"], "Recherche terminée à " + hour_text(produced))
 
     def test_another_day_is_dated(self):
         report = full_report(generated_at="2026-12-02T07:05:00+01:00")
@@ -426,6 +443,12 @@ class TestAgendaSourcesLimits(unittest.TestCase):
         self.assertEqual(items["LETTRE-SUM"]["read_mode_text"], "résumé seulement")
         self.assertIsNone(items["AGG"]["origin"])
 
+    def test_date_only_publication_is_shown(self):
+        snap = copy.deepcopy(DEMO_V3_FULL)
+        next(s for s in snap["sources"] if s["id"] == "PRESS-JOURNAL")["published_at"] = "2026-11-30"
+        items = {s["id"]: s for g in build_view(build_report(snap))["sources"] for s in g["items"]}
+        self.assertEqual(items["PRESS-JOURNAL"]["published_text"], "publiée le 30/11 (heure inconnue)")
+
     def test_links_dedup_by_source_id_not_by_organisation(self):
         snap = copy.deepcopy(DEMO_V3_FULL)
         snap["summary"][0]["source_ids"] = ["RELAIS-1", "AGG", "RELAIS-1"]
@@ -441,6 +464,18 @@ class TestAgendaSourcesLimits(unittest.TestCase):
         self.assertEqual(len(coll["failures"]), 5)
         self.assertEqual(coll["failures"][0]["status"], "accès payant")
         self.assertEqual(coll["pages_text"], "41 pages ouvertes sur 60 prévues")
+
+    def test_long_collection_log_is_grouped_by_status_and_site(self):
+        snap = copy.deepcopy(DEMO_V3_FULL)
+        log = snap["edition"]["collection"]["log"]
+        at = log[0]["at"]
+        log += [{"url": "https://site-%d.example.org/page-%d" % (i % 3, i), "at": at, "status": "blocked",
+                 "note": "HTTP 403"} for i in range(12)]
+        coll = build_view(build_report(snap))["collection"]
+        self.assertTrue(coll["grouped"])
+        blocked = next(g for g in coll["failure_groups"] if g["count"] == 12)
+        self.assertEqual(blocked["sites"], ["site-0.example.org", "site-1.example.org", "site-2.example.org"])
+        self.assertFalse(V["collection"]["grouped"])            # short log: every failure listed
 
     def test_limits(self):
         limits = " | ".join(V["limits"])

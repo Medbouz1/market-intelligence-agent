@@ -109,6 +109,20 @@ class TestOrigins(unittest.TestCase):
     def test_word_boundaries(self):
         self.assertEqual(pv.origin_of({"id": "X", "title": "Safpx - Note fictive"}, CFG), "Safpx")
 
+    def test_dow_jones_index_and_lookalike_sites_are_not_the_agency(self):
+        """« Dow Jones Industrial Average » is an index, « StockMarketWatch » another site."""
+        cases = {
+            "Site fictif - Dow Jones Industrial Average closes higher": "Site fictif",
+            "Site fictif - The Dow Jones index falls": "Site fictif",
+            "StockMarketWatch - Futures slip": "StockMarketWatch",
+            "Site fictif - Dow Jones Newswires reports": "Dow Jones",
+            "Site fictif - Dow Jones & Company statement": "Dow Jones",
+            "Site fictif - The Wall Street Journal reports": "Dow Jones",
+            "MarketWatch - Stocks close higher": "Dow Jones",
+        }
+        for title, origin in cases.items():
+            self.assertEqual(pv.origin_of({"id": "X", "title": title + " (EXEMPLE FICTIF)"}, CFG), origin, title)
+
     def test_fallback_to_organisation_then_host_then_id(self):
         self.assertEqual(pv.origin_of(SOURCES["AGG"], CFG), "Agrégateur fictif")
         url = "https://www.journal-fictif.example/article"
@@ -288,6 +302,23 @@ class TestSources(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "consultée avant sa publication"):
             pv.check_sources(self.data(published_at="2026-11-17T00:00:00+01:00",
                                        published_precision="date"), CUTOFF, CFG)
+
+    def test_date_only_publication(self):
+        """« AAAA-MM-JJ » alone is a valid date publication, compared by Paris calendar day."""
+        for day in ("2026-11-13", "2026-11-16"):
+            self.assertEqual(pv.check_sources(self.data(published_at=day, published_precision="date"),
+                                              CUTOFF, CFG), [], day)
+        with self.assertRaisesRegex(ValueError, "Source S1 : consultée avant sa publication"):
+            pv.check_sources(self.data(published_at="2026-11-17", published_precision="date"), CUTOFF, CFG)
+        # a time given with the date precision is read as its Paris day (16/11 23h30 UTC = 17/11 in Paris)
+        with self.assertRaisesRegex(ValueError, "Source S1 : consultée avant sa publication"):
+            pv.check_sources(self.data(published_at="2026-11-16T23:30:00+00:00", published_precision="date"),
+                             CUTOFF, CFG)
+        # an exact publication still needs a time and a time zone; an impossible date is refused
+        with self.assertRaisesRegex(ValueError, "Fuseau horaire absent"):
+            pv.check_sources(self.data(published_at="2026-11-13"), CUTOFF, CFG)
+        with self.assertRaisesRegex(ValueError, "invalide"):
+            pv.check_sources(self.data(published_at="2026-13-01", published_precision="date"), CUTOFF, CFG)
 
     def test_origin_must_be_text(self):
         with self.assertRaisesRegex(ValueError, "Source S1 : origine"):
@@ -617,6 +648,22 @@ class TestPointInTime(unittest.TestCase):
         self.assertEqual(pv.check_point_in_time(cited, self.sources, CUTOFF), [])
         self.sources["LATE"].update(published_at="2026-11-17T00:00:00+01:00")
         self.assertBlocked(cited)
+
+    def test_date_only_publication(self):
+        """« AAAA-MM-JJ » alone: before, on or after the cutoff day (Europe/Paris)."""
+        cited = self.data(markets=[brent(source_id="LATE")])
+        self.sources["LATE"].update(published_at="2026-11-13", published_precision="date",
+                                    retrieved_at="2026-11-16T07:40:00+01:00")
+        self.assertEqual(pv.check_point_in_time(cited, self.sources, CUTOFF), [])
+        self.sources["LATE"].update(published_at="2026-11-16")
+        self.assertEqual(pv.check_point_in_time(cited, self.sources, CUTOFF),
+                         ["source publiée le jour du cutoff, heure inconnue : LATE"])
+        self.sources["LATE"].update(published_at="2026-11-17")
+        self.assertBlocked(cited)
+        # 15/11 23h30 UTC is 16/11 00h30 in Paris: the cutoff day
+        self.sources["LATE"].update(published_at="2026-11-15T23:30:00+00:00")
+        self.assertEqual(pv.check_point_in_time(cited, self.sources, CUTOFF),
+                         ["source publiée le jour du cutoff, heure inconnue : LATE"])
 
     def test_same_day_date_only_publication_warns(self):
         """Published on the cutoff day, hour unknown: it may have appeared after 8:00."""

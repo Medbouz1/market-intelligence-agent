@@ -77,7 +77,7 @@ Ne jamais appeler « temps réel » une valeur si la source ne le démontre pas.
 | `title` | « Organisme - titre de la page » | `origin` ou ce format obligatoire (bloquant) |
 | `kind` | `official`, `press`, `aggregator`, `calendar` ou `estimate` | obligatoire (bloquant) |
 | `origin` | producteur du contenu : « Reuters » pour une dépêche Reuters lue sur Yahoo Finance | doit concorder avec l'agence nommée par le titre (bloquant) |
-| `published_at` | publication ou mise à jour affichée par la page, ISO 8601 avec fuseau | après le cutoff et cité par un marché, un fait, une analyse ou une valeur réalisée : bloquant |
+| `published_at` | publication ou mise à jour affichée par la page, ISO 8601 avec fuseau ; « AAAA-MM-JJ » seul si seul le jour est affiché | après le cutoff et cité par un marché, un fait, une analyse ou une valeur réalisée : bloquant |
 | `published_precision` | `exact` (heure affichée), `date` (jour seul) ou `unknown` (rien d'affiché) | `published_at` obligatoire sauf `unknown` |
 | `retrieved_at` | heure réelle de consultation | obligatoire ; antérieure à la publication : bloquant |
 | `read_mode` | `verbatim` (texte intégral lu), `browser` (page lue dans le navigateur) ou `summary` (résumé produit par un outil) | obligatoire (bloquant) |

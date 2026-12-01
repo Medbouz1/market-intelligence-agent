@@ -13,7 +13,7 @@ from market_intelligence.engine import SCHEMA_VERSIONS, V03_KEYS, build_report, 
 from market_intelligence.markdown import render_markdown
 from market_intelligence.schema_v3 import validate_v3
 
-from tests.helpers import DEMO, DEMO_V3, market, source, strip_v02, to_v03
+from tests.helpers import DEMO, DEMO_V3, DEMO_V3_FULL, market, source, strip_v02, to_v03
 
 _ENV = mock.patch.dict(os.environ)
 
@@ -432,6 +432,26 @@ class TestAdviceGuard(unittest.TestCase):
         d["cross_signal"] = "EXEMPLE FICTIF : Alléger le risque"
         with self.assertRaisesRegex(ValueError, "^Recommandation interdite dans cross_signal : alleger$"):
             validate(d)
+
+    # Texts of the complete demo that the report prints and no other rule reads: the morning band, the
+    # move of a stock to watch, the label and notes of a market (valued or not), the edition notes, labels.
+    MORE_PATHS = (("morning", 0, "label"), ("morning", 1, "value_text"), ("morning", 2, "note"),
+                  ("watchlist", 0, "name"), ("watchlist", 1, "move_text"), ("markets", 10, "status_label"),
+                  ("markets", 11, "notes"), ("markets_ext", 10, "notes"), ("markets_ext", 11, "status_label"),
+                  ("edition", "notes"), ("summary", 0, "theme"), ("macro", 0, "section"),
+                  ("releases", 0, "indicator"), ("releases", 1, "zone"), ("releases", 2, "period"))
+
+    def test_every_printed_text_of_the_complete_demo_is_guarded(self):
+        for path in self.MORE_PATHS:
+            with self.subTest(path=path):
+                d = copy.deepcopy(DEMO_V3_FULL)
+                holder = d
+                for step in path[:-1]:
+                    holder = holder[step]
+                self.put(d, path, (holder.get(path[-1]) or "EXEMPLE FICTIF") + " : il faudrait acheter")
+                with self.assertRaisesRegex(ValueError, "^Recommandation interdite dans "
+                                            + re.escape(self.dotted(path)) + " : acheter$"):
+                    validate(d)
 
     def test_market_wording_is_not_advice(self):
         d = copy.deepcopy(DEMO_V3)

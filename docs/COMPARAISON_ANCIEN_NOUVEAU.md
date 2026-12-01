@@ -35,4 +35,31 @@ Ce document compare la veille produite jusqu'au 1er décembre 2026 (schéma 0.1 
 
 ## 3. Résultats mesurés sur l'édition réelle du 1er décembre
 
-Complété après la génération de l'édition de validation (voir plus bas).
+L'édition réelle du 1er décembre (cutoff 8h00, Paris) a été produite deux fois. La première fois par la tâche de 8h, en schéma 0.1. La seconde fois en schéma 0.3, avec une recherche web publique complémentaire menée le soir même et limitée aux sources publiées avant le cutoff. Les deux éditions restent hors dépôt. Les chiffres ci-dessous décrivent le processus, pas les marchés.
+
+| Mesure | Édition 0.1 (8h) | Édition 0.3 (validation) |
+|---|---|---|
+| Marchés du tableau | 12, sans statut de vérification | 12, tous confirmés : source officielle, ou au moins deux origines indépendantes concordantes |
+| Marchés étendus | 0 | 17 configurés, dont 16 valorisés (1 indisponible, signalé) |
+| Statistiques structurées | 0 (texte libre) | 17 : 10 publiées et 7 à venir ; consensus retenu seulement s'il est daté avant la publication |
+| Sources | Identifiant et URL | 106 sources citées, avec publication, consultation, mode de lecture et origine |
+| Journal de collecte | Libre, hors rapport | 377 pages tentées : 287 lues, 90 échecs ou pages écartées, affichés par statut et par site |
+| Scénarios | 3 risques × 2 trajectoires, sans probabilité | 3 risques × 3 trajectoires. Probabilités pour le risque Fed seulement, tirées de probabilités implicites de marché datées (CME FedWatch) ; les deux autres risques n'en ont pas, faute de base |
+| Secteurs et opportunités | Absents | 9 secteurs ; opportunités : « aucune », explicitement |
+| Analyse technique | Absente | S&P 500 et Nasdaq 100 sur 2 515 séances (historique local) ; indicateurs vérifiés par un recalcul indépendant |
+| Registre des anticipations | Absent | 9 scénarios enregistrés, à résoudre à leur échéance |
+| Avertissements automatiques | 0 : les problèmes étaient invisibles | 46, tous explicables : extraits absents dans le journal de 8h, sources publiées sans heure, valeurs réalisées de source non officielle, recherche terminée après le cutoff |
+| Pages du PDF | 5 | 21 : 13 d'analyse et 8 d'annexe de traçabilité |
+| Génération par le code | < 2 s | 2 s |
+
+**Problèmes que la nouvelle méthode a fait apparaître dans l'édition de 8h :**
+- une source publiée après le cutoff (08:04, sans fuseau) servait à une lecture attribuée et à deux recoupements. Elle est retirée ;
+- des republications d'une même dépêche Reuters comptaient comme des recoupements distincts ;
+- des recoupements pris à une autre heure, ou hors de la tolérance, étaient comptés comme concordants ;
+- une variation de l'or arrondie par l'agence a été remplacée par la valeur publiée plus précise ;
+- la variation du Brent traversait un changement de contrat. Elle est désormais neutralisée et expliquée ;
+- des chiffres lus dans un résumé produit par l'outil de lecture ont été relus dans le texte brut ou écartés.
+
+**Coût et durée.** La collecte web reste faite par l'IA ; le code ne fait aucun appel réseau. Le complément de recherche de la validation a mobilisé cinq agents en parallèle (environ 30 minutes) puis cinq vérificateurs (environ 30 minutes). C'est nettement plus que la tâche de 8h, qui dure une dizaine de minutes. Pour la production quotidienne, il faut donc choisir un périmètre :
+- le cœur (12 marchés, publications du jour, scénarios) tient dans la fenêtre du matin ;
+- le cross-asset étendu et les secteurs peuvent être limités aux instruments réellement utiles, grâce à la configuration.

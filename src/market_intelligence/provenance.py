@@ -7,6 +7,7 @@ contradicting sources and never declares a level of confidence it cannot compute
 from __future__ import annotations
 
 import re
+from datetime import date
 from decimal import Decimal
 from urllib.parse import urlparse
 
@@ -183,8 +184,23 @@ def evidence_origins(item, sources, cfg, unit=None):
 
 # --- publication times ----------------------------------------------------------
 
+_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def publication_day(value):
+    """Paris calendar day of a date-precision publication: « AAAA-MM-JJ » alone, or an ISO timestamp."""
+    if isinstance(value, str) and _DAY.fullmatch(value.strip()):
+        try:
+            return date.fromisoformat(value.strip())
+        except ValueError as exc:
+            raise ValueError("Date ISO 8601 invalide : " + value) from exc
+    return parse_time(value).astimezone(PARIS).date()
+
+
 def _publication(source):
-    """(published datetime or None, precision); precision defaults to exact when a time is given."""
+    """(published datetime, or Paris day when only the date is known, or None; precision).
+
+    The precision defaults to exact when a time is given."""
     sid = str(source.get("id"))
     precision = source.get("published_precision")
     if precision is None:
@@ -195,13 +211,15 @@ def _publication(source):
         return None, precision
     if not source.get("published_at"):
         raise ValueError("Source " + sid + " : published_at obligatoire avec published_precision " + precision)
+    if precision == "date":
+        return publication_day(source["published_at"]), precision
     return parse_time(source["published_at"]), precision
 
 
 def _later(published, precision, moment):
     """True when the publication comes after ``moment`` (by Paris calendar day if only the date is known)."""
     if precision == "date":
-        return published.date() > moment.astimezone(PARIS).date()
+        return published > moment.astimezone(PARIS).date()
     return published > moment
 
 
@@ -540,7 +558,7 @@ def _undated(sid, published, precision, cutoff):
     """Warning for a strongly cited source that cannot be placed before the cutoff, or None."""
     if published is None:
         return "source sans date de publication, contrôle point-in-time impossible : " + sid
-    if precision == "date" and published.date() == cutoff.astimezone(PARIS).date():
+    if precision == "date" and published == cutoff.astimezone(PARIS).date():
         return "source publiée le jour du cutoff, heure inconnue : " + sid
     return None
 

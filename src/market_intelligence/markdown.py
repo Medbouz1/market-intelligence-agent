@@ -525,6 +525,11 @@ def _collection(out, v):
     c = v["collection"]
     out.h("### Journal de collecte")
     out.p(_dotted(c["pages_text"], c["counts_text"]))
+    if c.get("grouped"):
+        for g in c["failure_groups"]:
+            out.li("**%s (%d)** — %s" % (g["status"], g["count"], ", ".join(g["sites"])))
+        out.p("_Sites seulement ; détail de chaque page dans market_intelligence.json (edition.collection.log)._")
+        return
     for f in c["failures"]:
         at = " (" + f["at"] + ")" if f["at"] else ""
         out.li(f["status"] + " — " + (f["url"] or DASH) + at + (" : " + f["note"] if f["note"] else ""))

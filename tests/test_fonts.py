@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from market_intelligence.fonts import FontSet, default_candidates, register_fonts, safe_text
+from market_intelligence.fonts import HELVETICA, FontSet, default_candidates, register_fonts, safe_text
 
 
 def _any_default_font_exists():
@@ -39,6 +39,10 @@ class TestFonts(unittest.TestCase):
         self.assertEqual(safe_text("▲ ►", f), "▲ ►")
 
     @unittest.skipUnless(_any_default_font_exists(), "aucune police Unicode installée")
+    def test_non_latin_scripts_are_replaced(self):
+        for fonts in (HELVETICA, FontSet("X", "X", "X-B", "X-S", "X-I", True)):
+            self.assertEqual(safe_text("NBS \u56fd\u5bb6\u7edf\u8ba1\u5c40 (PMI)", fonts), "NBS […] (PMI)")
+
     def test_default_finds_unicode_font(self):
         f = register_fonts()
         self.assertTrue(f.unicode)

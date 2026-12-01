@@ -176,7 +176,7 @@ Clés obligatoires (B) : `edition`, `synthetic` (booléen), `sources`, `summary`
 | `read_mode` | `verbatim`, `browser` ou `summary` | B |
 | `retrieved_at` | obligatoire, ISO avec fuseau ; antérieur à `published_at` (au jour près si la précision est `date`) | B |
 | `published_precision` | `exact`, `date` ou `unknown` ; défaut : `exact` si `published_at` existe, sinon `unknown` | B |
-| `published_at` | obligatoire sauf précision `unknown` | B |
+| `published_at` | obligatoire sauf précision `unknown` ; avec la précision `date`, « AAAA-MM-JJ » seul est accepté et comparé au cutoff et à `retrieved_at` par jour calendaire (Europe/Paris) | B |
 | `origin` | non vide s'il est présent ; sinon titre « Organisme - titre » obligatoire ; une origine déclarée qui contredit l'agence nommée par le titre | B |
 | `title` | — (sert à déduire l'organisme et l'agence) | — |
 
@@ -348,7 +348,7 @@ Avec un portefeuille `inaccessible`, `fx_rates` est accepté et sans effet.
 
 ### 4.14 Garde anti-recommandation
 
-`schema_v2.find_advice` repère « acheter », « vendre », « renforcer », « alléger », « à l'achat », « à la vente », « buy », « sell », « recommand… » (accents et casse ignorés). Elle s'applique en 0.2 à `watchlist[].reason`, `key_event.why` et `key_event.watch`, et en 0.3 aussi à : `diagnostic.text`, `summary[].text`, `macro[].text`, `cross_signal`, `risks[]` (`title`, `trigger`, `invalidation`, `upside`, `downside`), `events[]` (`title`, `impact`), `agenda[].title`, aux textes de `releases`, des lectures cross-asset, des scénarios, des notes de marché, du journal de collecte, des secteurs, des opportunités et des résolutions. `sectors.py` ajoute les formes de conseil propres aux secteurs et opportunités. **Non couverts** : `morning[].note` et les intitulés (`summary[].theme`, `macro[].section`).
+`schema_v2.find_advice` repère « acheter », « vendre », « renforcer », « alléger », « à l'achat », « à la vente », « buy », « sell », « recommand… » (accents et casse ignorés). Elle s'applique en 0.2 à `watchlist[].reason`, `key_event.why` et `key_event.watch`, et en 0.3 aussi à : `diagnostic.text`, `summary[].text`, `macro[].text`, `cross_signal`, `risks[]` (`title`, `trigger`, `invalidation`, `upside`, `downside`), `events[]` (`title`, `impact`), `agenda[].title`, `edition.notes`, `morning[]` (`label`, `value_text`, `note`), `watchlist[]` (`name`, `move_text`), `status_label` et `notes` de chaque marché (disponible ou non), les intitulés (`summary[].theme`, `macro[].section`, `releases[]` : `indicator`, `zone`, `period`), aux textes de `releases`, des lectures cross-asset, des scénarios, des notes de marché, du journal de collecte, des secteurs, des opportunités et des résolutions. `sectors.py` ajoute les formes de conseil propres aux secteurs et opportunités. Les titres des sources, recopiés tels que publiés, ne sont pas filtrés.
 
 ### 4.15 Rapport produit (`market_intelligence.json`)
 

@@ -73,7 +73,7 @@ COMOVEMENT_HEAD = ("Configuration", "Attendu", "Observé", "Concordance", "Conco
 TECH_HEAD = ("Instrument", "Observations", "Moyennes mobiles", "RSI 14", "MACD − signal", "Volatilité 20 j",
              "Momentum 20 j", "Support / résistance")
 PROVENANCE_HEAD = ("Instrument", "Type et contrat", "Observation · collecte", "Source et origine", "Vérification",
-                   "Confiance", "Base de comparaison · notes")
+                   "Confiance")
 
 
 def _hex(color):
@@ -363,7 +363,7 @@ class _Builder:
                  self.P(self.font(self.arrow(w["direction"]) + NB + self.esc(w["move"]), TONES[w["direction"]][0],
                                   sb), "cell"),
                  self.P(self.esc(w["reason"]), "cell")] for w in rows]
-        table = Table(data, colWidths=_widths(23, 18, 47))
+        table = Table(data, colWidths=_widths(22, 21, 45))      # « ► Assemblée » fits the move column
         table.setStyle(TableStyle([
             ("LINEBELOW", (0, 0), (-1, -2), 0.35, LINE), ("TOPPADDING", (0, 0), (-1, -1), 2),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 2), ("LEFTPADDING", (0, 0), (-1, -1), 0),
@@ -780,10 +780,15 @@ class _Builder:
     def provenance(self):
         data = [self.head_row(PROVENANCE_HEAD, "tcellh")]
         data += [self.provenance_row(r) for r in self.v["provenance"]]
-        return self.h2("Provenance des marchés", table=True) + [
-            self.P(self.esc(PROVENANCE_NOTE), "smalli"),
-            self.grid(data, _widths(19, 22, 24, 27, 33, 27, 30), pad=2.2,
-                      extra=[("VALIGN", (0, 0), (-1, -1), "TOP")])]
+        table = self.grid(data, _widths(20, 24, 26, 34, 46, 32), pad=2.2, extra=[("VALIGN", (0, 0), (-1, -1), "TOP")])
+        table.splitInRow = 1
+        notes = []
+        for r in self.v["provenance"]:
+            text = _dotted(self.esc(r["basis"] and "Base : " + r["basis"]), self.esc(r["notes"]), sep=" — ")
+            if text:
+                notes.append(self.item("<b>%s</b> : %s" % (self.esc(r["label"]), text), style="source"))
+        tail = ([self.P("Base de comparaison et notes", "h3")] + notes) if notes else []
+        return self.h2("Provenance des marchés", table=True) + [self.P(self.esc(PROVENANCE_NOTE), "smalli"), table] + tail
 
     def provenance_row(self, r):
         """Provenance of one market, never its level or change (those live in the tiles or the extended table)."""
@@ -795,11 +800,9 @@ class _Builder:
         level, _, reasons = (r["confidence"] or "").partition(" — ")
         confidence = (self.font(self.esc(level), CONFIDENCE.get(level, (INK2, None))[0], self.f.semibold)
                       + ("<br/>" + self.small(reasons) if reasons else "")) if level else DASH
-        notes = _dotted(self.esc(r["basis"] and "Base : " + r["basis"]), self.esc(r["notes"]), sep="<br/>")
         return [self.P("<b>%s</b>" % self.esc(r["label"]), "pcell"), self.P(self.esc(r["type_text"] or DASH), "pcell"),
                 self.P(self.observation(r), "pcell"), self.P(source, "pcell"),
-                self.P(self.esc(r["verification"] or DASH), "pcell"), self.P(confidence, "pcell"),
-                self.P(notes or DASH, "pcell")]
+                self.P(self.esc(r["verification"] or DASH), "pcell"), self.P(confidence, "pcell")]
 
     def small(self, text):
         return self.font(self.esc(text), INK2, size=6.1)
@@ -829,6 +832,12 @@ class _Builder:
     def collection(self):
         c = self.v["collection"]
         out = self.h2("Journal de collecte") + [self.P(self.esc(_dotted(c["pages_text"], c["counts_text"])), "cell")]
+        if c.get("grouped"):
+            for g in c["failure_groups"]:
+                out.append(self.item("<b>%s (%d)</b> — %s" % (self.esc(g["status"]), g["count"],
+                                                              self.esc(", ".join(g["sites"]))), AMB))
+            out.append(self.P(self.esc("Sites seulement ; détail de chaque page dans market_intelligence.json (edition.collection.log)."), "source"))
+            return out
         for fail in c["failures"]:
             at = " (" + fail["at"] + ")" if fail["at"] else ""
             url = self.link(fail["url"], self.esc(fail["url"])) if fail["url"] else DASH

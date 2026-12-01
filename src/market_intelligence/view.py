@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from urllib.parse import urlparse
 from datetime import date, timedelta
 
 from .config import get_config, instrument_spec
@@ -22,7 +23,7 @@ from .fmt import (
     direction, edition_day, hour_text, month_abbr, morning_threshold, number, shown, status_text, to_paris, typo,
 )
 from .portfolio_intel import REGISTERS
-from .provenance import origin_of
+from .provenance import origin_of, publication_day
 from .scenarios import scenario_view
 from .sectors import NO_RECOMMENDATION
 
@@ -186,31 +187,36 @@ def _links(ids, sources):
 
 # --- header -------------------------------------------------------------------------------
 
+def _research_end(edition):
+    """End of the research: ``collection.ended_at`` when given, else ``produced_at`` (0.2), else None."""
+    return _paris((edition.get("collection") or {}).get("ended_at")) or _paris(edition.get("produced_at"))
+
+
 def _stamp(report, asof, day):
     """Honest timestamps: data cutoff, collection window, generation time (ARCHITECTURE_CIBLE §2.1)."""
     edition = report["edition"]
     coll = edition.get("collection") or {}
     start, end = _paris(coll.get("started_at")), _paris(coll.get("ended_at"))
-    produced, generated = _paris(edition.get("produced_at")), _paris(report.get("generated_at"))
+    research, generated = _research_end(edition), _paris(report.get("generated_at"))
     parts = ["Données arrêtées à " + hour_text(asof)]
     if start and end:
         parts.append("collecte " + _clock(start, day) + "–" + _clock(end, day))
     if generated:
         parts.append("rapport généré à " + _clock(generated, day))
-    research = "Recherche terminée à " + hour_text(produced) if produced and not (start and end) else None
+    research = "Recherche terminée à " + _clock(research, day) if research and not (start and end) else None
     return {"text": " · ".join(parts), "produced": research}
 
 
 def _header(report, asof, day):
     edition = report["edition"]
-    period, produced = edition.get("period_start"), edition.get("produced_at")
+    period, research = edition.get("period_start"), _research_end(edition)
     return {
         "version": report.get("schema_version", "0.1"), "synthetic": report["synthetic"],
         "date_iso": day.isoformat(), "time_hm": asof.strftime("%H:%M"), "title_date": date_long(day),
         "edition_hour": hour_text(asof),
         "period_text": ("Période couverte : depuis l'édition du " + date_words(to_paris(period).date())
                         + " (" + hour_text(to_paris(period)) + ")") if period else None,
-        "produced_text": "Recherche terminée à " + hour_text(to_paris(produced)) if produced else None,
+        "produced_text": "Recherche terminée à " + _clock(research, day) if research else None,
         "stamp": _stamp(report, asof, day),
     }
 
@@ -866,12 +872,13 @@ def _published_text(source, day):
     precision = source.get("published_precision")
     if precision == "unknown":
         return "date de publication inconnue"
-    dt = _paris(source.get("published_at"))
-    if dt is None:
-        return None
     if precision == "date":
-        return "publiée le " + parse_time(source["published_at"]).strftime("%d/%m") + " (heure inconnue)"
-    return "publiée le " + _moment(dt, day)
+        try:
+            return "publiée le " + publication_day(source.get("published_at")).strftime("%d/%m") + " (heure inconnue)"
+        except ValueError:
+            return None
+    dt = _paris(source.get("published_at"))
+    return "publiée le " + _moment(dt, day) if dt else None
 
 
 def _source_item(s, cfg, day):
@@ -915,8 +922,29 @@ def _collection(edition, day):
     opened, budget = coll.get("pages_opened"), coll.get("budget_pages")
     pages = (str(opened) + " pages ouvertes" + (" sur " + str(budget) + " prévues" if budget is not None else "")
              if opened is not None else None)
+    failures = [e for e in log if e.get("status") != "ok"]
     return {"counts_text": " · ".join(w + " : " + str(counts[k]) for k, w in LOG_WORDS if counts[k]) or "aucune entrée",
-            "failures": [_failure(e, words, day) for e in log if e.get("status") != "ok"], "pages_text": pages}
+            "failures": [_failure(e, words, day) for e in failures], "pages_text": pages,
+            "grouped": len(failures) > MAX_LISTED_FAILURES, "failure_groups": _failure_groups(failures, words)}
+
+
+MAX_LISTED_FAILURES = 8   # beyond this, failures are summarised by status and site (full log in the JSON)
+
+
+def _failure_groups(failures, words):
+    """[{status, count, sites}] in the order of LOG_WORDS; sites are unique host names, in order."""
+    groups = []
+    for key, word in LOG_WORDS:
+        sites = []
+        entries = [e for e in failures if e.get("status") == key]
+        for e in entries:
+            host = urlparse(e.get("url") or "").netloc.lower()
+            host = host[4:] if host.startswith("www.") else host
+            if host and host not in sites:
+                sites.append(host)
+        if entries:
+            groups.append({"status": word, "count": len(entries), "sites": sites})
+    return groups
 
 
 def _limits(report, cfg, prov, coverage, alignment):

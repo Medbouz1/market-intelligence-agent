@@ -220,7 +220,7 @@ Citer la source effectivement consultée, idéalement la fiche de donnée ou le 
 
 L'**origine** d'une source est le producteur du contenu, pas le site qui l'affiche. Elle se déclare dans `sources[].origin`, ou se lit dans un titre au format « Organisme - titre ».
 - Une dépêche Reuters lue sur Yahoo Finance, Business Recorder ou un autre relais a pour origine **Reuters**. Deux relais de la même dépêche sont une seule origine.
-- La configuration reconnaît les agences suivantes dans l'origine déclarée ou dans le titre (`[sources] origin_patterns`) : Reuters, Bloomberg, AFP, Associated Press, Dow Jones (MarketWatch, Wall Street Journal) et Xinhua. Une origine déclarée qui contredit l'agence nommée par le titre est refusée.
+- La configuration reconnaît les agences suivantes dans l'origine déclarée ou dans le titre (`[sources] origin_patterns`) : Reuters, Bloomberg, AFP, Associated Press, Dow Jones (Dow Jones Newswires, Dow Jones & Company, MarketWatch, Wall Street Journal ; « Dow Jones » seul, qui désigne aussi l'indice, n'est pas reconnu) et Xinhua. Une origine déclarée qui contredit l'agence nommée par le titre est refusée.
 - Deux pages du même site, dont l'une n'a pas d'origine établie, comptent pour une seule origine.
 - Une donnée n'est **confirmée** que si sa source primaire est officielle, ou si au moins deux origines indépendantes concordent dans la tolérance de la configuration (`[verification]`). Une source lue en résumé ou de type estimation ne compte jamais comme preuve.
 - Une source officielle reste la référence pour le chiffre qu'elle produit ; la presse et les agrégateurs servent au recoupement et au contexte.

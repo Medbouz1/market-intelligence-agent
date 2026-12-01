@@ -14,6 +14,9 @@ from .schema_v2 import find_advice
 
 RISK_TEXTS = ("title", "trigger", "invalidation", "upside", "downside")
 EVENT_TEXTS = ("title", "impact")
+MORNING_TEXTS = ("label", "value_text", "note")
+MARKET_TEXTS = ("status_label", "notes")          # valued or not (an unavailable market keeps its notes)
+RELEASE_LABELS = ("indicator", "zone", "period")
 
 
 def _check_sectors(data, sources, cutoff, cfg):
@@ -70,17 +73,25 @@ def _indexed(data, field, keys):
 
 
 def _written(data):
-    """(path, text) of the texts written outside the module blocks (each module guards its own;
-    key_event and watchlist are guarded by the 0.2 rules)."""
+    """(path, text) of the printed texts no other rule reads (each module guards its own texts;
+    key_event and watchlist reasons are guarded by the 0.2 rules, valued markets by check_observation)."""
+    edition = data.get("edition")
+    if isinstance(edition, dict):
+        yield "edition.notes", edition.get("notes")
     diagnostic = data.get("diagnostic")
     if isinstance(diagnostic, dict):
         yield "diagnostic.text", diagnostic.get("text")
-    yield from _indexed(data, "summary", ("text",))
-    yield from _indexed(data, "macro", ("text",))
+    yield from _indexed(data, "summary", ("theme", "text"))
+    yield from _indexed(data, "macro", ("section", "text"))
     yield "cross_signal", data.get("cross_signal")
     yield from _indexed(data, "risks", RISK_TEXTS)
     yield from _indexed(data, "events", EVENT_TEXTS)
     yield from _indexed(data, "agenda", ("title",))
+    yield from _indexed(data, "morning", MORNING_TEXTS)
+    yield from _indexed(data, "watchlist", ("name", "move_text"))
+    yield from _indexed(data, "markets", MARKET_TEXTS)
+    yield from _indexed(data, "markets_ext", MARKET_TEXTS)
+    yield from _indexed(data, "releases", RELEASE_LABELS)
 
 
 def _check_advice(data):

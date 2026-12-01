@@ -33,7 +33,7 @@ origin_patterns = [
   ["bloomberg", "Bloomberg"],
   ["\\bafp\\b|agence france-presse", "AFP"],
   ["associated press", "Associated Press"],
-  ["dow jones|marketwatch|wall street journal|\\bwsj\\b", "Dow Jones"],
+  ["dow jones newswires|dow jones & company|\\bmarketwatch\\b|wall street journal|\\bwsj\\b", "Dow Jones"],
   ["xinhua", "Xinhua"],
 ]
 
