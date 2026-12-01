@@ -1,34 +1,75 @@
 {
+  "schema_version": "0.2",
   "edition": {
+    "date": "2026-11-16",
     "asof": "2026-11-16T08:00:00+01:00",
-    "timezone": "Europe/Paris"
+    "timezone": "Europe/Paris",
+    "period_start": "2026-11-13T08:00:00+01:00",
+    "produced_at": "2026-11-16T08:20:00+01:00"
   },
   "synthetic": true,
   "sources": [
     {
+      "id": "DEMO-OFF",
+      "kind": "official",
+      "title": "Banque centrale fictive - Communiqué de démonstration",
+      "url": "https://example.org/official"
+    },
+    {
+      "id": "DEMO-PRESS",
+      "kind": "press",
+      "title": "Agence fictive - S&P 500 et taux : dépêche de démonstration",
+      "url": "https://example.org/press?id=1&lang=fr"
+    },
+    {
+      "id": "DEMO-AGG",
+      "kind": "aggregator",
+      "title": "Agrégateur fictif - Cotations de démonstration",
+      "url": "https://example.org/quotes"
+    },
+    {
+      "id": "DEMO-CAL",
+      "kind": "calendar",
+      "title": "Calendrier fictif - Agenda économique de démonstration",
+      "url": "https://example.org/calendar"
+    },
+    {
       "id": "DEMO",
-      "title": "Données strictement fictives pour tester le rendu",
+      "title": "Démo - Données strictement fictives pour tester le rendu",
       "url": "https://example.org/financial-demo"
     }
   ],
+  "diagnostic": {
+    "text": "EXEMPLE FICTIF : les actions américaines ont **progressé vendredi**, portées par la technologie. Les taux à deux ans ont pris 5 pb et l'euro a reculé face au dollar.",
+    "source_ids": ["DEMO-OFF", "DEMO-PRESS"]
+  },
   "summary": [
     {
       "kind": "fact",
-      "text": "EXEMPLE FICTIF : cet aperçu ne contient aucune cotation de marché réelle.",
-      "source_ids": [
-        "DEMO"
-      ]
+      "theme": "Actions",
+      "text": "EXEMPLE FICTIF : le S&P 500 a gagné 0,65 % vendredi, le Nasdaq 100 1,27 %.",
+      "source_ids": ["DEMO-AGG", "DEMO-PRESS"]
+    },
+    {
+      "kind": "fact",
+      "theme": "Actions",
+      "text": "EXEMPLE FICTIF : le CAC 40 a fini quasi stable.",
+      "source_ids": ["DEMO-AGG"]
+    },
+    {
+      "kind": "fact",
+      "theme": "Taux",
+      "text": "EXEMPLE FICTIF : le rendement américain à deux ans a pris 5 pb.",
+      "source_ids": ["DEMO-OFF"]
     },
     {
       "kind": "interpretation",
-      "text": "EXEMPLE FICTIF : la dispersion sectorielle mérite une vérification indépendante.",
-      "source_ids": [
-        "DEMO"
-      ]
+      "text": "EXEMPLE FICTIF : selon l'agence de démonstration, la hausse des taux courts reflète des chiffres d'emploi solides.",
+      "source_ids": ["DEMO-PRESS"]
     },
     {
       "kind": "hypothesis",
-      "text": "EXEMPLE : si les taux progressent, certaines valorisations peuvent être sous pression.",
+      "text": "EXEMPLE : si l'inflation surprend à la hausse, certaines valorisations pourraient être sous pression.",
       "source_ids": []
     }
   ],
@@ -37,170 +78,298 @@
       "instrument": "S&P 500",
       "value": 1000,
       "unit": "points",
-      "change": "+0,5 %",
+      "change": "+0,65 %",
+      "change_value": 0.65,
+      "change_unit": "%",
+      "change_abs": 6.46,
+      "change_abs_unit": "pts",
       "status": "close",
-      "asof": "2026-11-13T22:00:00+01:00",
-      "source_id": "DEMO"
+      "asof": "2026-11-13T16:00:00-05:00",
+      "source_id": "DEMO-AGG"
     },
     {
       "instrument": "Nasdaq 100",
       "value": 1005,
       "unit": "points",
-      "change": "-0,5 %",
+      "change": "+1,27 %",
+      "change_value": 1.27,
+      "change_unit": "%",
+      "change_abs": 12.6,
+      "change_abs_unit": "pts",
       "status": "close",
-      "asof": "2026-11-13T22:00:00+01:00",
-      "source_id": "DEMO"
+      "asof": "2026-11-13T16:00:00-05:00",
+      "source_id": "DEMO-AGG"
     },
     {
       "instrument": "CAC 40",
       "value": 1010,
       "unit": "points",
-      "change": "+0,5 %",
+      "change": "-0,07 %",
+      "change_value": -0.07,
+      "change_unit": "%",
+      "change_abs": -0.71,
+      "change_abs_unit": "pts",
       "status": "close",
-      "asof": "2026-11-13T22:00:00+01:00",
-      "source_id": "DEMO"
+      "asof": "2026-11-13T17:35:00+01:00",
+      "source_id": "DEMO-AGG"
     },
     {
       "instrument": "Euro Stoxx 50",
       "value": 1015,
       "unit": "points",
-      "change": "-0,5 %",
+      "change": "+0,05 %",
+      "change_value": 0.05,
+      "change_unit": "%",
       "status": "close",
-      "asof": "2026-11-13T22:00:00+01:00",
-      "source_id": "DEMO"
+      "asof": "2026-11-13T16:00:00-05:00",
+      "source_id": "DEMO-AGG"
     },
     {
       "instrument": "UST 2Y",
-      "value": 1020,
+      "value": 3.0,
       "unit": "%",
-      "change": "+0,5 %",
-      "status": "close",
-      "asof": "2026-11-13T22:00:00+01:00",
-      "source_id": "DEMO"
+      "change": "+5 pb",
+      "change_value": 5,
+      "change_unit": "pb",
+      "status": "reference",
+      "asof": "2026-11-13T16:00:00-05:00",
+      "source_id": "DEMO-OFF"
     },
     {
       "instrument": "UST 10Y",
-      "value": 1025,
+      "value": 3.2,
       "unit": "%",
-      "change": "-0,5 %",
-      "status": "close",
-      "asof": "2026-11-13T22:00:00+01:00",
-      "source_id": "DEMO"
+      "change": "-1 pb",
+      "change_value": -1,
+      "change_unit": "pb",
+      "status": "reference",
+      "asof": "2026-11-13T16:00:00-05:00",
+      "source_id": "DEMO-OFF"
     },
     {
       "instrument": "Bund 2Y",
-      "value": 1030,
+      "value": 2.0,
       "unit": "%",
-      "change": "+0,5 %",
-      "status": "close",
-      "asof": "2026-11-13T22:00:00+01:00",
-      "source_id": "DEMO"
+      "change": "-1 pb",
+      "change_value": -1,
+      "change_unit": "pb",
+      "status": "reference",
+      "asof": "2026-11-13T16:00:00-05:00",
+      "source_id": "DEMO-OFF"
     },
     {
       "instrument": "Bund 10Y",
-      "value": 1035,
+      "value": 2.2,
       "unit": "%",
-      "change": "-0,5 %",
-      "status": "close",
-      "asof": "2026-11-13T22:00:00+01:00",
-      "source_id": "DEMO"
+      "change": "-3 pb",
+      "change_value": -3,
+      "change_unit": "pb",
+      "status": "reference",
+      "asof": "2026-11-13T16:00:00-05:00",
+      "source_id": "DEMO-OFF"
     },
     {
       "instrument": "EUR/USD",
-      "value": 1040,
+      "value": 1.1,
       "unit": "USD/EUR",
-      "change": "+0,5 %",
-      "status": "close",
-      "asof": "2026-11-13T22:00:00+01:00",
-      "source_id": "DEMO"
+      "change": "-0,58 %",
+      "change_value": -0.58,
+      "change_unit": "%",
+      "change_abs": -0.0064,
+      "change_abs_unit": "",
+      "status": "fixing",
+      "status_label": "Fixing BCE 13/11",
+      "asof": "2026-11-13T16:00:00-05:00",
+      "source_id": "DEMO-OFF"
     },
     {
       "instrument": "Gold",
-      "value": 1045,
+      "value": 2000,
       "unit": "USD",
-      "change": "-0,5 %",
+      "change": null,
+      "change_value": null,
+      "comparison_basis": "EXEMPLE FICTIF : la source de démonstration ne publie pas de variation comparable.",
+      "notes": "EXEMPLE FICTIF : valeur du matin 2 010 $ selon l'agrégateur, sans variation publiée.",
       "status": "close",
-      "asof": "2026-11-13T22:00:00+01:00",
-      "source_id": "DEMO"
+      "asof": "2026-11-13T16:00:00-05:00",
+      "source_id": "DEMO-AGG"
     },
     {
       "instrument": "Brent",
-      "value": 1050,
+      "value": 80,
       "unit": "USD",
-      "change": "+0,5 %",
+      "change": "-0,44 %",
+      "change_value": -0.44,
+      "change_unit": "%",
+      "change_abs": -0.35,
+      "change_abs_unit": "USD",
       "status": "close",
-      "asof": "2026-11-13T22:00:00+01:00",
-      "source_id": "DEMO"
+      "asof": "2026-11-13T16:00:00-05:00",
+      "source_id": "DEMO-AGG"
     },
     {
       "instrument": "WTI",
-      "value": 1055,
+      "value": null,
       "unit": "USD",
-      "change": "-0,5 %",
-      "status": "close",
-      "asof": "2026-11-13T22:00:00+01:00",
-      "source_id": "DEMO"
+      "change": null,
+      "change_value": null,
+      "status": "unavailable",
+      "asof": null,
+      "source_id": null
+    }
+  ],
+  "morning": [
+    {
+      "label": "Nikkei 225",
+      "value_text": "38 000",
+      "change_value": 1.5,
+      "change_unit": "%",
+      "note": "Tokyo, en séance",
+      "asof": "2026-11-16T07:30:00+01:00",
+      "source_ids": ["DEMO-AGG"]
+    },
+    {
+      "label": "Kospi",
+      "value_text": "2 500",
+      "change_value": -0.2,
+      "change_unit": "%",
+      "note": "Séoul, en séance",
+      "asof": "2026-11-16T07:30:00+01:00",
+      "source_ids": ["DEMO-AGG"]
+    },
+    {
+      "label": "Future S&P 500",
+      "value_text": "1 001",
+      "change_value": -0.6,
+      "change_unit": "%",
+      "note": "contrat de décembre",
+      "asof": "2026-11-16T07:30:00+01:00",
+      "source_ids": ["DEMO-AGG"]
+    }
+  ],
+  "key_event": {
+    "event_index": 0,
+    "why": "EXEMPLE FICTIF : premier indicateur d'inflation de la semaine ; il peut modifier les anticipations de taux de la banque centrale.",
+    "watch": "EXEMPLE : une surprise à la hausse pèserait surtout sur les rendements à deux ans."
+  },
+  "watchlist": [
+    {
+      "name": "Société A (fictive)",
+      "move_text": "+4,2 % vendredi",
+      "direction": 1,
+      "reason": "EXEMPLE FICTIF : relève ses prévisions annuelles.",
+      "source_ids": ["DEMO-PRESS"]
+    },
+    {
+      "name": "Société B (fictive)",
+      "move_text": "-3,1 % vendredi",
+      "direction": -1,
+      "reason": "EXEMPLE FICTIF : avertissement sur ses marges.",
+      "source_ids": ["DEMO-PRESS"]
+    },
+    {
+      "name": "Société C (fictive)",
+      "move_text": "Assemblée générale ce jour",
+      "direction": 0,
+      "reason": "EXEMPLE FICTIF : vote sur un programme de rachat d'actions.",
+      "source_ids": ["DEMO-OFF"]
     }
   ],
   "macro": [
     {
       "kind": "fact",
-      "text": "EXEMPLE FICTIF : communiqué économique de démonstration.",
-      "source_ids": [
-        "DEMO"
-      ]
+      "section": "États-Unis",
+      "text": "EXEMPLE FICTIF : la banque centrale fictive a maintenu ses taux directeurs.",
+      "source_ids": ["DEMO-OFF"]
     },
     {
       "kind": "interpretation",
-      "text": "EXEMPLE FICTIF : explication attribuée à une source de démonstration.",
-      "source_ids": [
-        "DEMO"
-      ]
+      "section": "États-Unis",
+      "text": "EXEMPLE FICTIF : l'agence de démonstration y voit une pause prolongée.",
+      "source_ids": ["DEMO-PRESS"]
+    },
+    {
+      "kind": "fact",
+      "section": "Zone euro",
+      "text": "EXEMPLE FICTIF : l'inflation de la zone euro est ressortie à 2,1 % sur un an.",
+      "source_ids": ["DEMO-OFF"]
     },
     {
       "kind": "hypothesis",
-      "text": "EXEMPLE : tester la sensibilité à la volatilité des taux.",
+      "section": "Zone euro",
+      "text": "EXEMPLE : tester la sensibilité des valorisations à la volatilité des taux.",
       "source_ids": []
+    },
+    {
+      "kind": "fact",
+      "text": "EXEMPLE FICTIF : communiqué économique de démonstration.",
+      "source_ids": ["DEMO"]
     }
   ],
   "risks": [
     {
       "title": "Inflation",
+      "trigger": "EXEMPLE : indices de prix au-dessus des attentes deux mois de suite.",
       "upside": "Désinflation confirmée",
-      "downside": "Nouvelle surprise haussière"
+      "downside": "Nouvelle surprise haussière",
+      "invalidation": "EXEMPLE : un recul net de l'inflation sous-jacente."
     },
     {
       "title": "Intelligence artificielle",
+      "trigger": "EXEMPLE : révision des budgets d'investissement des grands clients.",
       "upside": "Trésorerie et commandes solides",
-      "downside": "Révision des budgets"
+      "downside": "Révision des budgets",
+      "invalidation": "EXEMPLE : des commandes confirmées au trimestre suivant."
     },
     {
       "title": "Énergie",
+      "trigger": "EXEMPLE : perturbation durable de l'offre de pétrole.",
       "upside": "Approvisionnement stable",
-      "downside": "Choc d'offre"
+      "downside": "Choc d'offre",
+      "invalidation": "EXEMPLE : un retour des stocks à leur moyenne."
     }
   ],
+  "cross_signal": "EXEMPLE : si le dollar et les taux courts montent ensemble, les actions de croissance pourraient en pâtir.",
   "events": [
     {
-      "title": "Événement A FICTIF",
-      "asof": "2026-11-17T14:30:00+01:00",
-      "impact": "Démo",
+      "title": "Inflation fictive de la zone euro (EXEMPLE)",
+      "date": "2026-11-16",
+      "asof": null,
+      "impact": "EXEMPLE : taux courts européens",
       "verified": false,
-      "source_ids": []
+      "source_ids": ["DEMO-CAL"]
     },
     {
-      "title": "Événement B FICTIF",
+      "title": "Ventes au détail fictives aux États-Unis (EXEMPLE)",
+      "date": "2026-11-18",
       "asof": "2026-11-18T14:30:00+01:00",
-      "impact": "Démo",
-      "verified": false,
-      "source_ids": []
+      "impact": "EXEMPLE : consommation et dollar",
+      "verified": true,
+      "source_ids": ["DEMO-CAL"]
     },
     {
-      "title": "Événement C FICTIF",
-      "asof": "2026-11-19T14:30:00+01:00",
-      "impact": "Démo",
+      "title": "Réunion fictive de banque centrale (EXEMPLE)",
+      "date": "2026-11-20",
+      "asof": null,
+      "impact": "EXEMPLE : ensemble des taux",
       "verified": false,
-      "source_ids": []
+      "source_ids": ["DEMO-OFF"]
+    }
+  ],
+  "agenda": [
+    {
+      "date": "2026-11-17",
+      "title": "Production industrielle fictive (EXEMPLE)",
+      "when": "",
+      "time_verified": false,
+      "source_ids": ["DEMO-CAL"]
+    },
+    {
+      "date": "2026-12-01",
+      "title": "Indice fictif des directeurs d'achat (EXEMPLE)",
+      "when": "10h00",
+      "time_verified": true,
+      "source_ids": ["DEMO-CAL"]
     }
   ],
   "portfolio": {

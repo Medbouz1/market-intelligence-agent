@@ -1,0 +1,220 @@
+import copy
+import unittest
+
+from market_intelligence.engine import build_report, validate
+from market_intelligence.schema_v2 import find_advice
+
+from tests.helpers import DEMO, strip_v02
+
+
+def market(snapshot, code):
+    return next(m for m in snapshot["markets"] if m["instrument"] == code)
+
+
+class TestSchemaV2(unittest.TestCase):
+    def setUp(self):
+        self.d = copy.deepcopy(DEMO)
+
+    def assertInvalid(self, pattern):
+        with self.assertRaisesRegex(ValueError, pattern):
+            validate(self.d)
+
+    def test_demo_is_valid_v02(self):
+        validate(DEMO)
+        self.assertEqual(build_report(DEMO)["schema_version"], "0.2")
+
+    def test_v01_snapshot_still_valid(self):
+        old = strip_v02(DEMO)
+        validate(old)
+        report = build_report(old)
+        self.assertEqual(report["schema_version"], "0.1")
+        self.assertIsNone(report["diagnostic"])
+        self.assertIsNone(report["key_event"])
+        self.assertIsNone(report["cross_signal"])
+        self.assertEqual(report["morning"], [])
+        self.assertEqual(report["watchlist"], [])
+        self.assertEqual(report["agenda"], [])
+
+    def test_unknown_schema_version(self):
+        self.d["schema_version"] = "0.3"
+        self.assertInvalid("schema_version inconnu")
+
+    def test_diagnostic_required(self):
+        del self.d["diagnostic"]
+        self.assertInvalid("Diagnostic")
+
+    def test_diagnostic_sources_must_appear_in_sections(self):
+        self.d["diagnostic"]["source_ids"] = ["DEMO-CAL"]
+        self.assertInvalid("Diagnostic")
+
+    def test_diagnostic_text_required(self):
+        self.d["diagnostic"]["text"] = " "
+        self.assertInvalid("Diagnostic")
+
+    def test_key_event_index_out_of_range(self):
+        self.d["key_event"]["event_index"] = 3
+        self.assertInvalid("Rendez-vous clé")
+
+    def test_key_event_required(self):
+        del self.d["key_event"]
+        self.assertInvalid("Rendez-vous clé")
+
+    def test_key_event_why_required(self):
+        self.d["key_event"]["why"] = ""
+        self.assertInvalid("Rendez-vous clé")
+
+    def test_change_value_key_required(self):
+        del market(self.d, "CAC 40")["change_value"]
+        self.assertInvalid("Variation")
+
+    def test_unavailable_market_has_no_change(self):
+        market(self.d, "WTI")["change_value"] = 0.5
+        self.assertInvalid("Variation")
+
+    def test_rate_change_unit_must_be_pb(self):
+        market(self.d, "UST 2Y")["change_unit"] = "%"
+        self.assertInvalid("Unité de variation invalide : UST 2Y")
+
+    def test_null_change_needs_basis(self):
+        market(self.d, "Gold")["comparison_basis"] = None
+        self.assertInvalid("Variation absente sans explication : Gold")
+
+    def test_change_value_must_be_numeric(self):
+        market(self.d, "S&P 500")["change_value"] = True
+        self.assertInvalid("Unité de variation invalide : S&P 500")
+
+    def test_change_abs_must_be_valid(self):
+        market(self.d, "Brent")["change_abs_unit"] = "EUR"
+        self.assertInvalid("Variation absolue invalide : Brent")
+        self.d = copy.deepcopy(DEMO)
+        market(self.d, "Brent")["change_abs"] = "-0,35"
+        self.assertInvalid("Variation absolue invalide : Brent")
+
+    def test_morning_rejects_tracked_instruments(self):
+        for label in ("Or (spot)", "Brent", "EUR/USD", "Treasury 10 ans", "S&P 500",
+                      "Gold futures", "Bund 10 ans", "OR (SPOT)", "Euro/Dollar", "Nasdaq"):
+            d = copy.deepcopy(DEMO)
+            d["morning"][0]["label"] = label
+            with self.assertRaisesRegex(ValueError, "instrument du tableau interdit", msg=label):
+                validate(d)
+
+    def test_morning_accepts_other_markets(self):
+        for label in ("Oracle", "Future S&P 500", "Orange", "Hang Seng", "BTP italien 10 ans"):
+            d = copy.deepcopy(DEMO)
+            d["morning"][0]["label"] = label
+            validate(d)
+
+    def test_morning_after_cutoff(self):
+        self.d["morning"][0]["asof"] = "2026-11-16T08:30:00+01:00"
+        self.assertInvalid("Bande du matin")
+
+    def test_morning_needs_known_source(self):
+        self.d["morning"][0]["source_ids"] = ["ABSENT"]
+        self.assertInvalid("Bande du matin")
+
+    def test_morning_unit(self):
+        self.d["morning"][0]["change_unit"] = "pts"
+        self.assertInvalid("Bande du matin")
+
+    def test_morning_max_six(self):
+        self.d["morning"] = [copy.deepcopy(DEMO["morning"][1]) for _ in range(7)]
+        self.assertInvalid("Bande du matin : 6 éléments maximum")
+
+    def test_watchlist_limits(self):
+        self.d["watchlist"] = [copy.deepcopy(DEMO["watchlist"][0]) for _ in range(7)]
+        self.assertInvalid("Valeurs à suivre")
+        for bad in (2, True, None):
+            self.d = copy.deepcopy(DEMO)
+            self.d["watchlist"][0]["direction"] = bad
+            self.assertInvalid("Valeurs à suivre")
+        self.d = copy.deepcopy(DEMO)
+        self.d["watchlist"][1]["source_ids"] = []
+        self.assertInvalid("Valeurs à suivre")
+
+    def test_advice_words_rejected(self):
+        for t in ("Achetez sur repli", "positions à l'achat", "Il faut vendre", "renforcer la ligne",
+                  "Buy the dip", "SELL", "Nous recommandons", "on achète", "à la vente",
+                  "positions à l’achat", "Alléger l'exposition"):
+            self.assertIsNotNone(find_advice(t), t)
+
+    def test_common_words_accepted(self):
+        for t in ("pouvoir d'achat", "indice des directeurs d'achat", "rachat d'actions", "sell-off",
+                  "sell off", "ventes au détail", "la renforcerait", "allégerait la pression", "vente"):
+            self.assertIsNone(find_advice(t), t)
+
+    def test_advice_in_watchlist_rejected(self):
+        self.d["watchlist"][0]["reason"] = "Signal à l'achat"
+        self.assertInvalid("Recommandation interdite dans watchlist")
+
+    def test_advice_in_key_event_rejected(self):
+        self.d["key_event"]["watch"] = "Vendre si le chiffre surprend"
+        self.assertInvalid("Recommandation interdite dans key_event")
+
+    def test_event_date_required(self):
+        self.d["events"][0]["date"] = "16/11/2026"
+        self.assertInvalid("Date d'événement invalide")
+        self.d = copy.deepcopy(DEMO)
+        del self.d["events"][2]["date"]
+        self.assertInvalid("Date d'événement invalide")
+
+    def test_past_event_warns(self):
+        self.d["events"][0]["date"] = "2026-11-13"
+        warnings = validate(self.d)
+        self.assertTrue(any("antérieur" in w for w in warnings), warnings)
+
+    def test_risk_needs_trigger_and_invalidation(self):
+        self.d["risks"][0]["trigger"] = ""
+        self.assertInvalid("Risque incomplet")
+        self.d = copy.deepcopy(DEMO)
+        del self.d["risks"][2]["invalidation"]
+        self.assertInvalid("Risque incomplet")
+
+    def test_agenda_rules(self):
+        self.d["agenda"] = [copy.deepcopy(DEMO["agenda"][0]) for _ in range(6)]
+        self.assertInvalid("Agenda")
+        self.d = copy.deepcopy(DEMO)
+        self.d["agenda"][1]["when"] = ""
+        self.assertInvalid("Agenda")
+        self.d = copy.deepcopy(DEMO)
+        self.d["agenda"][0]["date"] = "2026-13-01"
+        self.assertInvalid("Agenda")
+        self.d = copy.deepcopy(DEMO)
+        self.d["agenda"][0]["source_ids"] = ["ABSENT"]
+        self.assertInvalid("Agenda")
+
+    def test_unknown_source_kind(self):
+        next(s for s in self.d["sources"] if s["id"] == "DEMO")["kind"] = "blog"
+        self.assertInvalid("Type de source inconnu : DEMO")
+
+    def test_unusual_change_warns(self):
+        market(self.d, "S&P 500")["change_value"] = 65
+        warnings = validate(self.d)
+        self.assertTrue(any("S&P 500 : variation inhabituelle" in w for w in warnings), warnings)
+        self.d = copy.deepcopy(DEMO)
+        market(self.d, "UST 10Y")["change_value"] = 80
+        self.assertTrue(any("UST 10Y : variation inhabituelle" in w for w in validate(self.d)))
+
+    def test_long_page1_texts_warn(self):
+        self.d["diagnostic"]["text"] = "Texte. " * 100
+        self.d["key_event"]["why"] = "x" * 300
+        self.d["key_event"]["watch"] = "y" * 150
+        warnings = validate(self.d)
+        self.assertIn("page 1 : diagnostic long", warnings)
+        self.assertIn("page 1 : rendez-vous clé long", warnings)
+
+    def test_demo_has_no_warnings(self):
+        self.assertEqual(validate(DEMO), [])
+
+    def test_build_report_carries_v02_blocks(self):
+        r = build_report(DEMO)
+        self.assertEqual(r["key_event"]["event_index"], 0)
+        self.assertEqual(len(r["morning"]), 3)
+        self.assertEqual(len(r["watchlist"]), 3)
+        self.assertEqual(len(r["agenda"]), 2)
+        self.assertTrue(r["diagnostic"]["text"])
+        self.assertTrue(r["cross_signal"])
+        self.assertEqual(r["edition"]["period_start"], "2026-11-13T08:00:00+01:00")
+
+
+if __name__ == "__main__":
+    unittest.main()
