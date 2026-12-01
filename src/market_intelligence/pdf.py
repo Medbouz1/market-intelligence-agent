@@ -167,7 +167,8 @@ class _Builder:
         if key or watch:
             story.append(Spacer(1, 8))
         if key and watch:
-            duo = Table([[self.stripe_box(key, AMB, AMB_BG, 98 * mm), watch]], colWidths=[100 * mm, W - 100 * mm])
+            duo = Table([[self.stripe_box(key, AMB, AMB_BG, 98 * mm), watch]], colWidths=[100 * mm, W - 100 * mm],
+                        splitInRow=1)   # a long watchlist may continue on page 2 instead of failing
             duo.setStyle(TableStyle([
                 ("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                 ("RIGHTPADDING", (0, 0), (0, 0), 2 * mm), ("LEFTPADDING", (1, 0), (1, 0), 4 * mm),
@@ -313,7 +314,11 @@ class _Builder:
         story = self.section(n, SECTIONS[4])
         tl = v["timeline"]
         if tl:
-            story += [Timeline(tl["days"], tl["items"], W, self.f, tl["outside"]), Spacer(1, 4)]
+            strip = Timeline(tl["days"], tl["items"], W, self.f, tl["outside"])
+            story += [strip, Spacer(1, 4)]
+            rest = strip.overflow()
+            if rest:
+                story += [self.P(self.esc("Autres rendez-vous : " + " · ".join(rest)), "small"), Spacer(1, 4)]
         data = []
         for e in v["events"]:
             badge = self.P(self.font(self.esc(e["day"] or "–"), NAVY, self.f.bold, 15) + "<br/>"

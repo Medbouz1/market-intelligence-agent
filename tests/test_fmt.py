@@ -5,7 +5,7 @@ from market_intelligence.engine import MARKETS
 from market_intelligence.fmt import (
     INSTRUMENTS, WEATHER_GROUPS, abs_text, change_text, date_long, date_words,
     day_label, direction, edition_day, hour_text, month_abbr, number,
-    status_text, typo,
+    shown, status_text, typo,
 )
 
 NB, M = " ", "−"
@@ -57,6 +57,25 @@ class TestFmt(unittest.TestCase):
     def test_instruments_cover_markets(self):
         self.assertEqual(set(INSTRUMENTS), set(MARKETS))
         self.assertTrue(all(i.group in WEATHER_GROUPS for i in INSTRUMENTS.values()))
+
+
+class TestReviewFixes(unittest.TestCase):
+    def test_number_rounds_half_up(self):
+        self.assertEqual(number(0.125, 2), "0,13")
+        self.assertEqual(number(-1.5, 0, sign=True), M + "2")
+        self.assertEqual(number(2.675, 2), "2,68")
+
+    def test_shown_matches_display(self):
+        self.assertEqual(shown(-1.6, "pb"), -2)
+        self.assertEqual(shown(0.249, "%"), 0.25)
+        self.assertEqual(shown(-0.0063, "%"), -0.01)
+
+    def test_typo_minus_and_narrow_space(self):
+        self.assertEqual(typo("-3,1 % vendredi"), M + "3,1" + NB + "% vendredi")
+        self.assertEqual(typo("(-0,6 %)"), "(" + M + "0,6" + NB + "%)")
+        self.assertEqual(typo("5\u202f%"), "5" + NB + "%")
+        for kept in ("2026-11-16", "8-9 déc.", "Covid-19", "S&P 500"):
+            self.assertEqual(typo(kept), kept)
 
 
 if __name__ == "__main__":

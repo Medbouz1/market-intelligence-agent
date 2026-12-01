@@ -135,13 +135,9 @@ class TestWidgets(unittest.TestCase):
         tl = V["timeline"]
         texts = [t for t, _, _ in render(Timeline(tl["days"], tl["items"], 182 * mm, F, tl["outside"]))]
         self.assertIn("Aujourd'hui", texts)
-        self.assertTrue(any(t.startswith("Autres : ") and "(01/12)" in t for t in texts))
         crowded = [{"day": 3, "title": "Événement %d" % i, "sub": "heure à vérifier", "key": i == 0}
                    for i in range(6)]
         texts = [t for t, _, _ in render(Timeline(tl["days"], crowded, 182 * mm, F))]
-        others = [t for t in texts if t.startswith("Autres : ")]
-        self.assertEqual(len(others), 1)
-        self.assertIn("Événement 4 (", others[0])
         self.assertIn("Événement 0", texts)          # the key event is always placed
 
     def test_key_event_dot_drawn_last_on_its_day(self):
@@ -169,6 +165,22 @@ class TestWidgets(unittest.TestCase):
                          Timeline(V["timeline"]["days"], V["timeline"]["items"], 182 * mm, HELV)):
             texts = [t for t, _, _ in render(flowable)]
             self.assertFalse(any("−" in t or ARROWS & set(t) for t in texts), flowable)
+
+
+class TestReviewFixes(unittest.TestCase):
+    def test_unavailable_tile_hides_unit(self):
+        texts = [t for t, _, _ in render(Tiles(V["tiles"], 182 * mm, F))]
+        self.assertEqual(texts.count("$/b"), 1)          # Brent only; WTI is unavailable
+
+    def test_timeline_overflow_listed_not_drawn(self):
+        days = V["timeline"]["days"]
+        crowded = [{"day": 3, "title": "Événement %d" % i, "sub": "heure à vérifier", "key": i == 0}
+                   for i in range(6)]
+        tl = Timeline(days, crowded, 182 * mm, F, outside=["Lointain (01/12)"])
+        rest = tl.overflow()
+        self.assertIn("Événement 4 (" + days[3]["date"][8:10] + "/" + days[3]["date"][5:7] + ")", rest)
+        self.assertEqual(rest[-1], "Lointain (01/12)")
+        self.assertFalse(any(t.startswith("Autres") for t, _, _ in render(tl)))
 
 
 if __name__ == "__main__":

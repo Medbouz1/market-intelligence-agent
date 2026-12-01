@@ -12,7 +12,7 @@ from .engine import MARKETS
 from .fmt import (
     INSTRUMENTS, WEATHER_GROUPS, abs_text, change_text, date_long, date_words,
     day_label, direction, edition_day, hour_text, month_abbr, morning_threshold,
-    number, status_text, to_paris, typo,
+    number, shown, status_text, to_paris, typo,
 )
 
 DIRECTION_WORD = {1: "Hausse", -1: "Baisse", 0: "Stable", None: "Indisponible"}
@@ -66,14 +66,14 @@ def _tile(item, sources):
             "source": {"org": _org(src), "url": src["url"]} if src else None,
             "notes": _t(item.get("notes")) or None}
     if item.get("value") is None:
-        tile.update(value_text="Indisponible", direction=None, change_text="", abs_text="",
+        tile.update(value_text="Indisponible", unit="", direction=None, change_text="", abs_text="",
                     status_text="Non vérifié")
         return tile
     change = item.get("change_value")
     if change is None:
         tile.update(direction=None, change_text=_t(item.get("change") or ""))
     else:
-        tile.update(direction=direction(change, spec.threshold),
+        tile.update(direction=direction(shown(change, item["change_unit"]), spec.threshold),
                     change_text=change_text(change, item["change_unit"]))
     tile["value_text"] = number(item["value"], spec.decimals)
     tile["abs_text"] = (abs_text(item["change_abs"], item.get("change_abs_unit", ""), spec.abs_decimals)
@@ -85,8 +85,8 @@ def _tile(item, sources):
 def _weather(markets):
     by_group = {}
     for item in markets:
-        spec = INSTRUMENTS[item["instrument"]]
-        if item.get("value") is not None and item.get("change_value") is not None:
+        spec = INSTRUMENTS.get(item["instrument"])
+        if spec and item.get("value") is not None and item.get("change_value") is not None:
             by_group.setdefault(spec.group, []).append((item["change_value"], item["change_unit"], spec))
     if not by_group:
         return []
@@ -94,7 +94,7 @@ def _weather(markets):
     for group in WEATHER_GROUPS:
         values = by_group.get(group, [])
         if values:
-            mean = sum(v for v, _, _ in values) / len(values)
+            mean = sum(shown(v, unit) for v, unit, _ in values) / len(values)
             d = direction(mean, values[0][2].threshold)
             detail = " · ".join(change_text(v, unit) for v, unit, _ in values)
         else:
@@ -112,22 +112,29 @@ def _morning(items):
             out.append({"name": _t(item["label"]), "direction": None, "main": value_text, "detail": note})
         else:
             unit = item["change_unit"]
-            out.append({"name": _t(item["label"]), "direction": direction(change, morning_threshold(unit)),
+            out.append({"name": _t(item["label"]), "direction": direction(shown(change, unit), morning_threshold(unit)),
                          "main": change_text(change, unit), "detail": _join(value_text, note)})
     return out
 
 
 def _event_date(event):
-    if event.get("date"):
-        return date.fromisoformat(event["date"])
-    if event.get("asof"):
-        return to_paris(event["asof"]).date()
+    """`date` (0.2), else the Paris date of `asof`; None when neither is readable (some 0.1 editions)."""
+    try:
+        if event.get("date"):
+            return date.fromisoformat(event["date"])
+        if event.get("asof"):
+            return to_paris(event["asof"]).date()
+    except ValueError:
+        pass
     return None
 
 
 def _event_hour(event):
     if event.get("verified") and event.get("asof"):
-        return hour_text(to_paris(event["asof"]))
+        try:
+            return hour_text(to_paris(event["asof"]))
+        except ValueError:
+            return None
     return None
 
 
@@ -187,7 +194,8 @@ def _bars(markets):
         if not item or item.get("value") is None or item.get("change_value") is None:
             continue
         spec = INSTRUMENTS[code]
-        bar = (spec.label, item["change_value"], direction(item["change_value"], spec.threshold))
+        value = item["change_value"]
+        bar = (spec.label, value, direction(shown(value, spec.change_unit), spec.threshold))
         (pb if spec.change_unit == "pb" else pct).append(bar)
     pct.sort(key=lambda bar: bar[1], reverse=True)
     return pct, pb

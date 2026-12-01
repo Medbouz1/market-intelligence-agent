@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
@@ -59,9 +60,19 @@ _STATUS_PREFIX = {
 }
 
 
+def _round(x, decimals):
+    """Half-up rounding on the decimal value (what a reader expects), not on the binary float."""
+    return float(Decimal(str(x)).quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP))
+
+
+def shown(value, unit):
+    """The change as displayed (2 decimals for %, 0 for pb): colours are decided on this value."""
+    return _round(value, _CHANGE_DECIMALS[unit])
+
+
 def number(x, decimals, sign=False):
     """French number: non-breaking thousands, decimal comma, U+2212 minus."""
-    r = round(float(x), decimals)
+    r = _round(x, decimals)
     body = "{:,.{d}f}".format(abs(r), d=decimals)
     body = body.replace(",", "\x00").replace(".", ",").replace("\x00", NB)
     if r == 0:
@@ -101,8 +112,10 @@ def morning_threshold(unit):
 
 
 def typo(text):
-    """Non-breaking spaces in thousands and before units (plain text, unescaped)."""
-    t = re.sub(r"(?<=\d) (?=\d{3}\b)", NB, text)
+    """Minus sign, non-breaking spaces in thousands and before units (plain text, unescaped)."""
+    t = text.replace("\u202f", NB)
+    t = re.sub(r"(?<![\w\-\u2212])-(?=\d)", MINUS, t)
+    t = re.sub(r"(?<=\d) (?=\d{3}\b)", NB, t)
     return re.sub(r" (?=(%|pb|\$|pts)(\W|$))", NB, t)
 
 

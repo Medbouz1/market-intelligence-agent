@@ -205,5 +205,33 @@ class TestPdf(unittest.TestCase):
         self.assertEqual(sum(isinstance(fl, Timeline) for fl in story), 1)
 
 
+class TestReviewFixes(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.out = Path(self.tmp.name) / "report.pdf"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_long_watchlist_never_crashes(self):
+        snap = copy.deepcopy(DEMO)
+        snap["watchlist"] = [{"name": "Société %d" % i, "move_text": "+1 %", "direction": 1,
+                              "reason": "raison détaillée " * 16, "source_ids": ["DEMO-PRESS"]} for i in range(6)]
+        info = render_pdf(build_report(snap), self.out)
+        self.assertGreater(info["sections"]["Synthèse exécutive"], 2)   # page 1 overflowed, reported
+
+    def test_agenda_overflow_paragraph(self):
+        texts = _texts(build_story(build_view(build_report(DEMO)), F))
+        self.assertIn("Autres rendez-vous : Indice fictif des directeurs d'achat (EXEMPLE) (01/12)", texts)
+
+    def test_v01_quirks_render(self):
+        old = strip_v02(DEMO)
+        old["events"][0]["asof"] = "à confirmer"
+        old["markets"].append({"instrument": "Stoxx 600", "value": 500, "unit": "points", "change": "+0,1 %",
+                               "status": "close", "asof": "2026-11-13T17:35:00+01:00", "source_id": "DEMO-AGG"})
+        render_pdf(build_report(old), self.out)
+        self.assertTrue(self.out.read_bytes().startswith(b"%PDF"))
+
+
 if __name__ == "__main__":
     unittest.main()

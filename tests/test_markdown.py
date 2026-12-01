@@ -1,5 +1,6 @@
 import copy
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -52,7 +53,7 @@ class TestMarkdown(unittest.TestCase):
         self.assertIn("| S&P 500 | 1" + NB + "000,00 | ▲ +0,65" + NB + "% (+6,46" + NB + "pts) | Clôture 13/11 | "
                       "[Agrégateur fictif](https://example.org/quotes) |", md)
         self.assertIn("| WTI | Indisponible | – | Non vérifié | – |", md)
-        self.assertIn("- **Société B (fictive)** ▼ -3,1" + NB + "% vendredi — EXEMPLE FICTIF : avertissement sur ses marges.",
+        self.assertIn("- **Société B (fictive)** ▼ " + M + "3,1" + NB + "% vendredi — EXEMPLE FICTIF : avertissement sur ses marges.",
                       md)
         self.assertIn("- ▼ Scénario défavorable : Nouvelle surprise haussière", md)
 
@@ -111,6 +112,36 @@ class TestMarkdown(unittest.TestCase):
             self.assertIn("market_intelligence.md", out.getvalue())
             text = (Path(tmp) / "market_intelligence.md").read_text(encoding="utf-8")
             self.assertTrue(text.startswith("MARKET INTELLIGENCE — 2026-11-16"))
+
+
+class TestCliReviewFixes(unittest.TestCase):
+    def _run(self, snapshot, tmp, patch_pdf=None):
+        path = Path(tmp) / "snap.json"
+        path.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
+        argv = ["market-intelligence", "--input", str(path), "--out", str(Path(tmp) / "out"), "--allow-synthetic"]
+        out = io.StringIO()
+        with mock.patch.object(sys, "argv", argv), redirect_stdout(out):
+            if patch_pdf:
+                with mock.patch.object(cli, "render_pdf", side_effect=patch_pdf):
+                    cli.main()
+            else:
+                cli.main()
+        return out.getvalue()
+
+    def test_text_written_even_if_pdf_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(RuntimeError):
+                self._run(DEMO, tmp, patch_pdf=RuntimeError("boom"))
+            self.assertGreater((Path(tmp) / "out" / "market_intelligence.md").stat().st_size, 0)
+
+    def test_cli_warns_when_page_one_overflows(self):
+        snap = copy.deepcopy(DEMO)
+        snap["watchlist"] = [{"name": "Société %d" % i, "move_text": "+1 %", "direction": 1,
+                              "reason": "raison détaillée " * 16, "source_ids": ["DEMO-PRESS"]} for i in range(6)]
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIn("page 1 déborde", self._run(snap, tmp))
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertNotIn("page 1 déborde", self._run(DEMO, tmp))
 
 
 if __name__ == "__main__":

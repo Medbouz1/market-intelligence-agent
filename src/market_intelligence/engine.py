@@ -23,12 +23,18 @@ def parse_time(value):
 
 
 SCHEMA_VERSIONS = ("0.1", "0.2")
+V02_KEYS = ("diagnostic", "key_event", "watchlist", "morning", "agenda", "cross_signal")
+V02_MARKET_KEYS = ("change_value", "change_unit", "change_abs", "change_abs_unit", "status_label")
 
 
 def validate(data):
     version = data.get("schema_version", "0.1")
     if version not in SCHEMA_VERSIONS:
-        raise ValueError("schema_version inconnu : " + str(version))
+        raise ValueError("schema_version inconnu : " + repr(version))
+    if "schema_version" not in data and (
+            any(k in data for k in V02_KEYS)
+            or any(k in m for m in data.get("markets", []) for k in V02_MARKET_KEYS)):
+        raise ValueError('Blocs 0.2 présents : schema_version "0.2" obligatoire')
     required = ("edition", "synthetic", "sources", "summary", "markets",
                 "macro", "risks", "events", "portfolio")
     for key in required:

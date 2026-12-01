@@ -216,5 +216,69 @@ class TestSchemaV2(unittest.TestCase):
         self.assertEqual(r["edition"]["period_start"], "2026-11-13T08:00:00+01:00")
 
 
+class TestReviewFixes(unittest.TestCase):
+    def test_v02_blocks_require_schema_version(self):
+        d = copy.deepcopy(DEMO)
+        del d["schema_version"]
+        with self.assertRaisesRegex(ValueError, 'schema_version "0.2" obligatoire'):
+            validate(d)
+
+    def test_tiny_change_warns(self):
+        d = copy.deepcopy(DEMO)
+        market(d, "UST 10Y")["change_value"] = 0.05
+        self.assertTrue(any("UST 10Y : variation minuscule" in w for w in validate(d)))
+        d = copy.deepcopy(DEMO)
+        market(d, "EUR/USD")["change_value"] = -0.0063
+        self.assertTrue(any("EUR/USD : variation minuscule" in w for w in validate(d)))
+
+    def test_morning_unusual_and_tiny_warn(self):
+        d = copy.deepcopy(DEMO)
+        d["morning"][0]["change_value"] = 150
+        d["morning"][1]["change_value"] = 0.004
+        warnings = validate(d)
+        self.assertTrue(any("Nikkei 225 : variation inhabituelle" in w for w in warnings), warnings)
+        self.assertTrue(any("Kospi : variation minuscule" in w for w in warnings), warnings)
+
+    def test_morning_item_needs_value_or_change(self):
+        d = copy.deepcopy(DEMO)
+        d["morning"][0]["value_text"] = ""
+        d["morning"][0]["change_value"] = None
+        with self.assertRaisesRegex(ValueError, "Bande du matin : ni valeur ni variation"):
+            validate(d)
+
+    def test_advice_imperatives_rejected(self):
+        for t in ("Renforcez la ligne", "Allégez avant les résultats", "Achetons", "vendons", "renforçons"):
+            self.assertIsNotNone(find_advice(t), t)
+        for t in ("programme de buy-back", "analystes sell-side", "côté buy side"):
+            self.assertIsNone(find_advice(t), t)
+
+    def test_morning_exclusion_anywhere_in_label(self):
+        for label in ("Pétrole Brent", "Prix de l'or", "Indice CAC 40", "Brent ICE", "Future Brent",
+                      "Taux Bund 10 ans"):
+            d = copy.deepcopy(DEMO)
+            d["morning"][0]["label"] = label
+            with self.assertRaisesRegex(ValueError, "instrument du tableau interdit", msg=label):
+                validate(d)
+        for label in ("S&P/ASX 200", "Future Nasdaq 100", "Contrat à terme CAC 40", "Euro Stoxx Banks",
+                      "Future S&P 500"):
+            d = copy.deepcopy(DEMO)
+            d["morning"][0]["label"] = label
+            validate(d)
+
+    def test_event_date_must_match_verified_hour(self):
+        d = copy.deepcopy(DEMO)
+        d["events"][1]["date"] = "2026-11-19"
+        self.assertTrue(any("date différente de l'heure vérifiée" in w for w in validate(d)))
+
+    def test_contradictory_signs_warn(self):
+        d = copy.deepcopy(DEMO)
+        d["watchlist"][0]["move_text"] = "-4,2 % vendredi"
+        self.assertTrue(any("Société A (fictive) : sens contraire" in w for w in validate(d)))
+        d = copy.deepcopy(DEMO)
+        market(d, "S&P 500")["change_abs"] = -6.46
+        self.assertTrue(any("S&P 500 : signes contraires" in w for w in validate(d)))
+        self.assertEqual(validate(DEMO), [])
+
+
 if __name__ == "__main__":
     unittest.main()

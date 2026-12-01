@@ -248,6 +248,25 @@ class Timeline(Flowable):
         width = max(stringWidth(title[0], f.semibold, title[1]), stringWidth(sub[0], f.regular, sub[1]))
         return title, sub, width
 
+    def _layout(self):
+        """Labels in placement order (key event first, then by day) with their centre and lane."""
+        step = self.w / len(self.days)
+        ordered = sorted(self.items, key=lambda it: (not it.get("key"), it["day"]))
+        labels = [self._label(it, 2 * step - 2 * mm) for it in ordered]
+        centres = [min(max((it["day"] + 0.5) * step, lab[2] / 2), self.w - lab[2] / 2)
+                   for it, lab in zip(ordered, labels)]
+        lanes = assign_lanes(centres, [lab[2] for lab in labels])
+        return list(zip(ordered, labels, centres, lanes))
+
+    def overflow(self):
+        """Entries not drawn on the strip (no free lane, or outside the nine days), as « titre (jj/mm) »."""
+        rest = []
+        for it, _, _, lane in self._layout():
+            if lane is None:
+                iso = self.days[it["day"]]["date"]
+                rest.append(it["title"] + " (" + iso[8:10] + "/" + iso[5:7] + ")")
+        return rest + self.outside
+
     def draw(self):
         c, f = self.canv, self.fonts
         n = len(self.days)
@@ -265,17 +284,7 @@ class Timeline(Flowable):
         c.setLineWidth(0.8)
         c.line(0, axis, self.w, axis)
 
-        ordered = sorted(self.items, key=lambda it: (not it.get("key"), it["day"]))
-        max_w = 2 * step - 2 * mm
-        labels = [self._label(it, max_w) for it in ordered]
-        centres = []
-        for it, (_, _, width) in zip(ordered, labels):
-            centre = (it["day"] + 0.5) * step
-            centres.append(min(max(centre, width / 2), self.w - width / 2))
-        lanes = assign_lanes(centres, [lab[2] for lab in labels])
-
-        placed = [(it, lab, ctr, lane) for it, lab, ctr, lane in zip(ordered, labels, centres, lanes)
-                  if lane is not None]
+        placed = [entry for entry in self._layout() if entry[3] is not None]
         for it, _, _, lane in sorted(placed, key=lambda p: bool(p[0].get("key"))):   # points ; clé en dernier
             x = (it["day"] + 0.5) * step
             col = AMB if it.get("key") else NAVY
@@ -301,11 +310,3 @@ class Timeline(Flowable):
                 c.setFont(f.regular, sub[1])
                 c.drawCentredString(centre, title_y - 3 * mm, sub[0])
 
-        rest = []
-        for it, lane in zip(ordered, lanes):
-            if lane is None:
-                iso = self.days[it["day"]]["date"]
-                rest.append(it["title"] + " (" + iso[8:10] + "/" + iso[5:7] + ")")
-        rest += self.outside
-        if rest:
-            _text(c, f, 0, 1 * mm, "Autres : " + " · ".join(rest), f.regular, 6.6, self.w, MUTED)

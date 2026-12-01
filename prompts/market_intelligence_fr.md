@@ -57,13 +57,13 @@ Ne jamais appeler « temps réel » une valeur si la source ne le démontre pas.
 - **Variation (`change_value`)** : reprendre la variation publiée par la source, avec attribution. Unité `change_unit` : `"%"` pour les indices, l'EUR/USD, l'or et le pétrole ; `"pb"` pour les quatre taux. Variation absolue facultative : `change_abs` avec `change_abs_unit` (`"pts"`, `"USD"`, ou `""` pour l'EUR/USD).
 - **Repli** : si la source du matin ne donne pas de variation comparable, garder la clôture ou la référence officielle avec sa variation, et noter la valeur du matin dans `notes`.
 - **Sans base comparable** : `change_value` null et `comparison_basis` qui explique pourquoi. Le code ne calcule jamais de variation à partir de deux valeurs.
-- **Bande « Ce matin avant 8h » (`morning`)** : au plus 6 autres marchés (indices asiatiques, contrats à terme sur indices…), chacun sourcé et daté avant le cutoff. Elle ne reprend **aucun** des 12 instruments du tableau.
+- **Bande « Ce matin avant 8h » (`morning`)** : au plus 6 autres marchés (indices asiatiques, contrats à terme sur indices…), chacun sourcé et daté avant le cutoff. Elle ne reprend **aucun** des 12 instruments du tableau. Chaque élément : `label`, `value_text` (niveau en texte, facultatif), `change_value` et `change_unit` (`"%"` ou `"pb"`), `note` (courte, avec la date ou l'heure de la séance), `asof`, `source_ids` ; il faut au moins une valeur ou une variation.
 
 ## Blocs de la page 1 et champs 0.2 à remplir
 
 - `diagnostic` : 3 à 5 phrases courtes, uniquement des faits ou des explications attribuées déjà présents dans la synthèse ou l'analyse, avec leurs `source_ids` ; aucune hypothèse. `**gras**` possible sur deux ou trois mots clés.
 - `key_event` : `event_index` (0, 1 ou 2) désigne l'un des trois `events` ; `why` dit pourquoi il compte ; `watch` dit ce qu'il faut regarder, formulé comme une hypothèse.
-- `watchlist` : 0 à 6 sociétés citées par les sources consultées, avec `name`, `move_text`, `direction` (-1, 0 ou 1), `reason` et `source_ids`. Ce sont des points de vigilance, pas des recommandations.
+- `watchlist` : 0 à 6 sociétés citées par les sources consultées, avec `name`, `move_text`, `direction` (-1, 0 ou 1, cohérente avec le signe de `move_text`), `reason` (courte : 60 caractères au plus) et `source_ids`. Ce sont des points de vigilance, pas des recommandations.
 - `summary[].theme` : intitulé court qui regroupe les faits (« Actions », « Taux et dollar »…) ; `macro[].section` : titre de sous-partie (« États-Unis », « Zone euro »…).
 - `events[].date` (AAAA-MM-JJ) pour chacun des trois événements ; `agenda` : jusqu'à 5 autres rendez-vous pour la frise (`date`, `title`, `when`, `time_verified`, `source_ids`).
 - `risks[].trigger` (déclencheurs) et `risks[].invalidation` (ce qui changerait la lecture) ; `cross_signal` : hypothèse transversale facultative.
@@ -84,7 +84,7 @@ Ne jamais appeler « temps réel » une valeur si la source ne le démontre pas.
 - La bande du matin ne contient aucun des 12 instruments.
 - Le rendez-vous clé a la date et l'heure de l'événement désigné ; « heure à vérifier » si l'heure n'est pas publiée.
 - Les valeurs à suivre ne contiennent aucune formulation de conseil.
-- La page 1 tient sur une page.
+- La page 1 tient sur une page : la CLI affiche un avertissement si elle déborde.
 
 ## Structure obligatoire du rapport
 

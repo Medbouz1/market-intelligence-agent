@@ -10,22 +10,23 @@ import unicodedata
 from datetime import date
 
 from .engine import parse_time
-from .fmt import INSTRUMENTS, edition_day
+from .fmt import INSTRUMENTS, edition_day, to_paris
 
 SOURCE_KINDS = {"official", "press", "aggregator", "calendar"}
 ABS_UNITS = {"pts", "USD", ""}
 MORNING_UNITS = {"%", "pb"}
 UNUSUAL = {"%": 15, "pb": 75}
+TINY = {"%": 0.01, "pb": 1}      # below this a published move is probably in the wrong unit
 MAX_MORNING, MAX_WATCHLIST, MAX_AGENDA = 6, 6, 5
 DIAGNOSTIC_LONG, KEY_EVENT_LONG = 650, 400
 
 _ADVICE = [re.compile(p) for p in (
-    r"\b(acheter|achetez|achete|vendre|vendez|vends)\b",
+    r"\b(acheter|achetez|achetons|achete|vendre|vendez|vendons|vends)\b",
     r"\ba l'achat\b",
     r"\ba la vente\b",
-    r"\b(renforcer|alleger)\b",
-    r"\bbuy\b",
-    r"\bsell\b(?![- ]?off)",
+    r"\b(renforcer|renforcez|renforcons|alleger|allegez|allegeons)\b",
+    r"\bbuy\b(?![- ]?(back|side))",
+    r"\bsell\b(?![- ]?(off|side))",
     r"\brecommand\w*",
 )]
 
@@ -35,6 +36,9 @@ def _normalize(text):
     return "".join(c for c in text if not unicodedata.combining(c)).lower()
 
 
+_EQUITY = {_normalize(code) for code in ("S&P 500", "Nasdaq 100", "CAC 40", "Euro Stoxx 50")} | {"nasdaq", "s&p"}
+_FUTURES = re.compile(r"\b(future|futures|contrat|contrats|e-mini|mini)\b")
+_SIGN = re.compile("([+\\-\u2212])\\s?\\d")
 _TRACKED = sorted(
     {_normalize(code) for code in INSTRUMENTS}
     | {_normalize(i.label) for i in INSTRUMENTS.values()}
@@ -54,11 +58,26 @@ def find_advice(text):
 
 
 def _tracked_instrument(label):
+    """True when the label names one of the 12 instruments anywhere, as a whole word.
+
+    Futures on the four equity indices are allowed (the spec lists index futures for the band).
+    """
     norm = _normalize(label).strip()
+    futures = bool(_FUTURES.search(norm))
     for alias in _TRACKED:
-        if norm == alias or (norm.startswith(alias) and not norm[len(alias)].isalnum()):
+        if futures and alias in _EQUITY:
+            continue
+        if re.search(r"(?<![\w&/])" + re.escape(alias) + r"(?![\w&/])", norm):
             return True
     return False
+
+
+def _size_warning(name, change, unit):
+    if abs(change) > UNUSUAL[unit]:
+        return [name + " : variation inhabituelle, vérifier l'unité"]
+    if change != 0 and abs(change) < TINY[unit]:
+        return [name + " : variation minuscule, vérifier l'unité"]
+    return []
 
 
 def _text(value):
@@ -117,15 +136,17 @@ def _check_markets(data):
         else:
             if not _number(change) or item.get("change_unit") != spec.change_unit:
                 raise ValueError("Unité de variation invalide : " + code)
-            if abs(change) > UNUSUAL[spec.change_unit]:
-                warnings.append(code + " : variation inhabituelle, vérifier l'unité")
+            warnings += _size_warning(code, change, spec.change_unit)
         if item.get("change_abs") is not None:
             if not _number(item["change_abs"]) or item.get("change_abs_unit") not in ABS_UNITS:
                 raise ValueError("Variation absolue invalide : " + code)
+            if change and item["change_abs"] and (change > 0) != (item["change_abs"] > 0):
+                warnings.append(code + " : signes contraires entre variation et variation absolue")
     return warnings
 
 
 def _check_morning(data, sources, cutoff):
+    warnings = []
     items = data.get("morning") or []
     if len(items) > MAX_MORNING:
         raise ValueError("Bande du matin : 6 éléments maximum")
@@ -148,6 +169,10 @@ def _check_morning(data, sources, cutoff):
         if change is not None:
             if not _number(change) or item.get("change_unit") not in MORNING_UNITS:
                 raise ValueError("Bande du matin : variation ou unité invalide (" + label + ")")
+            warnings += _size_warning(label, change, item["change_unit"])
+        elif not _text(item.get("value_text")):
+            raise ValueError("Bande du matin : ni valeur ni variation (" + label + ")")
+    return warnings
 
 
 def _check_key_event(data):
@@ -169,6 +194,7 @@ def _check_key_event(data):
 
 
 def _check_watchlist(data, sources):
+    warnings = []
     items = data.get("watchlist") or []
     if len(items) > MAX_WATCHLIST:
         raise ValueError("Valeurs à suivre : 6 lignes maximum")
@@ -184,6 +210,10 @@ def _check_watchlist(data, sources):
         word = find_advice(item["reason"])
         if word:
             raise ValueError("Recommandation interdite dans watchlist[" + str(n) + "].reason : " + word)
+        sign = _SIGN.search(item["move_text"])
+        if sign and ((sign.group(1) == "+" and d == -1) or (sign.group(1) != "+" and d == 1)):
+            warnings.append(item["name"] + " : sens contraire au mouvement indiqué (" + item["move_text"] + ")")
+    return warnings
 
 
 def _check_events(data, day):
@@ -194,6 +224,11 @@ def _check_events(data, day):
             raise ValueError("Date d'événement invalide : " + str(item.get("title")))
         if when < day:
             warnings.append("Événement antérieur à l'édition : " + str(item.get("title")))
+        if item.get("verified") and item.get("asof"):
+            paris_day = to_paris(item["asof"]).date()
+            if paris_day != when:
+                warnings.append(str(item.get("title")) + " : date différente de l'heure vérifiée ("
+                                + paris_day.strftime("%d/%m") + " à Paris)")
     return warnings
 
 
@@ -236,9 +271,9 @@ def validate_v2(data, sources, cutoff):
     _check_sources(data)
     warnings = _check_diagnostic(data, sources)
     warnings += _check_markets(data)
-    _check_morning(data, sources, cutoff)
+    warnings += _check_morning(data, sources, cutoff)
     warnings += _check_key_event(data)
-    _check_watchlist(data, sources)
+    warnings += _check_watchlist(data, sources)
     warnings += _check_events(data, edition_day(data["edition"]["asof"]))
     _check_agenda(data, sources)
     _check_risks(data)

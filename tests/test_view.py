@@ -222,5 +222,29 @@ class TestView(unittest.TestCase):
         self.assertEqual((v["date_iso"], v["time_hm"]), ("2026-11-16", "08:00"))
 
 
+class TestReviewFixes(unittest.TestCase):
+    def test_direction_follows_displayed_value(self):
+        r = copy.deepcopy(R)
+        next(m for m in r["markets"] if m["instrument"] == "UST 10Y")["change_value"] = -1.6
+        next(m for m in r["markets"] if m["instrument"] == "S&P 500")["change_value"] = 0.249
+        v = build_view(r)
+        self.assertEqual((tile(v, "UST 10Y")["change_text"], tile(v, "UST 10Y")["direction"]), (M + "2" + NB + "pb", -1))
+        self.assertEqual((tile(v, "S&P 500")["change_text"], tile(v, "S&P 500")["direction"]), ("+0,25" + NB + "%", 1))
+        r = copy.deepcopy(R)
+        next(m for m in r["markets"] if m["instrument"] == "Bund 2Y")["change_value"] = -1.5
+        next(m for m in r["markets"] if m["instrument"] == "Bund 10Y")["change_value"] = -2.4
+        w = {x["name"]: x for x in build_view(r)["weather"]}
+        self.assertEqual(w["Taux allemands"]["main"], "Baisse")
+
+    def test_v01_quirks_still_render(self):
+        old = copy.deepcopy(OLD)
+        old["events"][0]["asof"] = "à confirmer"
+        old["markets"].append({"instrument": "Stoxx 600", "value": 500, "unit": "points", "change": "+0,1 %",
+                               "status": "close", "asof": "2026-11-13T17:35:00+01:00", "source_id": "DEMO-AGG"})
+        v = build_view(old)
+        self.assertEqual(len(v["tiles"]), 12)
+        self.assertEqual(v["events"][0]["day"], "")
+
+
 if __name__ == "__main__":
     unittest.main()
