@@ -37,6 +37,7 @@ python -m market_intelligence.cli --input research/YYYY-MM-DD/snapshot.json --ou
 ```
 
 The CLI validates the supplied snapshot and creates a PDF and JSON. It is not a live market-data collector.
+With a 0.2 snapshot, the PDF opens with a one-page visual summary (colour-coded tiles with arrows and signs, market weather, key event of the day, names to watch), and the CLI also writes the text edition `market_intelligence.md` from the same data.
 
 ## Report structure
 

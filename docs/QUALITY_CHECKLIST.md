@@ -19,3 +19,6 @@
 - [ ] Données fictives bloquées en édition réelle
 - [ ] Aucune action de trading
 - [ ] Aucune API, clé, abonnement ou connecteur supplémentaire requis par la méthode web
+- [ ] Page 1 cohérente avec le tableau des marchés (valeurs, variations, statuts, météo, diagnostic)
+- [ ] Aucune recommandation (valeurs à suivre et rendez-vous clé : points de vigilance seulement)
+- [ ] Flèche et signe présents partout où il y a une couleur
