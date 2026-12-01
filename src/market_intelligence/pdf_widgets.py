@@ -66,9 +66,9 @@ def draw_arrow(canv, x, y, size, direction):
     return size * 1.4
 
 
-def _text(canv, fonts, x, y, text, font, size, max_width, color, align="left"):
+def _text(canv, fonts, x, y, text, font, size, max_width, color, align="left", min_ratio=0.82):
     """Draw one safe, fitted string; returns its drawn width."""
-    shown, used = fit_text(safe_text(text, fonts), font, size, max_width)
+    shown, used = fit_text(safe_text(text, fonts), font, size, max_width, min_ratio)
     if not shown:
         return 0
     canv.setFillColor(color)
@@ -110,7 +110,8 @@ class Chips(Flowable):
             _text(c, f, px, self.h - 4.6 * mm, item["name"], f.regular, 7, inner, INK2)
             c.setFillColor(text_c)
             aw = draw_arrow(c, px, self.h - 9.6 * mm, 6.2, d)
-            _text(c, f, px + aw, self.h - 9.6 * mm, item["main"], f.bold, 10, inner - aw, text_c)
+            # the main word (« Indisponible ») may shrink further so wide fonts (DejaVu) keep it whole
+            _text(c, f, px + aw, self.h - 9.6 * mm, item["main"], f.bold, 10, inner - aw, text_c, min_ratio=0.75)
             if item.get("detail"):
                 _text(c, f, px, 2.4 * mm, item["detail"], f.regular, 6.6, inner, INK2)
 
