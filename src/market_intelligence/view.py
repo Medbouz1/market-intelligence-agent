@@ -25,6 +25,11 @@ SOURCE_GROUPS = (
 )
 KNOWN_KINDS = {kind for kind, _ in SOURCE_GROUPS if kind}
 TIMELINE_DAYS = 9
+SAFETY = "Recherche web publique · aucune connexion IBKR · aucun ordre"
+VIGILANCE = "Points de vigilance, pas des recommandations."
+LEGEND = ("Les observations ne sont pas simultanées : chaque statut indique la nature et la date de la donnée. "
+          "Gris : variation inférieure au seuil (actions 0,25 %, taux 2 pb, EUR/USD 0,20 %, "
+          "or et pétrole 0,30 %).")
 OTHER_FACTS = "Autres faits"
 
 

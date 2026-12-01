@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from .engine import build_report
+from .markdown import render_markdown
 from .pdf import render_pdf
 
 
@@ -22,7 +23,10 @@ def main():
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     output = args.out / "market_intelligence.pdf"
     render_pdf(report, output)
+    text = args.out / "market_intelligence.md"
+    text.write_text(render_markdown(report), encoding="utf-8")
     print("Rapport généré : " + str(output))
+    print("Version texte : " + str(text))
     if report["quality_warnings"]:
         print("AVERTISSEMENTS : " + "; ".join(report["quality_warnings"]))
 

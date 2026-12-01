@@ -23,7 +23,7 @@ from .pdf_widgets import (
     ACCENT, AMB, AMB_BG, AMB_T, CARD, DOWN, FLAT, INK, INK2, LINE, MUTED, NAVY, TEAL, TONES, UP, VIOLET,
     Bars, Chips, Tiles, Timeline, fit_text,
 )
-from .view import build_view
+from .view import LEGEND, SAFETY, VIGILANCE, build_view
 
 H = colors.HexColor
 PAGE = (210 * mm, 297 * mm)
@@ -36,13 +36,8 @@ BANNER_TEXT = H("#c9d3e0")
 FICTIVE_BG = H("#dc2626")
 DIAG_BG = H("#eef3fa")
 
-SAFETY = "Recherche web publique · aucune connexion IBKR · aucun ordre"
 DISCLAIMER = "Document de recherche, pas un conseil en investissement · Sources publiques, horaires hétérogènes"
 FICTIVE = "DONNÉES FICTIVES"
-VIGILANCE = "Points de vigilance, pas des recommandations."
-LEGEND = ("Les observations ne sont pas simultanées : chaque statut indique la nature et la date de la donnée. "
-          "Gris : variation inférieure au seuil (actions 0,25 %, taux 2 pb, EUR/USD 0,20 %, "
-          "or et pétrole 0,30 %).")
 SECTIONS = ("Synthèse exécutive", "Tableau des marchés", "Analyse macroéconomique et financière",
             "Trois risques majeurs et scénarios", "Agenda : les rendez-vous qui comptent",
             "Sources consultées", "Impact sur le portefeuille IBKR")
