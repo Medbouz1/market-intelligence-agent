@@ -1,0 +1,177 @@
+BEGIN:VCALENDAR
+PRODID:-//Eurostat//Euro indicators release calendar//EN
+X-WR-CALNAME:Eurostat Euro indicators release calendar
+X-WR-CALDESC:Eurostat Euro indicators release calendar
+VERSION:2.0
+CALSCALE:GREGORIAN
+BEGIN:VEVENT
+DTSTAMP:20261202T100621Z
+DTSTART;VALUE=DATE:20261113
+SUMMARY:Flash estimate GDP and employment - EU and euro area
+CATEGORIES:Purple Category
+TRANSP:TRANSPARENT
+X-THEME:economy
+X-CATEGORY:Data release\,Euro indicators release
+UID:0@excerpt
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261202T100621Z
+DTSTART;VALUE=DATE:20261113
+SUMMARY:International trade in goods
+CATEGORIES:Purple Category
+TRANSP:TRANSPARENT
+X-THEME:international
+X-CATEGORY:Data release\,Euro indicators release
+UID:1@excerpt
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261202T100621Z
+DTSTART;VALUE=DATE:20261116
+SUMMARY:Industrial production
+CATEGORIES:Purple Category
+TRANSP:TRANSPARENT
+X-THEME:industry
+X-CATEGORY:Data release\,Euro indicators release
+UID:2@excerpt
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261202T100621Z
+DTSTART;VALUE=DATE:20261118
+SUMMARY:Inflation (HICP)
+CATEGORIES:Purple Category
+TRANSP:TRANSPARENT
+X-THEME:economy
+X-CATEGORY:Data release\,Euro indicators release\,Statistics Explained
+UID:3@excerpt
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261202T100621Z
+DTSTART;VALUE=DATE:20261119
+SUMMARY:Production in construction
+CATEGORIES:Purple Category
+TRANSP:TRANSPARENT
+X-THEME:industry
+X-CATEGORY:Data release\,Euro indicators release
+UID:4@excerpt
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261202T100621Z
+DTSTART;VALUE=DATE:20261201
+SUMMARY:Flash estimate inflation euro area
+CATEGORIES:Purple Category
+TRANSP:TRANSPARENT
+X-THEME:economy
+X-CATEGORY:Data release\,Euro indicators release\,Statistics Explained
+UID:5@excerpt
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261202T100621Z
+DTSTART;VALUE=DATE:20261202
+SUMMARY:Unemployment
+CATEGORIES:Purple Category
+TRANSP:TRANSPARENT
+X-THEME:population
+X-CATEGORY:Data release\,Euro indicators release\,Statistics Explained
+UID:6@excerpt
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261202T100621Z
+DTSTART;VALUE=DATE:20261203
+SUMMARY:Industrial producer prices\, domestic market
+CATEGORIES:Purple Category
+TRANSP:TRANSPARENT
+X-THEME:industry
+X-CATEGORY:Data release\,Euro indicators release
+UID:7@excerpt
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261202T100621Z
+DTSTART;VALUE=DATE:20261204
+SUMMARY:Retail trade
+CATEGORIES:Purple Category
+TRANSP:TRANSPARENT
+X-THEME:industry
+X-CATEGORY:Data release\,Euro indicators release
+UID:8@excerpt
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261202T100621Z
+DTSTART;VALUE=DATE:20261207
+SUMMARY:GDP main aggregates and employment
+CATEGORIES:Purple Category
+TRANSP:TRANSPARENT
+X-THEME:economy
+X-CATEGORY:Data release\,Euro indicators release
+UID:9@excerpt
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261202T100621Z
+DTSTART;VALUE=DATE:20261207
+SUMMARY:Services production
+CATEGORIES:Purple Category
+TRANSP:TRANSPARENT
+X-THEME:industry
+X-CATEGORY:Data release\,Euro indicators release
+UID:10@excerpt
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261202T100621Z
+DTSTART;VALUE=DATE:20261215
+SUMMARY:Industrial production
+CATEGORIES:Purple Category
+TRANSP:TRANSPARENT
+X-THEME:industry
+X-CATEGORY:Data release\,Euro indicators release
+UID:11@excerpt
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261202T100621Z
+DTSTART;VALUE=DATE:20261216
+SUMMARY:International trade in goods
+CATEGORIES:Purple Category
+TRANSP:TRANSPARENT
+X-THEME:international
+X-CATEGORY:Data release\,Euro indicators release
+UID:12@excerpt
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261202T100621Z
+DTSTART;VALUE=DATE:20261216
+SUMMARY:Job vacancy
+CATEGORIES:Purple Category
+TRANSP:TRANSPARENT
+X-THEME:population
+X-CATEGORY:Data release\,Euro indicators release\,Statistics Explained
+UID:13@excerpt
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261202T100621Z
+DTSTART;VALUE=DATE:20261217
+SUMMARY:Inflation (HICP)
+CATEGORIES:Purple Category
+TRANSP:TRANSPARENT
+X-THEME:economy
+X-CATEGORY:Data release\,Euro indicators release\,Statistics Explained
+UID:14@excerpt
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261202T100621Z
+DTSTART;VALUE=DATE:20261217
+SUMMARY:Labour cost index
+CATEGORIES:Purple Category
+TRANSP:TRANSPARENT
+X-THEME:population
+X-CATEGORY:Data release\,Euro indicators release\,Statistics Explained
+UID:15@excerpt
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261202T100621Z
+DTSTART;VALUE=DATE:20261218
+SUMMARY:Production in construction
+CATEGORIES:Purple Category
+TRANSP:TRANSPARENT
+X-THEME:industry
+X-CATEGORY:Data release\,Euro indicators release
+UID:16@excerpt
+END:VEVENT
+END:VCALENDAR

@@ -18,11 +18,17 @@ NOW = datetime(2030, 1, 10, 8, 4, tzinfo=PARIS)
 CFG = None
 
 
-def setUpModule():
-    global CFG
+def base_config():
+    """Default configuration without the sections of the collectors: the fixture has its own."""
     with mock.patch.dict(os.environ):
         os.environ.pop(config.ENV_VAR, None)
-        CFG = load_config()
+        cfg = load_config()
+    return {key: value for key, value in cfg.items() if key not in ("collect", "yahoo")}
+
+
+def setUpModule():
+    global CFG
+    CFG = base_config()
 
 
 def bundle():
@@ -130,7 +136,7 @@ class TestEdition(unittest.TestCase):
                  ("Fuseau horaire", lambda b: b["edition"].update(asof="2030-01-10T08:00:00")),
                  ("document inconnu", lambda b: b["observations"][0].update(document="0" * 64)),
                  ("instrument inconnu", lambda b: b["observations"][0].update(instrument="Bitcoin (fictif)")),
-                 ("type de donnée", lambda b: b["observations"][0].update(data_type="spot")),
+                 ("type de donnée", lambda b: b["observations"][0].update(data_type="estimate")),
                  ("type de donnée", lambda b: b["observations"][0].update(data_type="inconnu")),
                  ("non numérique", lambda b: b["observations"][0].update(value="4,12")),
                  ("non numérique", lambda b: b["observations"][0].update(value=float("nan"))),
@@ -249,7 +255,8 @@ class TestMarkets(unittest.TestCase):
         entry.update(status="failed", errors=["HTTP 503"])
         m = market(run(data), "Bund 10Y")
         self.assertIn("non collecté", m["notes"])
-        self.assertIn("bundesbank", m["notes"])
+        self.assertIn("Bundesbank fictive", m["notes"])              # never an internal identifier in a text
+        self.assertNotIn("bundesbank", m["notes"])
         self.assertIn("HTTP 503", m["notes"])
 
     def test_failure_cause_prefers_the_collector_that_names_the_instrument(self):
@@ -268,13 +275,22 @@ class TestMarkets(unittest.TestCase):
         next(c for c in data["collectors"] if c["id"] == "fed_press").update(status="failed", errors=["HTTP 503"])
         note = market(run(data), "Bund 10Y")["notes"]
         self.assertEqual(note, "non collecté : aucune observation dans la collecte ; "
-                               "collecteurs en échec ce jour : fed_press (HTTP 503)")
+                               "sources en échec ce jour : Réserve fédérale fictive (HTTP 503)")
 
     def test_a_collector_that_declares_the_instrument_is_the_cause(self):
         data = without(bundle(), "Bund 10Y")
         next(c for c in data["collectors"] if c["id"] == "bundesbank").update(
             status="failed", errors=["HTTP 503"], instruments=["Bund 2Y", "Bund 10Y"])
-        self.assertEqual(market(run(data), "Bund 10Y")["notes"], "non collecté : collecteur bundesbank en échec (HTTP 503)")
+        self.assertEqual(market(run(data), "Bund 10Y")["notes"],
+                         "non collecté : source en échec : Bundesbank fictive (HTTP 503)")
+
+    def test_the_configuration_says_what_a_collector_gives(self):
+        data = without(bundle(), "Bund 10Y")
+        next(c for c in data["collectors"] if c["id"] == "bundesbank").update(status="failed", errors=["HTTP 503"])
+        cfg = deep_merge(CFG, {"collect": {"collectors": {"bundesbank": {
+            "publisher": "Deutsche Bundesbank (fictive)", "instruments": {"Bund 10Y": "CODE"}}}}})
+        self.assertEqual(market(run(data, cfg=cfg), "Bund 10Y")["notes"],
+                         "non collecté : source en échec : Deutsche Bundesbank (fictive) (HTTP 503)")
 
     def test_not_collected_without_any_failure(self):
         self.assertIn("aucune observation", market(run(without(bundle(), "Bund 10Y")), "Bund 10Y")["notes"])
@@ -422,9 +438,11 @@ class TestChanges(unittest.TestCase):
         self.assertIn("aucune observation précédente", m["comparison_basis"])
         self.assertEqual(m["changes"], {"1w": None, "1m": None})
 
-    def test_a_long_gap_is_said(self):
+    def test_a_long_gap_is_no_change_of_the_day(self):
         m = market(run(history={"JGB 10Y": [hist("2029-12-20", 1.80, "bond_yield")]}), "JGB 10Y")
-        self.assertIn("20 jours", m["comparison_basis"])
+        self.assertIsNone(m["change_value"])
+        self.assertEqual(m["comparison_basis"], "observation précédente de même type du 20/12/2029 (historique local), "
+                                                "14 jours ouvrés avant (maximum 3) : variation du jour non calculée")
 
     def test_one_week_and_one_month(self):
         changes = market(run(), "UST 10Y")["changes"]

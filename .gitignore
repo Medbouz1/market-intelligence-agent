@@ -21,3 +21,8 @@ ibkr/
 research/
 history/
 ledger/
+
+# Édition automatique : documents bruts, exécutions, échanges avec l'IA (données locales, jamais publiées)
+raw/
+runs/
+ai_calls/

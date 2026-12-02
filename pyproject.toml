@@ -13,6 +13,7 @@ dependencies = ["reportlab>=4.2,<5", "tzdata>=2024.1; sys_platform == \"win32\""
 market-intelligence = "market_intelligence.cli:main"
 market-intelligence-history = "market_intelligence.history:main"
 market-intelligence-eval = "market_intelligence.learning:main"
+market-intelligence-collect = "market_intelligence.collect.run:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
