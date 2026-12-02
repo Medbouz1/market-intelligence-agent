@@ -1,0 +1,76 @@
+{
+  "documents": [
+    {"id": "D1", "url": "https://alpha.example/marches/cloture", "title": "Agence Alpha (fictive) - Wall Street closes November higher",
+     "publisher": "Agence Alpha (fictive)", "origin": "Agence Alpha (fictive)", "kind": "press",
+     "published_at": "2026-11-30T22:20:00+01:00", "published_precision": "exact",
+     "retrieved_at": "2026-12-01T08:11:00+01:00", "read_mode": "browser", "lang": "en"},
+    {"id": "D2", "url": "https://beta.example/taux/attentes", "title": "Agence Bêta (fictive) - Rate expectations before the December meeting",
+     "publisher": "Agence Bêta (fictive)", "origin": "Agence Bêta (fictive)", "kind": "press",
+     "published_at": "2026-11-27T12:00:00+01:00", "published_precision": "exact",
+     "retrieved_at": "2026-12-01T08:14:00+01:00", "read_mode": "browser", "lang": "en"},
+    {"id": "D3", "url": "https://banque.example/compte-rendu", "title": "Fictitious Central Bank - Account of the November meeting",
+     "publisher": "Fictitious Central Bank", "origin": "Fictitious Central Bank", "kind": "official",
+     "published_at": "2026-11-30T13:30:00+01:00", "published_precision": "exact",
+     "retrieved_at": "2026-12-01T08:16:00+01:00", "read_mode": "verbatim", "lang": "en"},
+    {"id": "D4", "url": "https://societe-a.example/communique", "title": "Société A (fictive) - Full-year outlook",
+     "publisher": "Société A (fictive)", "origin": "Société A (fictive)", "kind": "official",
+     "published_at": "2026-11-30T07:00:00+01:00", "published_precision": "exact",
+     "retrieved_at": "2026-12-01T08:18:00+01:00", "read_mode": "browser", "lang": "en"},
+    {"id": "D5", "url": "https://beta.example/marches/novembre", "title": "Agence Bêta (fictive) - November in review",
+     "publisher": "Agence Bêta (fictive)", "origin": "Agence Bêta (fictive)", "kind": "press",
+     "published_at": "2026-11-30T23:05:00+01:00", "published_precision": "exact",
+     "retrieved_at": "2026-12-01T08:20:00+01:00", "read_mode": "browser", "lang": "en"}
+  ],
+  "facts": [
+    {"text": "Le S&P 500 a gagné 3,1 % en novembre.", "kind": "fact", "category": "established", "attribution": "",
+     "theme": "Actions", "section": "États-Unis", "zone": "États-Unis", "sector": "", "company": "", "figures": ["3,1 %"],
+     "evidence": [
+       {"document": "D1", "extract": "The S&P 500 gained 3.1% in November, led by technology shares."},
+       {"document": "D5", "extract": "For the month, the S&P 500 added 3.1%, its best run since June."}]},
+    {"text": "La Banque centrale fictive juge que le risque d'inflation reste orienté à la hausse.", "kind": "fact",
+     "category": "statement", "attribution": "Fictitious Central Bank", "theme": "Banques centrales", "section": "Zone euro",
+     "zone": "Zone euro", "sector": "", "company": "", "figures": [],
+     "evidence": [{"document": "D3", "extract": "The Fictitious Central Bank judged that risks to inflation remained tilted to the upside."}]},
+    {"text": "Selon l'Agence Alpha, la hausse des taux courts reflète une inflation européenne plus forte que prévu.",
+     "kind": "interpretation", "category": "statement", "attribution": "Agence Alpha", "theme": "Taux", "section": "Zone euro",
+     "zone": "Zone euro", "sector": "", "company": "", "figures": [],
+     "evidence": [{"document": "D1", "extract": "Short-dated yields rose as euro-zone inflation came in above forecasts, Agence Alpha wrote."}]},
+    {"text": "Selon l'Agence Bêta, les contrats à terme donnent une probabilité de 70 % au maintien des taux le 9 décembre, 20 % à une baisse et 10 % à une hausse.",
+     "kind": "fact", "category": "expectation", "attribution": "Agence Bêta", "theme": "Taux", "section": "Politique monétaire",
+     "zone": "États-Unis", "sector": "", "company": "", "figures": ["70 %", "20 %", "10 %"],
+     "evidence": [{"document": "D2", "extract": "Futures price a 70% chance of no change on December 9, 20% of a cut and 10% of a hike, Agence Bêta calculated."}]},
+    {"text": "Société A (fictive) relève ses prévisions annuelles de chiffre d'affaires.", "kind": "fact", "category": "established",
+     "attribution": "", "theme": "Entreprises", "section": "États-Unis", "zone": "États-Unis", "sector": "Technologie",
+     "company": "Société A (fictive)", "figures": [],
+     "evidence": [{"document": "D4", "extract": "Société A raises its full-year revenue guidance after a strong third quarter."}]},
+    {"text": "L'Organisation fictive des producteurs a confirmé une réunion le 7 décembre.", "kind": "fact", "category": "established",
+     "attribution": "", "theme": "Matières premières", "section": "Énergie", "zone": "Monde", "sector": "Énergie", "company": "",
+     "figures": [],
+     "evidence": [{"document": "D1", "extract": "The fictitious producers' organisation confirmed it will meet on December 7."}]},
+    {"text": "Selon des sources proches du dossier, la Banque centrale fictive préparerait une hausse surprise.", "kind": "fact",
+     "category": "statement", "attribution": "", "theme": "Banques centrales", "section": "Zone euro", "zone": "Zone euro",
+     "sector": "", "company": "", "figures": [],
+     "evidence": [{"document": "D1", "extract": "People familiar with the matter said the bank was preparing a surprise hike."}]},
+    {"text": "Le prix du gaz a reculé de 4,2 % en novembre.", "kind": "fact", "category": "statement", "attribution": "Agence Alpha",
+     "theme": "Matières premières", "section": "Énergie", "zone": "États-Unis", "sector": "", "company": "", "figures": ["4,2 %"],
+     "evidence": [{"document": "D1", "extract": "Natural gas futures fell in November, Agence Alpha wrote."}]}
+  ],
+  "consensus": [
+    {"release": "RL5", "value": 2.7, "low": 2.5, "high": 2.9, "asof": "2026-11-27T12:00:00+01:00", "document": "D2",
+     "extract": "Economists polled by Agence Bêta see consumer prices up 2.7% on the year in November, within a range of 2.5% to 2.9%."}
+  ],
+  "movers": [
+    {"mover": "MV1", "reason": "Prévisions annuelles relevées", "document": "D4",
+     "extract": "Société A raises its full-year revenue guidance after a strong third quarter."},
+    {"mover": "MV2", "reason": "Un courtier conseille de vendre le titre", "document": "D1",
+     "extract": "Société B shares slid after a broker note, Agence Alpha wrote."}
+  ],
+  "log": [
+    {"url": "https://alpha.example/marches/cloture", "at": "2026-12-01T08:11:00+01:00", "status": "ok", "note": ""},
+    {"url": "https://beta.example/taux/attentes", "at": "2026-12-01T08:14:00+01:00", "status": "ok", "note": ""},
+    {"url": "https://banque.example/compte-rendu", "at": "2026-12-01T08:16:00+01:00", "status": "ok", "note": ""},
+    {"url": "https://societe-a.example/communique", "at": "2026-12-01T08:18:00+01:00", "status": "ok", "note": ""},
+    {"url": "https://journal-payant.example/analyse", "at": "2026-12-01T08:19:00+01:00", "status": "paywall", "note": "réservé aux abonnés, laissé de côté"},
+    {"url": "https://beta.example/marches/novembre", "at": "2026-12-01T08:20:00+01:00", "status": "ok", "note": ""}
+  ]
+}

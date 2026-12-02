@@ -1,269 +1,148 @@
-# Architecture du Market Intelligence Agent
+# Architecture
 
-Le Market Intelligence Agent (MIA) est le premier composant industrialisé de QUORUM AI (rôle SCOUT : veille, collecte, recherche). Ce document décrit :
-- l'architecture en place (schéma 0.3) ;
-- l'architecture cible retenue le 2 décembre 2026 ;
-- les règles qui ne changent pas.
+Ce document décrit le moteur tel qu'il est dans le code : ses principes, ses neuf étapes, ses composants. La partie 10 dit ce qui vient plus tard.
 
 | Sujet | Document |
 |---|---|
+| Exploitation quotidienne | [OPERATIONS.md](OPERATIONS.md) |
+| Formats des données | [DATA_CONTRACT.md](DATA_CONTRACT.md) |
+| Modules, fonctions, schéma champ par champ | [DOCUMENTATION_TECHNIQUE.md](DOCUMENTATION_TECHNIQUE.md) |
+| Sources et droits | [DATA_SOURCES.md](DATA_SOURCES.md), [YAHOO_FINANCE.md](YAHOO_FINANCE.md) |
+| Calculs | [METHODE_QUANT.md](METHODE_QUANT.md), [METHODOLOGIE_ANALYSE.md](METHODOLOGIE_ANALYSE.md) |
+| Couche IA, coûts | [AI_PROVIDER_INTERFACE.md](AI_PROVIDER_INTERFACE.md), [COST_CONTROL.md](COST_CONTROL.md) |
 | Choix technologiques | [TECH_STACK.md](TECH_STACK.md) |
-| Contrat de collecte et snapshot | [DATA_CONTRACT.md](DATA_CONTRACT.md) |
-| Fournisseurs d'IA, routeur | [AI_PROVIDER_INTERFACE.md](AI_PROVIDER_INTERFACE.md) |
-| Budgets | [COST_CONTROL.md](COST_CONTROL.md) |
-| Sources | [DATA_SOURCES.md](DATA_SOURCES.md) |
-| Exploitation | [OPERATIONS.md](OPERATIONS.md) |
-| Phases | [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) |
-| Schéma 0.3 et rapport | [ARCHITECTURE_CIBLE.md](ARCHITECTURE_CIBLE.md) |
-| Modules, fonctions | [DOCUMENTATION_TECHNIQUE.md](DOCUMENTATION_TECHNIQUE.md) |
+| Plan | [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) |
 
-> **Statut.** La partie 2 et les paragraphes « Aujourd'hui » des parties 6 et 7 décrivent ce qui existe et qui est testé. Le reste des parties 3 à 10 décrit une **cible** : rien n'y est implémenté tant que [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) ne l'indique pas comme livré et testé.
+[ARCHITECTURE_CIBLE.md](ARCHITECTURE_CIBLE.md) est le document de conception du schéma 0.3 (décembre 2026). Il est gardé comme historique.
 
 ## 1. Principes
 
-1. **Le snapshot reste le contrat central.** Toute la chaîne aval (validation, analyse, rendu, historique, registre) consomme déjà le snapshot 0.3. La collecte automatique produit ce même snapshot ; elle ne crée pas un second format de rapport. Les versions 0.4, 0.5 et 0.6 ajoutent des champs sans rien retirer (partie 4).
-2. **Python calcule, l'IA lit et rédige.** Les calculs financiers, les contrôles de preuve, la validation et le rendu sont déterministes et testés. Un modèle d'IA :
-   - extrait des faits de documents qu'on lui fournit ;
-   - rédige à partir d'un dossier calculé par le code.
-   Aucune logique financière n'est enfermée dans un fournisseur.
-3. **La preuve d'abord.** Une donnée extraite par l'IA n'est retenue que si :
-   - son extrait figure mot pour mot dans le document brut archivé ;
-   - chaque chiffre cité figure dans cet extrait.
+1. **Un seul format central.** Toute la chaîne produit et lit un **snapshot** : un fichier JSON qui contient une édition. Chaque version du schéma (0.1 à 0.6) ajoute des champs et n'en retire aucun.
+2. **Python calcule, l'IA lit et rédige.** Aucun chiffre ne vient d'un modèle. Le modèle cherche des causes sur des pages publiques et rédige à partir d'un dossier déjà calculé.
+3. **La preuve d'abord.** Une observation n'entre que si son extrait figure mot pour mot dans le document archivé. Un chiffre écrit dans un texte doit figurer dans une entrée que ce texte cite.
+4. **Heure d'arrêt.** Une édition ne contient que ce qui était connu à 8 h, heure de Paris. La règle porte sur l'heure d'observation et de publication, pas sur l'heure de lecture : la collecte a lieu après 8 h, c'est normal.
+5. **Dégradation honnête.** Une donnée absente est affichée absente, avec sa cause. Elle n'est jamais remplacée. Une édition incomplète le dit en page 1.
+6. **Rien n'est écrasé.** Documents bruts, exécutions, historique et registre sont en ajout seul.
+7. **Garde-fous.** Aucune recommandation dans la newsletter, aucun ordre, aucune connexion IBKR, aucune clé, aucun secret dans git ([SECURITY.md](SECURITY.md)).
 
-   Un texte rédigé ne peut citer que des chiffres présents dans le dossier calculé.
-4. **Fournisseurs interchangeables.** Fournisseurs d'IA et sources de données passent par des interfaces. Chacun se désactive dans la configuration, sans toucher au code métier.
-5. **Dégradation honnête.** Trois issues possibles :
-   - édition complète ;
-   - édition dégradée, signalée en page 1, avec la liste des blocs absents et leurs causes ;
-   - diagnostic d'échec.
-
-   Aucune édition ne laisse croire que tout a été vérifié. Une donnée absente est affichée absente, jamais remplacée.
-6. **Rejouable.** Les documents bruts et les réponses d'IA sont archivés. La même entrée (bundle, historique local, réponses d'IA archivées) redonne le même rapport.
-7. **Garde-fous inchangés.**
-   - Aucune recommandation d'achat ou de vente, aucun ordre.
-   - Aucune connexion IBKR sans nouvelle autorisation explicite.
-   - Aucun secret dans git.
-
-## 2. État actuel (schéma 0.3, PR #3 et #4)
+## 2. Vue d'ensemble
 
 ```
-Assistant conversationnel (tâche planifiée, recherche web)
-        │  pages publiques ouvertes, journal de collecte, extraits
-        ▼
-Snapshot JSON 0.3 ──► validation (engine, schema_v2, schema_v3)
-                          │ erreurs bloquantes ► aucun rapport
-                          ▼
-                 analyse déterministe (provenance, macro, crossasset, scenarios,
-                 sectors, technicals, portfolio_intel, learning)
-                          ▼
-                 vue unique ──► PDF A4 en six parties, texte, JSON
-                          ▼
-                 historique des prix et registre des anticipations (hors git)
+ tâche planifiée ──► market-intelligence-run --config deploy/cloud.toml   (verrou, état, reprise)
+                              │
+ COUCHE 1, Python, réseau     │  1 collecte        collecteurs officiels + Yahoo ► documents bruts, bundle
+                              ▼
+ COUCHE 2, Python             2 normalisation      bundle ► données du snapshot, historique, calculs (« quant »)
+                              ▼
+ COUCHE 3, session Claude     3 recherche          ordre research_press ► faits prouvés, consensus, raisons
+                              ▼
+ Python, sans réseau          4 contrôle des données
+                              5 analyse            provenance, surprises, régime, indicateurs ► dossier
+                              ▼
+ COUCHE 3, session Claude     6 rédaction          ordre write_edition ► textes, sans ouvrir de page
+                              ▼
+ Python, sans réseau          7 contrôle final     schéma, preuves, garde anti-recommandation, issue
+                              8 rendu              PDF, texte, JSON, livraison
+                              9 enregistrement     historique des prix, registre des anticipations
 ```
 
-Ce que fait le code et ce qu'il ne fait pas : [DOCUMENTATION_TECHNIQUE.md](DOCUMENTATION_TECHNIQUE.md). En bref :
-- le code ne fait **aucun** appel réseau ;
-- la collecte est faite par un assistant conversationnel, lancé chaque matin par une tâche planifiée sur un poste Windows. Ce document l'appelle « la voie actuelle ».
+Un **bundle** est le fichier JSON produit par la collecte : les documents lus, les observations, les extraits. Un **ordre** est un fichier de consigne écrit par le code pour la session.
 
-La production dépend donc d'une session d'assistant ouverte. L'architecture cible lève cette dépendance. Son critère de réussite : la production continue avec les données des sources autorisées ; une donnée manquante est montrée comme manquante, jamais remplacée.
+## 3. Les neuf étapes
 
-## 3. Architecture cible
+La commande est dans `run.py`. L'état est dans `runstate.py`.
 
-```
-          ┌──────── Orchestrateur d'édition (commande market-intelligence-run) ────────┐
-          │ verrou · état par étape · reprise · budget IA · journal · issue            │
-          └────────────────────────────────────────────────────────────────────────────┘
- ① Collecte       ② Normalisation  ③ Extraction IA  ④ Validation     ⑤ Analyse        ⑥ Rédaction IA   ⑦ Contrôle  ⑧ Rendu          ⑨ Enregistrement
- collecteurs ──►  bundle ──►       documents ──►    des données ──►  des données ──►  à partir du ──►  final ──►   PDF, texte, ──►  historique, registre,
- (API, flux,      champs de        faits, stats,    (nouveau mode    (provenance,     dossier          (blocs      JSON             journal des appels IA,
-  pages           données du       événements       « données »)     surprises,       calculé          écrits,                      diffusion
-  officielles)    snapshot,        avec extraits                     écarts, régime,                   scénarios,
-                  variations                                         co-mouvements,                    secteurs)
-                  calculées                                          indicateurs)
-      │                                 │                                                  │
-      ▼                                 ▼                                                  ▼
- magasin brut                      journal des appels IA (fournisseur, modèle, version de consigne, jetons, coût, durée)
- (ajout seul, empreinte SHA-256)
-```
-
-| Étape | Responsable | Entrée → sortie | Déterministe | En cas d'échec |
+| N° | Étape (`state.json`) | Entrée → sortie | Déterministe | En cas d'échec |
 |---|---|---|---|---|
-| ① Collecte | collecteurs Python, un par source | sources autorisées → documents bruts archivés + observations | oui | source notée en échec dans le journal ; la donnée reste `null` et « indisponible ». Source critique en échec : édition dégradée (partie 5) |
-| ② Normalisation | `normalize.py` (nouveau code) | bundle → champs de données du snapshot : marchés, publications lues dans une API structurée (Eurostat, BLS), sources, journal. Calcule ce que l'assistant fournissait : la variation, le statut de marché et le statut de vérification (détail ci-dessous) | oui | erreur de contrat : édition en échec |
-| ③ Extraction | tâches IA via le routeur | documents (communiqués, flux d'actualité autorisés) → faits, publications, événements, chacun avec extrait | non, mais vérifiée | extraction refusée par le contrôle de preuve : écartée et journalisée. Bloc écrit absent : listé dans `edition.production.missing[]`, édition dégradée |
-| ④ Validation des données | **nouveau mode de validation limité aux données**, à écrire (par exemple `validate(data, stage="data")`) | snapshot sans les blocs écrits | oui | erreurs bloquantes : diagnostic d'échec |
-| ⑤ Analyse des données | modules existants, sur les données seules : provenance et confiance, surprises macro, écarts dérivés, régime, co-mouvements, indicateurs techniques | données validées → dossier analytique | oui | indicateur « historique insuffisant » ou « indéterminé », jamais inventé |
-| ⑥ Rédaction | tâches IA via le routeur | dossier analytique → blocs écrits confiés à ⑥ (tableau ci-dessous) | non, mais contrôlée | budget atteint ou fournisseurs indisponibles : blocs absents, listés dans `edition.production.missing[]` ; édition dégradée |
-| ⑦ Contrôle final | validation complète, blocs écrits compris (`engine.validate` avec la règle 0.4 du mode dégradé), contrôle des chiffres cités, garde anti-recommandation ; puis analyses et contrôles des blocs écrits : scénarios, secteurs et hypothèses de marché (`opportunities`), liens entre portefeuille et scénarios (`scenario_links`) | snapshot complet | oui | texte refusé : retiré, listé dans `missing[]`, édition dégradée |
-| ⑧ Rendu | `view`, `pdf`, `markdown` existants | rapport → PDF, texte, JSON | oui | le texte et le JSON restent écrits même si le PDF échoue (comportement actuel) |
-| ⑨ Enregistrement | `history`, `learning` existants + journal IA | édition réelle → stockage | oui, idempotent | l'édition n'est pas terminée ; une nouvelle exécution reprend à ⑨ |
+| 1 | `collect` | sources → `raw/`, `bundle.json` | oui, hors réseau | une source en échec est notée, les autres continuent ; aucune observation : édition en échec |
+| 2 | `normalize` | bundle, historique, dix derniers bundles → `snapshot.data.json` | oui | erreur de contrat : édition en échec ; un sous-bloc calculé absent dit pourquoi |
+| 3 | `extract` | données, rapport calculé → faits, consensus, raisons | non, mais contrôlée | élément sans preuve retiré ; réponse absente : attente (code 10) ; erreur de l'étape : recherche abandonnée, l'édition continue |
+| 4 | `validate_data` | données → contrôle du schéma | oui | édition en échec |
+| 5 | `analyse` | données → `report.data.json` | oui | édition en échec |
+| 6 | `write` | dossier → blocs rédigés | non, mais contrôlée | bloc encore refusé après deux réparations : absent, avec sa cause ; erreur de l'étape : rédaction abandonnée, l'édition continue |
+| 7 | `final_check` | snapshot complet → `report.json` | oui | snapshot refusé : tous les textes sont retirés, édition dégradée, cause écrite dans le rapport |
+| 8 | `render` | rapport → PDF, texte, JSON, livraison | oui | PDF impossible : texte et JSON livrés quand même ; copie impossible : avertissement |
+| 9 | `record` | rapport → historique, registre | oui, sans doublon | édition non terminée : la relance reprend ici |
 
-**Ce que calcule la normalisation (②).** En mode automatique, l'assistant ne fournit plus les champs qu'il remplissait. `normalize.py` les calcule :
-- `change_value` : à partir de l'observation précédente du même instrument et du même `data_type` dans l'historique local ; `change_origin = "computed"` et `comparison_basis` = date de cette observation précédente. Sans observation précédente, `change_value` reste `null` et `comparison_basis` en donne la raison (règle 0.2 existante) ;
-- `markets[].status` : d'après le `data_type` ;
-- `verification.status` : d'après les recoupements du bundle, avec les règles 0.3 existantes (source officielle, ou deux origines indépendantes : `confirmed`).
-
-Le code de provenance actuel **vérifie** un statut déclaré ; il ne le calcule pas. Ce calcul est donc du code nouveau.
-
-**Pourquoi un nouveau mode de validation (④).** L'actuel `engine.validate` exige le diagnostic, trois risques, trois événements et le rendez-vous clé (`key_event`). Il refuserait un snapshot sans blocs écrits. L'étape ④ utilise donc un mode limité aux données (marchés, sources, journal de collecte, publications), à écrire. Les blocs écrits sont validés en ⑦.
-
-**Blocs écrits et étape responsable.** Chaque bloc écrit des schémas 0.2 et 0.3 est confié à une tâche d'extraction (③) ou de rédaction (⑥). Un bloc absent est listé dans `edition.production.missing[]` (partie 5). Les publications (`releases`) sont une donnée, et non un bloc écrit : elles viennent de ② (API structurée) ou de ③ (communiqués) et sont validées en ④.
-
-| Bloc écrit | Étape | Remarque |
-|---|---|---|
-| `events` (trois), `agenda` | ③ | dates et heures lues dans des documents archivés |
-| faits (dans le dossier de rédaction) | ③ | un fait n'est retenu qu'avec son extrait prouvé ; il n'écrit aucun bloc directement |
-| éléments de `summary` et `macro`, `fact` compris | ⑥ | `write_summary`, à partir des faits prouvés à ③ |
-| `morning` | ⑥ | `write_watch`, à partir des seules valeurs présentes dans le dossier |
-| `diagnostic`, `key_event` | ⑥ | `key_event` désigne l'un des trois `events` |
-| `risks` : titre, déclencheur, invalidation, scénarios | ⑥ | règles 0.3 des probabilités inchangées |
-| éléments `interpretation` et `hypothesis` de `summary` et `macro` ; lectures de `cross_asset` ; `cross_signal` | ⑥ | |
-| `sectors`, `opportunities`, `watchlist` | ⑥ | `sectors` est absent sans licence d'indices sectoriels ([DATA_SOURCES.md](DATA_SOURCES.md) §5.2) |
-| `resolutions` | aucune | pas de tâche : bloc absent des éditions automatiques, ce que le schéma 0.3 permet ; les anticipations échues restent signalées par `learning.due` |
-
-**Ordre retenu.** L'analyse des données (⑤) précède la rédaction (⑥). Le modèle rédige ainsi à partir des surprises, des écarts de taux, du régime et des indicateurs déjà calculés et vérifiés. Il ne recalcule rien et n'apporte aucun chiffre nouveau. Les analyses qui portent sur des blocs écrits (scénarios, secteurs, hypothèses de marché, liens avec le portefeuille) ne peuvent pas précéder la rédaction : elles passent en ⑦. Aujourd'hui, `engine.build_report` valide tout le snapshot, puis calcule tout en une fois. Il devra être scindé en deux : analyse des données (⑤) et contrôle des blocs écrits (⑦). C'est un travail futur.
-
-**Couverture sans licence de données.** Avec les seules sources autorisées et gratuites, une édition automatique couvre :
-- UST 2 ans et 10 ans (flux XML du Trésor américain) ;
-- Bund 2 ans et 10 ans (API de la Bundesbank) ;
-- EUR/USD, au taux de référence BCE de la veille (`data_type = "reference_rate"`), pas un cours au comptant à 8 h.
-
-S&P 500, Nasdaq 100, CAC 40, Euro Stoxx 50, or, Brent et WTI restent « non collecté », sauf si l'utilisateur prend une licence de données de marché, avec droits de stockage, d'affichage et d'usage par une IA. La décision de prendre ou non cette licence est une porte de validation explicite, **avant la phase 5**. Sans licence, toute édition automatique est dégradée par construction. Les règles de régime et les co-mouvements qui ont besoin de ces instruments donnent « indéterminé ».
-
-**Heure d'arrêt et collecte.** L'exécution démarre à 8 h 00, heure de Paris, qui est l'heure d'arrêt des données. La collecte a donc lieu après l'arrêt ; c'est normal dans la chaîne automatique. Le point-in-time est garanti par `published_at` et `asof`, pas par l'heure de collecte. L'avertissement actuel « recherche terminée après le cutoff » sera adapté pour `pipeline = "automated"` (phase 2).
-
-**Pas de navigation autonome en production.** Ce sont les collecteurs, à partir des sources inscrites au registre, qui ouvrent les pages et les flux. Le modèle ne reçoit que des documents déjà archivés. Une recherche web par l'IA (pour découvrir une actualité hors des flux) reste possible plus tard, comme tâche à part. Deux conditions :
-- toute URL trouvée est récupérée et archivée par le code avant usage ;
-- le contrôle de preuve s'applique sans exception.
+- **Pourquoi la recherche passe avant le contrôle des données.** Elle peut ajouter un consensus daté. Il doit être contrôlé comme les autres données.
+- **Pourquoi l'analyse passe avant la rédaction.** Le modèle rédige à partir des surprises, des écarts, du régime et des mesures déjà calculés. Il ne recalcule rien.
+- **Deux contrôles finals.** L'étape 6 essaie déjà le contrôle de l'étape 7 sur une copie. Elle ne retire alors que le bloc en cause.
+- **Fichiers du passé.** Un bundle, un historique ou un registre illisible est laissé de côté pour les calculs, et nommé. Deux cas bloquent : un historique que la collecte du jour doit compléter, et le registre au moment de l'enregistrement.
+- **Verrou.** Une seule édition à la fois par dossier de données, car l'historique, le registre et le magasin brut sont partagés.
+- **Reprise.** Chaque étape enregistre l'empreinte des fichiers qu'elle produit. Une étape terminée n'est refaite que si un de ses fichiers a changé ; toutes les suivantes le sont alors aussi.
 
 ## 4. Composants
 
-Nouveaux paquets dans `src/market_intelligence/`. Les noms sont indicatifs ; ils sont arrêtés à l'implémentation de chaque phase.
+Paquet `src/market_intelligence/`.
 
-| Paquet | Rôle | Phase |
-|---|---|---|
-| `collect/` | interface `Collector`, magasin brut (adressage par empreinte, ajout seul), bundle, collecteurs par source ; lit la liste des sources critiques (`[collect] critical_sources`) | 2 |
-| `normalize.py` | bundle → champs de données du snapshot ; calcul de la variation, du statut de marché et du statut de vérification (partie 3) | 2 |
-| `ai/` | interface fournisseur, adaptateurs (Anthropic, compatible OpenAI, rejeu), routeur, budget, journal des appels. Les modèles locaux passent par le profil local de l'adaptateur compatible OpenAI | 3 |
-| `ai/tasks/` | une tâche = consigne versionnée + schéma JSON de sortie + contrôles | 3 et 5 |
-| `grounding.py` | contrôle de preuve : extrait présent dans le document, chiffres présents dans l'extrait ou dans le dossier | 3 |
-| `curves.py` | pentes et écarts de courbes (phase 4, n° 1 et n° 7). UST et Bund : sources de classe A. Gilts et JGB : codes de séries et conditions de réutilisation à confirmer ([DATA_SOURCES.md](DATA_SOURCES.md) §3.1). Écarts OAT-Bund et BTP-Bund : **dépendent d'une source P1 à confirmer** (§5.10) ; non calculés sinon | 4 |
-| `rotation.py` | rotation sectorielle (phase 4, n° 10). **Dépend d'une licence** d'indices sectoriels (DATA_SOURCES §5.2) ; non calculée sinon | 4 |
-| `breadth.py` | largeur de marché (phase 4, n° 11). **Dépend d'une licence** pour les cours des constituants (DATA_SOURCES §5.1) ; non calculée sinon | 4 |
-| `orchestrator.py` | commande `market-intelligence-run` : étapes, verrou, état, reprise, issue (complète, dégradée, échec) | 5 |
-| `storage/` | interface de stockage : fichiers aujourd'hui, PostgreSQL ensuite | 6 |
+| Composant | Rôle |
+|---|---|
+| `run.py`, `runstate.py` | commande d'une édition, état, verrou, reprise, livraison |
+| `collect/` | sortie réseau unique (`fetch.py`), magasin brut (`store.py`), bundle et ses contrôles (`bundle.py`), collecteurs officiels |
+| `yahoo/` | collecteur Yahoo Finance par yfinance : séances, contrats exacts, panneaux des membres, agenda, titres |
+| `normalize*.py` | du bundle aux données du snapshot : choix de l'observation, variations, vérification, agenda, publications |
+| `series.py`, `history.py`, `history_series.py` | séries archivées, historique local |
+| `quant/`, `horizons.py`, `curves.py` | bloc calculé `quant` |
+| `provenance.py`, `macro.py`, `crossasset.py`, `technicals.py`, `scenarios.py`, `sectors.py`, `portfolio_intel.py`, `learning.py` | analyses et leurs contrôles |
+| `engine.py`, `schema_v2.py`, `schema_v3.py`, `schema_v4.py` (0.4 et 0.5), `schema_v6.py` | validation par version, rapport des données, rapport final |
+| `ai/` | couche IA : tâches, ordres de session, fournisseurs, contrôle de preuve, journal, budget |
+| `view*.py`, `markdown*.py`, `pdf*.py`, `fmt.py`, `fonts.py` | modèle de présentation commun, texte, PDF |
+| `config.py`, `default_config.toml` | configuration |
+| `cli.py` | ancienne voie : un snapshot en entrée, trois rapports en sortie |
 
-Les numéros renvoient à la liste unique des ajouts de la phase 4, dans [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md). Cette liste est classée d'abord par disponibilité des données : les sources de classe A passent avant les données sous licence.
+Seuls `collect/fetch.py`, `yahoo/client.py` (par yfinance), `yahoo/wikipedia.py` et les deux adaptateurs d'API (éteints) ouvrent une connexion.
 
-**Versions du schéma.** Chaque version ajoute des champs sans en retirer. Les snapshots plus anciens restent validés, avec des tests de non-régression à chaque étape. Détail : [DATA_CONTRACT.md](DATA_CONTRACT.md).
-- 0.4 (phase 2) : `edition.production` (`mode`, `pipeline`, `bundle_id`, `stages`, `missing`), `sources[].document`, `markets[].collector`, règle d'optionalité du mode dégradé (partie 5) ;
-- 0.5 (phase 3) : `edition.production.ai` et `*.extraction` ;
-- 0.6 (phase 4) : `sector_indices`, `constituents`, `curves`.
-
-Les modules existants (`engine`, `schema_v3`, `provenance`, `macro`, `crossasset`, `scenarios`, `sectors`, `technicals`, `history`, `portfolio_intel`, `learning`, `view`, `pdf`, `markdown`) ne changent pas de rôle. Cinq évolutions sont prévues :
-- dans `engine`, le mode de validation limité aux données (④) ;
-- dans `engine`, la scission de `build_report` entre analyse des données (⑤) et contrôle des blocs écrits (⑦) ;
-- dans `provenance`, l'avertissement de collecte après l'heure d'arrêt, adapté au pipeline automatique (phase 2) ;
-- dans `engine`, `view` et `cli`, les tests de version : ils ne reconnaissent aujourd'hui que « 0.3 » pour les règles 0.3, l'analyse et l'enregistrement. Les versions 0.4 et suivantes doivent être traitées comme des sur-ensembles de 0.3 (phase 2) ;
-- dans `crossasset`, une règle de régime ou un co-mouvement dont un instrument attendu n'a pas été collecté donne « indéterminé », au lieu de « partiel » aujourd'hui (phase 2).
-
-**Étapes de l'IA.** La mission nomme trois étapes :
-- étape A : Python et API d'IA en nuage (phase 3) ;
-- étape B : routeur et API interchangeables (phases 3 à 5) ;
-- étape C : modèles locaux et API, une fois que le serveur héberge des modèles (phase 6 et après).
-
-La production actuelle par l'assistant n'est aucune de ces étapes : c'est la voie actuelle (partie 2).
-
-## 5. Issues d'une édition
+## 5. Issue d'une édition
 
 | Issue | Condition | Ce que voit le lecteur |
 |---|---|---|
-| Complète | données validées, chaque instrument du tableau couvert par une source autorisée, blocs écrits présents et contrôlés | rapport normal |
-| Dégradée | données validées, mais au moins un bloc écrit absent (budget, panne, texte refusé), une source critique indisponible, ou un instrument du tableau sans source autorisée (« non collecté ») | bandeau « ÉDITION DÉGRADÉE » en page 1 ; sous le bandeau, une ligne qui nomme les blocs absents ; la liste complète, avec les causes, en tête du bloc « Limites des données » de la partie 6 (« Agenda, sources et limites ») ; les données et calculs disponibles restent présents |
-| Échec | contrat ou validation des données (④) en échec, ou aucune donnée de marché collectée | court diagnostic (étape, cause, sources en échec), sans tableau de marché |
+| complète | des valeurs de marché, et rien dans `edition.production.missing` | rapport normal |
+| dégradée | au moins une entrée dans `missing` : instrument du tableau sans valeur, source critique en échec, bloc rédigé absent | bandeau « ÉDITION DÉGRADÉE » en page 1, liste des causes en partie 6 |
+| en échec | une des étapes 1 à 8 échoue, ou aucune valeur de marché | aucun rapport livré ; `ECHEC.md` dans le dossier d'exécution |
 
-Sans licence de données de marché, toute édition automatique est dégradée par construction (partie 3). Les instruments non collectés restent visibles dans le tableau, avec la mention « non collecté ».
+- L'issue est calculée par le code (`schema_v4.finalize_mode`), jamais déclarée.
+- Sources critiques (`[collect] critical_sources`) : courbe du Trésor américain, taux de référence de la BCE, rendements de la Bundesbank.
+- Un sous-bloc de `quant` absent (par exemple une série trop courte) ne dégrade pas l'édition : il est nommé dans les limites.
 
-**Sources critiques.** Leur liste est déclarée dans la configuration (`[collect] critical_sources`, phase 2). Une source critique en échec rend l'édition dégradée. Une autre source en échec laisse seulement sa donnée « indisponible ».
+## 6. Catégories d'information
 
-**Règle du schéma 0.4 pour le mode dégradé.** Quand `edition.production.mode = "degraded"`, les blocs écrits deviennent facultatifs : `diagnostic`, `summary`, `risks`, `key_event`, `morning`, `watchlist` et les autres blocs écrits des schémas 0.2 et 0.3. Chaque bloc absent figure dans `edition.production.missing[]`, avec son nom (`block`) et sa cause. Sans cette règle, le validateur actuel refuserait toute édition à laquelle manque l'un de ces blocs.
+**Décision du propriétaire (2 décembre 2026) : cinq sortes d'information.** Quatre catégories : le modèle en propose une, le code décide (`schema_v4.decide_category`, `ai/categories.py`). La cinquième, l'hypothèse, est une nature à part.
 
-L'issue est écrite dans le JSON (bloc `edition.production`, schéma 0.4, voir [DATA_CONTRACT.md](DATA_CONTRACT.md)). Le registre des anticipations ne reçoit rien d'une édition en échec. Une édition dégradée n'y écrit que ses scénarios contrôlés.
+| Catégorie | Affichage | Condition contrôlée par le code |
+|---|---|---|
+| `established` | Établi | une source officielle (jamais un résumé), ou deux origines indépendantes |
+| `statement` | Attribué | une source et un auteur nommé (personne, institution, agence) |
+| `expectation` | Non réalisé | une source ; prévision, consensus ou scénario |
+| `rumour` | jamais affichée | gardée dans le journal des appels seulement |
 
-## 6. Stockage
+- Une source unique non officielle ne fonde jamais un fait établi : il est abaissé à « attribué ».
+- Une formulation de rumeur (« selon des sources proches ») ou de prévision (« devrait ») ne peut qu'abaisser la catégorie proposée.
+- Une **hypothèse** (`kind = "hypothesis"`) est écrite au conditionnel, avec une explication de rechange. Elle n'a pas de catégorie, ou « Non réalisé ».
+- Dans l'édition finale, deux autres pastilles existent : « Lecture attribuée » (interprétation d'un auteur nommé) et « Données » (fait qui ne repose que sur des cours et des calculs).
 
-**Aujourd'hui.** Fichiers locaux, hors git (listés dans `.gitignore`) :
-- `research/` : snapshots et journaux de recherche ;
-- `reports/` : rapports produits (JSON, texte, PDF), dossier par défaut de `--out` ;
-- `history/` : prix ;
-- `ledger/` : anticipations, hypothèses de marché et résolutions.
+## 7. Stockage
 
-**Cible, phases 2 à 5.** Trois nouveaux dossiers, hors git eux aussi (à ajouter au `.gitignore`) :
-- `raw/` (phase 2) : documents bruts, nommés par leur empreinte SHA-256, en ajout seul ;
-- `ai_calls/` (phase 3) : journal des appels IA, en ajout seul ;
-- `runs/` (phase 5) : un dossier par exécution, avec son fichier d'état ([OPERATIONS.md](OPERATIONS.md) §2).
+Des fichiers locaux, hors git. Le détail des dossiers est dans [OPERATIONS.md](OPERATIONS.md) §5, les formats dans [DATA_CONTRACT.md](DATA_CONTRACT.md). Aucune base de données n'est utilisée.
 
-**Cible, phase 6.** L'instance PostgreSQL du serveur, dans un schéma dédié (`mia`), sans seconde instance. Cette instance est déclarée par l'utilisateur, à confirmer par l'audit de la phase 6. Tables prévues :
-- `editions`, `documents` (métadonnées ; le contenu reste sur disque, par empreinte) ;
-- `observations` (avec millésime), `releases` ;
-- `ai_calls`, `forecasts`, `resolutions`, `warnings`.
+## 8. Modes
 
-Règles de stockage :
-- rien n'est écrasé ;
-- une révision crée une nouvelle ligne datée.
+| Mode | Couche 3 | État |
+|---|---|---|
+| CLOUD | session Claude de l'abonnement, par fichiers ; aucune clé, aucun coût d'API | en place |
+| sans IA | aucune : édition dégradée avec données et calculs | en place (`--no-ai`) |
+| HYBRIDE | modèles locaux pour l'extraction, session pour le reste | plus tard |
+| API payante | adaptateurs `anthropic` et `openai_compat` | dans le code, éteints ; aucun appel payant n'a été fait |
 
-**Sauvegarde (cible).** Les sept dossiers `research/`, `reports/`, `history/`, `ledger/`, `raw/`, `ai_calls/` et `runs/` entrent dans les sauvegardes du serveur. Ces sauvegardes sont déclarées par l'utilisateur, à confirmer par l'audit de la phase 6.
+## 9. La méthode éditoriale est gardée
 
-La migration passe par l'interface `storage/` et un import des fichiers existants. Elle ne commence qu'après l'audit du serveur (dépendances, sauvegardes, droits).
+La [méthode web](METHODE_WEB_DU_VENDREDI.md) reste la référence de fond. Son premier chapitre dit, règle par règle, comment la chaîne l'applique. Deux choses changent :
+- l'exécutant : des collecteurs et une session contrôlée, au lieu d'un assistant qui remplit tout le snapshot ;
+- les sources de prix : sources officielles et Yahoo Finance, au lieu de pages lues à l'écran.
 
-## 7. Exécution
+L'ancienne voie (`market-intelligence --input …`) reste utilisable pour les éditions manuelles.
 
-**Aujourd'hui : la voie actuelle.** Une tâche planifiée sur un poste Windows lance une session d'assistant, qui remplit le snapshot. La commande `market-intelligence --input … --out …` produit ensuite le rapport. Cette voie reste la voie de production jusqu'à la bascule (critère : [OPERATIONS.md](OPERATIONS.md) §4). Elle devient ensuite la voie de secours.
+## 10. Plus tard
 
-**Comparaison avec l'édition de l'assistant (cible).** Elle sert au critère de bascule et à l'acceptation de la phase 2. On ne compare que le même instrument, le même `data_type` et la même date d'observation, aux tolérances près. Toute autre différence est consignée et expliquée ; elle n'a pas à concorder.
-
-**Cible.** La commande d'édition tourne d'abord sur le poste actuel (phase 5), puis sur le serveur Ubuntu (phase 6) :
-- nouvelle commande `market-intelligence-run`, déclarée dans `[project.scripts]` de `pyproject.toml` comme `market-intelligence-history` et `market-intelligence-eval` ; la commande actuelle `market-intelligence --input` ne change pas ;
-- déclenchement à 8 h 00, heure de Paris, c'est-à-dire à l'heure d'arrêt des données ; heures écrites en ISO 8601 avec leur décalage et comparées en UTC ;
-- exécution idempotente : une édition est identifiée par sa date et son heure d'arrêt des données ;
-- verrou d'exécution ;
-- une édition n'est « terminée » qu'après la réussite de ⑨ ; une exécution interrompue reprend à la première étape non terminée, ⑨ compris ;
-- notification de l'issue.
-
-Sur le serveur, l'exécution passe par une image Docker du paquet et une minuterie systemd réglée sur le fuseau de Paris. Docker, systemd, PostgreSQL et les sauvegardes du serveur sont déclarés par l'utilisateur, à confirmer par l'audit de la phase 6.
-
-Détails : [OPERATIONS.md](OPERATIONS.md).
-
-## 8. Sécurité
-
-- Les clés d'API vivent dans des variables d'environnement ou les secrets systemd ; jamais dans git ni dans les journaux.
-- Chaque fournisseur a une clé dédiée, un plafond de dépense chez le fournisseur quand il le permet, et un budget interne ([COST_CONTROL.md](COST_CONTROL.md)).
-- Les collecteurs s'identifient par un en-tête `User-Agent` stable, qui nomme le projet. Le contact exigé par la SEC vient d'une variable d'environnement, jamais de git.
-- Les documents collectés sont des données, jamais des instructions. Une réponse d'IA ne peut modifier ni la configuration, ni les sources autorisées, ni les permissions. Elle n'est qu'un JSON validé par le code.
-- Les modèles n'ont aucun outil d'action en production : ni navigation, ni écriture de fichiers, ni réseau.
-- La politique de [SECURITY.md](SECURITY.md) s'applique inchangée (IBKR, données personnelles, absence d'ordres).
-
-## 9. La méthode actuelle est préservée
-
-La [méthode web](METHODE_WEB_DU_VENDREDI.md) reste la référence de fond. Le pipeline automatique en applique les mêmes règles :
-- hiérarchie des sources P1, P2, P3 ;
-- heure d'arrêt des données ;
-- recoupement par origines indépendantes ;
-- séparation des faits, des explications attribuées et des hypothèses ;
-- valeurs indisponibles laissées vides.
-
-Deux choses changent :
-- l'exécutant : des collecteurs et des tâches IA contrôlées au lieu d'une session d'assistant ;
-- la couverture : une édition automatique ne lit que les sources autorisées à la collecte automatique (partie 3) ; le reste est « non collecté ».
-
-La voie actuelle reste disponible comme voie de secours après la bascule.
-
-## 10. Réutilisation par QUORUM AI
-
-Les briques suivantes sont génériques et pourront servir aux autres agents (ANALYST, HUNTER, GUARDIAN, AUDITOR) :
-- l'interface fournisseur d'IA, le routeur et le budget ;
-- le magasin brut et le contrat de bundle ;
-- l'orchestrateur par étapes ;
-- le contrôle de preuve.
-
-Elles restent dans ce paquet tant qu'un seul agent les utilise. On les extraira dans un paquet commun quand un deuxième agent en aura besoin, pas avant.
+- **Serveur.** Image Docker et minuterie systemd sont écrites, jamais exécutées ([deploy/README.md](../deploy/README.md)). Une base PostgreSQL et une interface de stockage sont envisagées.
+- **QUORUM / AlphaLab.** Le magasin brut, le bundle, la couche IA et l'orchestrateur sont génériques. Ils seront extraits quand un deuxième agent en aura besoin, pas avant ([ALPHA_LAB_INTEGRATION.md](ALPHA_LAB_INTEGRATION.md)).
+- **Analyse d'actions.** Généralisée sur une autre branche. Elle garde sa conclusion ACHAT / CONSERVER / VENTE, résultat d'une méthode écrite.

@@ -1,136 +1,199 @@
 # Exploitation
 
-Ce document décrit :
-- l'exploitation actuelle de l'édition quotidienne ;
-- l'exploitation cible sur le serveur Ubuntu existant ;
-- le critère de bascule de l'une à l'autre.
+Page de l'exploitant : produire l'édition du jour en mode CLOUD, la relancer, et savoir quoi faire quand quelque chose échoue.
 
-> **Statut.** La partie 1 décrit ce qui tourne aujourd'hui. Les parties 2 à 4 sont une **cible** (phases 5 et 6) : rien n'y est implémenté.
+- Ce que fait chaque étape : [ARCHITECTURE.md](ARCHITECTURE.md).
+- La consigne de la session Claude et les fichiers du serveur : [deploy/README.md](../deploy/README.md).
 
-## 1. Aujourd'hui : la voie actuelle
+**Décision du propriétaire (2 décembre 2026).** Un seul produit quotidien, une seule commande : `market-intelligence-run --config deploy/cloud.toml`. L'ancienne procédure de 8 h (un assistant remplit un snapshot à la main) devient l'ancienne voie (§9).
 
-| Élément | Fonctionnement |
+## 1. Prérequis
+
+| Élément | Détail |
 |---|---|
-| Déclenchement | tâche planifiée sur un poste Windows, les jours ouvrés, peu après 8h (heure de Paris) |
-| Exécutant | une session d'assistant conversationnel : recherche web selon la [méthode](METHODE_WEB_DU_VENDREDI.md) et le [prompt](../prompts/market_intelligence_fr.md), puis remplissage du snapshot |
-| Production | `market-intelligence --input … --out …` : validation, analyse, PDF, texte, JSON |
-| Stockage | dossiers `research/`, `reports/`, `history/`, `ledger/` hors git |
-| Diffusion | dépôt du PDF dans le dossier partagé de l'utilisateur |
-| Échec | constaté par l'utilisateur ; relance manuelle |
+| Python | 3.11 ou plus récent, paquet installé par `python -m pip install -e ".[market]"` (yfinance compris) |
+| Polices | Segoe UI (Windows) ou DejaVu Sans (Linux) ; sinon Helvetica, avec moins de caractères |
+| Réseau | les sources officielles de `[collect.collectors]` et Yahoo Finance ; aucune clé, aucun compte |
+| Session Claude | une tâche planifiée de l'application Claude, avec l'abonnement du propriétaire ([modèle de consigne](../deploy/tache_claude.md)) |
+| Dossier | lancer la commande depuis la racine du dépôt, ou donner `--root` et le chemin complet de `--config` |
 
-Cette voie dépend d'une session d'assistant ouverte. Elle reste la voie de production jusqu'à la bascule (partie 4), puis devient la voie de secours.
+Variables d'environnement, toutes facultatives :
 
-## 2. Cible : une commande d'édition
-
-Une seule commande produit une édition de bout en bout. C'est une nouvelle entrée, `market-intelligence-run`, déclarée dans `[project.scripts]` de `pyproject.toml` comme `market-intelligence-history` et `market-intelligence-eval`. La commande actuelle `market-intelligence --input …` ne change pas. Les options sont indicatives :
-
-```
-market-intelligence-run [--date AAAA-MM-JJ] [--cutoff 08:00] [--force] [--no-ai]
-```
-
-Sans `--date`, l'édition est celle du jour, en heure de Paris.
-
-**Identité d'une édition.** La date et l'heure d'arrêt des données (heure de Paris). Chaque exécution a son propre dossier `runs/<édition>/<exécution>/` avec un fichier d'état. Ce fichier enregistre, pour chaque étape :
-- le statut ;
-- l'heure de début et l'heure de fin ;
-- l'empreinte de chaque artefact produit (bundle, réponses d'IA, snapshot, rapport).
-
-**Édition terminée.** Une édition est « terminée » seulement quand l'étape ⑨ (enregistrement) a réussi, qu'elle soit complète ou dégradée.
-
-| Exigence | Règle |
+| Variable | Effet |
 |---|---|
-| Idempotence | Si une exécution de l'édition est terminée, la commande s'arrête sans rien refaire. Sinon, elle reprend l'exécution interrompue (voir Reprise). `--force` crée une nouvelle exécution ; l'ancienne est conservée, jamais écrasée. |
-| Verrou | Un fichier de verrou exclusif par édition : PID, machine, heure de début. Une seconde exécution simultanée s'arrête aussitôt. Un verrou plus vieux que la durée maximale (45 minutes) est déclaré périmé et journalisé. |
-| Reprise | Une exécution interrompue reprend à la première étape non terminée, étape ⑨ comprise. Elle réutilise les artefacts archivés : aucun document n'est retéléchargé, aucun appel d'IA n'est repayé. |
-| Heures | Tout instant est écrit en ISO 8601 avec son décalage et comparé en UTC ; l'heure d'arrêt est définie en heure de Paris. Les changements d'heure passent par la base de fuseaux (`zoneinfo`), jamais par un décalage fixe. |
-| Jours de marché fermé | L'édition est produite. Les places fermées sont marquées « séance fermée » d'après un calendrier de jours fériés en configuration, jamais avec une valeur reprise de la veille comme si elle était du jour. |
-| Sans IA | `--no-ai`, ou l'absence de tout fournisseur : édition dégradée, avec données, calculs et rendu. Les blocs rédigés sont absents ; chacun est listé dans `edition.production.missing[]` (règle du schéma 0.4). Les données passent par le mode de validation des données seules de l'étape ④, à écrire en phase 2 : `engine.validate` actuel refuse un snapshot sans diagnostic, risques ni rendez-vous clé. |
+| `MI_DELIVER_DIR` | dossier qui reçoit aussi le PDF et le texte |
+| `MI_CONFIG` | configuration lue quand `--config` n'est pas donné |
+| `PYTHONUTF8=1` | recommandé dans une console Windows |
 
-## 3. Cible : planification et surveillance
+## 2. La journée
 
-**Minuterie systemd** (exemple ; valeurs à arrêter avec l'audit du serveur) :
+Toutes les heures sont celles de Paris. L'heure d'arrêt des données est 8 h : rien de publié ou d'observé après ne fonde l'édition.
 
-```ini
-# mia-edition.timer
-[Timer]
-OnCalendar=Mon..Fri 08:00 Europe/Paris
-Persistent=true
+| Moment | Qui | Quoi |
+|---|---|---|
+| un peu après 8 h, jours ouvrés | tâche planifiée | lance la commande ; avant 8 h, elle refuse (code 2) |
+| étapes 1 et 2 | Python | collecte, puis calcule. Mesuré le 2 décembre 2026 : 83 secondes de collecte, 126 documents |
+| code 10 | Python | écrit l'ordre `research_press` et s'arrête |
+| recherche | session Claude | 40 pages au plus, environ 25 minutes ; écrit sa réponse ; relance la commande |
+| étapes 4 et 5 | Python | contrôle les données et l'analyse, en quelques secondes |
+| code 10 | Python | écrit l'ordre `write_edition` et s'arrête |
+| rédaction | session Claude | écrit tous les textes à partir du dossier, sans ouvrir de page ; relance la commande |
+| code 10, si besoin | Python | écrit une réparation qui ne porte que sur les blocs refusés |
+| code 0 | Python | contrôle final, PDF, texte, JSON, livraison, historique et registre |
 
-# mia-edition.service
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/docker run --rm --env-file /etc/mia/env … market-intelligence-run
-TimeoutStartSec=45min
+La consigne donne dix minutes à chaque lancement et huit relances au plus ; au-delà, la session relance une dernière fois avec `--no-wait`.
+
+La commande ne connaît ni les jours fériés ni les week-ends. Elle peut tourner n'importe quel jour : la dernière clôture connue est affichée avec sa date. Au-delà de 3 jours ouvrés (réglage `[instruments.staleness]`), une valeur est périmée et n'est plus affichée. La période couverte commence à l'heure d'arrêt de la dernière édition sortie (complète ou dégradée). Pour la première, c'est 8 h, le jour ouvré d'avant.
+
+## 3. La commande
+
+```bash
+market-intelligence-run --config deploy/cloud.toml [options]
 ```
 
-- La minuterie interprète l'heure dans le fuseau de Paris, changements d'heure compris.
-- Elle démarre à 8h00, l'heure d'arrêt des données. Collecter après l'arrêt est normal dans le pipeline automatique : le point-in-time repose sur `published_at` et `asof`, pas sur l'heure de collecte. L'avertissement actuel « recherche terminée après le cutoff » (`provenance.check_edition`) sera adapté au pipeline `automated` (phase 2).
-- `Persistent=true` rattrape une exécution manquée (serveur éteint à 8h) au démarrage suivant. Le rapport porte alors sa vraie heure de génération.
-- Les clés d'API sont fournies par l'environnement du service (fichier protégé ou `LoadCredential=`), jamais par l'image ni par git.
-- Les collecteurs s'identifient par un User-Agent stable, propre au projet. Le contact exigé par la SEC vient d'une variable d'environnement, jamais de git.
+`python -m market_intelligence.run` est équivalent.
 
-**Calendrier cible d'une édition** (à mesurer) :
-
-| Heure (Paris) | Étape |
+| Option | Effet |
 |---|---|
-| 8h00 | arrêt des données et début de la collecte |
-| 8h10 | fin de la collecte (délai maximal configurable) |
-| 8h10 à 8h25 | extraction, validation, analyse, rédaction, contrôle final |
-| 8h30 | rendu, enregistrement, diffusion |
+| `--date AAAA-MM-JJ` | édition d'un autre jour (défaut : aujourd'hui) |
+| `--cutoff HH:MM` | autre heure d'arrêt (défaut : 08:00) ; c'est alors une autre édition |
+| `--force` | nouvelle exécution, depuis la collecte ; l'ancienne est conservée |
+| `--no-wait` | n'attend plus la session : les textes sans réponse manquent à l'édition |
+| `--no-ai` | aucun appel d'IA : édition dégradée, données et calculs seulement |
+| `--root DOSSIER` | dossier des données (défaut : dossier courant) |
 
-**Erreurs et réactions.**
+## 4. Codes de sortie
 
-| Événement | Réaction |
+| Code | Sens | Suite |
+|---|---|---|
+| 0 | édition terminée : complète ou dégradée. Aussi : « déjà terminée, rien à refaire » | relire le PDF |
+| 1 | échec, ou enregistrement non terminé | lire le message et `ECHEC.md` (§7) |
+| 2 | arguments ou configuration invalides, ou heure d'arrêt pas encore passée | lire la ligne « ERREUR », corriger, ou relancer plus tard |
+| 3 | une autre exécution utilise le même dossier de données | attendre, puis relancer |
+| 10 | réponse attendue de la session | suivre `INDEX.md`, puis relancer avec les mêmes options |
+
+## 5. Dossiers et fichiers
+
+Tout est créé sous `--root`. Tout est dans `.gitignore`.
+
+| Dossier | Contenu | Supprimé par le code |
+|---|---|---|
+| `raw/` | documents bruts, nommés par leur empreinte SHA-256, jamais réécrits | jamais |
+| `runs/<édition>/run-NN/` | une exécution : son état, ses fichiers, ses échanges avec la session | jamais |
+| `reports/AAAA-MM-JJ/` | `market_intelligence.pdf`, `.md`, `.json` | jamais |
+| `history/` | historique local des prix, un CSV par série | jamais |
+| `ledger/` | registre des anticipations (trois fichiers JSONL) | jamais |
+| `ai_calls/` | journal des échanges avec l'IA, réponses brutes | jamais |
+| dossier de `MI_DELIVER_DIR` | `AAAA-MM-JJ_market_intelligence.pdf` et `.md` | jamais |
+
+Une édition s'appelle `AAAA-MM-JJ_HHMM` (jour et heure d'arrêt). Son dossier d'exécution contient :
+
+| Fichier | Étape |
 |---|---|
-| Une source en échec | journalisée ; donnée indisponible. Édition complète si la source n'est pas critique, dégradée sinon. Les sources critiques sont déclarées dans la configuration (`[collect] critical_sources`, phase 2). |
-| Toutes les sources de marché en échec | diagnostic d'échec ; notification immédiate |
-| Fournisseur d'IA en panne | candidat suivant ; sinon édition dégradée |
-| Budget atteint | édition dégradée, cause affichée ([COST_CONTROL.md](COST_CONTROL.md)) |
-| Rendu PDF en échec | texte et JSON conservés (comportement actuel) ; notification |
-| Stockage en échec | édition non terminée ; rapport conservé dans le dossier d'exécution ; l'exécution suivante reprend à l'étape ⑨ |
+| `state.json` | état de chaque étape : statut, heures, note, empreinte des fichiers produits, issue |
+| `bundle.json` | 1. collecte |
+| `snapshot.data.json` | 2. normalisation et calculs |
+| `snapshot.extracted.json`, `facts.json` | 3. recherche |
+| `report.data.json` | 5. analyse des données |
+| `snapshot.written.json` | 6. rédaction |
+| `snapshot.json`, `report.json` | 7. contrôle final |
+| `report/` | 8. rendu |
+| `record.json` | 9. enregistrement |
+| `ai/orders/`, `ai/answers/` | ordres du code, réponses de la session |
+| `ECHEC.md` | diagnostic d'une édition en échec |
 
-**Notification.** Canal à choisir avec l'utilisateur. Contenu :
-- issue (complète, dégradée, échec) ;
-- coût de l'édition ;
-- nombre d'avertissements ;
-- sources en échec ;
-- lien vers le rapport.
+Les dossiers se changent dans une configuration : `[run] runs_dir`, `raw_dir`, `reports_dir`, `ai_calls_dir`, `deliver_dir`, et `[history] dir`, `[ledger] dir`. La section `[run]` n'est pas dans la configuration livrée : ses valeurs par défaut sont dans le code.
 
-Alerte si aucune édition n'est terminée à 9h00. Alertes de coût ([COST_CONTROL.md](COST_CONTROL.md) §4) : dépense du mois au-delà de 120 % de la prévision de la combinaison choisie, au prorata ; 90 % du plafond mensuel atteint.
+Ne modifier aucun fichier produit. Tant que l'édition n'est pas terminée, un fichier changé à la main fait refaire son étape et toutes les suivantes.
 
-**Journaux.**
-- Une ligne JSON par événement d'étape dans le dossier d'exécution, et dans journald.
-- Aucune clé ni aucun document entier dans les journaux.
+## 6. Reprise et relances
 
-**Sauvegarde et conservation.**
-- Les dossiers `research/`, `reports/`, `runs/`, `raw/`, `history/`, `ledger/` et `ai_calls/` sont à inclure dans les sauvegardes du serveur.
-- Ces sauvegardes, comme Docker, PostgreSQL et systemd sur le serveur, sont déclarées par l'utilisateur, à confirmer par l'audit de la phase 6.
-- Les durées de conservation sont celles de [DATA_CONTRACT.md](DATA_CONTRACT.md) §2.
+| Situation | Ce que fait la commande |
+|---|---|
+| édition interrompue (arrêt, coupure, attente) | reprend à la première étape non terminée, dans le même dossier d'exécution ; rien n'est retéléchargé |
+| édition terminée | s'arrête : « déjà terminée, rien à refaire » |
+| édition en échec, ou `state.json` illisible | ouvre un nouveau dossier (`run-02`…) et recommence depuis la collecte ; l'ancien est gardé |
+| enregistrement en échec (étape 9) | l'édition n'est pas terminée ; la relance reprend à cette étape |
+| `--force` | ouvre un nouveau dossier, recollecte, redemande les textes |
+| deux lancements simultanés | le second s'arrête (code 3), même pour un autre jour : une seule édition à la fois par dossier de données. Le système tient le verrou (`runs/edition.lock`) : un arrêt brutal n'en laisse aucun |
 
-**Tests de reprise** (à automatiser en phase 6) :
-- interruption à chaque étape, ⑨ comprise, puis relance ;
-- double déclenchement ;
-- jour de changement d'heure ;
-- jour férié d'une place ;
-- fournisseur coupé ;
-- budget à zéro ;
-- toutes les sources en échec.
+- **Fichiers déjà livrés.** Un fichier différent du même nom n'est pas écrasé : l'ancien devient `….v1`, `….v2`. Si l'ancien est ouvert dans un autre programme, c'est le nouveau qui prend ce nom, avec un avertissement.
+- **Registre et historique.** Une relance n'ajoute rien deux fois. Les scénarios enregistrés par la première exécution du jour sont conservés, même si `--force` en produit d'autres.
+- **Édition sans la session.** Relancer une édition en attente avec `--no-wait` garde les réponses déjà données ; avec `--no-ai`, elle sort sans aucun texte.
+- **Date passée.** `--date` fonctionne, mais le résultat peut différer de celui du jour : les sources ne montrent que leur état présent. Deux exemples : le fichier de la Bank of England ne contient que le mois en cours, et les ajustements de cours de Yahoo sont ceux du moment. Un élément connu après l'heure d'arrêt est marqué et n'est pas utilisé. Une collecte commencée plus de deux heures après l'arrêt est dite en page 1 (« Édition reconstituée »).
 
-## 4. Bascule vers l'exécution autonome
+## 7. Quand quelque chose échoue
 
-La voie autonome remplace la voie actuelle quand deux conditions sont réunies :
-- **10 éditions consécutives** produites sans intervention, chacune complète ou dégradée, sans erreur bloquante ;
-- pour chacune : aucune donnée non prouvée, et une comparaison avec l'édition de l'assistant du même jour. Seules sont comparées les valeurs d'un même instrument, d'un même `data_type` et d'une même date d'observation, aux tolérances près. Tout autre écart est enregistré et expliqué ; il n'a pas à concorder.
+| Constat | Ce qu'a fait le code | Que faire |
+|---|---|---|
+| code 1 et `ECHEC.md` | aucun rapport, rien d'enregistré. `ECHEC.md` (étape, cause) reste dans le dossier d'exécution : il n'est pas livré | corriger la cause, relancer |
+| « aucune valeur de marché collectée » | toutes les sources de marché ont échoué | vérifier le réseau, relancer |
+| « ÉDITION NON TERMINÉE : enregistrement en échec » | les rapports sont déjà livrés | corriger (disque plein, registre corrompu), relancer |
+| « ERREUR : … » (code 2) | rien n'a commencé | corriger les arguments, le chemin ou le fichier TOML |
+| « … illisible, laissé de côté » | le bundle d'une édition passée, un historique ou le registre est abîmé : il est ignoré pour le calcul, et nommé | réparer ou retirer le fichier nommé ; un registre abîmé bloque quand même l'enregistrement (ligne plus haut) |
+| échec à l'étape `normalize`, « Historique … » | la collecte du jour doit compléter un fichier d'historique abîmé : l'édition échoue | réparer ou retirer ce fichier, relancer |
+| Yahoo limite ou refuse ses réponses | reprises espacées, puis abandon au bout de 420 secondes ; l'édition continue avec les sources officielles, dégradée | accepter, ou relancer plus tard avec `--force` |
+| « bibliothèque yfinance absente » | le collecteur Yahoo échoue, l'édition continue | `python -m pip install -e ".[market]"`, puis `--force` |
+| une source officielle échoue | notée dans le journal de collecte ; une source critique (Trésor américain, BCE, Bundesbank) rend l'édition dégradée | rien, ou `--force` plus tard |
+| la session ne répond pas | l'ordre reste écrit, code 10 | relancer la session, ou `--no-wait` |
+| une réponse est refusée | un ordre `.repair1`, puis `.repair2`, avec les erreurs ; ensuite le bloc manque, avec sa cause | laisser faire ; les refus sont dans `ai_calls/` |
+| « recherche abandonnée », « rédaction abandonnée » | une réponse a fait échouer l'étape : elle est refaite sans IA, l'édition sort dégradée. Les blocs absents portent alors la cause `ai_disabled` | lire la note de l'étape (partie 6, `state.json`), puis `--force` |
+| « blocs rédigés refusés » | le contrôle final a refusé l'édition : les textes sont retirés, l'édition sort dégradée | lire la note de l'étape `final_check` (partie 6, `state.json`) |
+| « PDF non produit » | le texte et le JSON sont livrés | corriger la cause, puis refaire le rendu seul : `market-intelligence --input runs/<édition>/run-NN/snapshot.json --out <dossier> --no-record` |
+| « livraison impossible de … » | la copie a échoué ; l'édition est terminée, ses fichiers sont dans `runs/<édition>/run-NN/report/` | copier à la main : relancer ne recopie pas une édition terminée |
+| code 3 | une autre exécution tient le verrou | attendre sa fin : le verrou disparaît avec elle |
 
-Sans licence de données de marché, ces éditions sont dégradées par construction ([DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md), porte avant la phase 5) :
-- elles couvrent seulement les UST 2 et 10 ans, les Bund 2 et 10 ans et l'EUR/USD en taux de référence BCE de la veille ;
-- S&P 500, Nasdaq 100, CAC 40, Euro Stoxx 50, or, Brent et WTI sont « non collecté » ;
-- les règles de régime et les co-mouvements qui demandent ces instruments donnent « indéterminé ».
+Le code imprime ses avertissements. Il n'envoie ni notification ni alerte : la consigne de la tâche demande à la session une notification courte. Un exploitant peut lire `outcome` dans `state.json`, ou l'absence de rapport du jour.
 
-La désactivation de la tâche de l'assistant se fait seulement avec l'accord de l'utilisateur. Sa consigne est sauvegardée avant toute modification. La voie actuelle reste alors disponible en secours.
+## 8. Relire une édition
 
-Critère de réussite de l'ensemble : si l'abonnement conversationnel s'arrête, la production continue avec les données des sources autorisées :
-- la collecte, les calculs, la validation et le rendu ne dépendent d'aucun modèle ;
-- la rédaction passe par un accès API (étapes A et B) ou un modèle local (étape C) ;
-- à défaut, l'édition sort dégradée, avec les données des sources autorisées seulement ;
-- une donnée manquante est affichée comme manquante, jamais remplacée.
+1. Page 1 : bandeau « ÉDITION DÉGRADÉE » ou non, heures, valeurs datées.
+2. Partie 6 : « Limites des données » (instruments absents et causes), journal de collecte, ligne « IA » (appels, modèle, coût), avertissements.
+3. Cohérence du PDF et du texte. Liste complète : [QUALITY_CHECKLIST.md](QUALITY_CHECKLIST.md).
+
+Causes d'absence affichées :
+
+| Cause (JSON) | Sens |
+|---|---|
+| `not_licensed` | donnée sous licence, licence non prise |
+| `source_unavailable` | source en échec, donnée périmée ou publiée trop tard |
+| `input_missing` | le bloc dont le texte dépend est absent |
+| `ai_disabled` | IA éteinte (`--no-ai` ou configuration) |
+| `provider_unavailable` | aucune réponse de la session (`--no-wait`) ou fournisseur indisponible |
+| `budget_exceeded` | plafond de dépense atteint (fournisseurs payants seulement) |
+| `invalid_output` | réponse hors format après réparation, ou refusée par le contrôle final |
+| `grounding_rejected` | chiffre ou affirmation sans preuve |
+| `advice_rejected` | formulation de conseil |
+
+**Anticipations échues.** `market-intelligence-eval --date AAAA-MM-JJ` les liste. Aucune étape de l'édition automatique ne les résout : une résolution passe aujourd'hui par un snapshot manuel (bloc `resolutions`). Voir [LEARNING_METHODOLOGY.md](LEARNING_METHODOLOGY.md).
+
+## 9. L'ancienne voie : éditions manuelles
+
+Elle reste utilisable pour une édition manuelle, une démonstration ou un ancien snapshot :
+
+```bash
+python tools/new_research_workspace.py --date AAAA-MM-JJ
+market-intelligence --input research/AAAA-MM-JJ/snapshot.json --out reports/AAAA-MM-JJ
+```
+
+Un assistant remplit le snapshot 0.3 selon la [méthode éditoriale](METHODE_WEB_DU_VENDREDI.md) et le [prompt](../prompts/market_intelligence_fr.md). Le code valide, calcule et rend. Il ne collecte rien dans cette voie. Une édition manuelle réelle alimente le même historique et le même registre (option `--no-record` pour l'éviter).
+
+## 10. Conservation et sauvegarde
+
+Aucun code ne supprime quoi que ce soit. La règle de conservation (13 mois pour `raw/`, [DATA_CONTRACT.md](DATA_CONTRACT.md) §2) s'applique donc à la main.
+
+| Dossier | À garder | Taille mesurée (2 décembre 2026, première édition) |
+|---|---|---|
+| `ledger/`, `history/` | toujours : ils ne se reconstruisent pas à l'identique | moins de 2 Mo |
+| `reports/` | toujours | moins de 1 Mo |
+| `runs/` | au moins les dix dernières éditions : la commande les relit (consensus archivé, révisions, période couverte) | environ 5 Mo |
+| `raw/` | 13 mois ; plus longtemps pour un document lié à une anticipation non résolue | environ 11 Mo |
+| `ai_calls/` | 13 mois : le journal est la seule trace des dépenses | moins de 1 Mo |
+
+Ces dossiers contiennent des données sous conditions (Yahoo, presse) : les sauvegarder en privé, ne jamais les publier. Aucun code de sauvegarde n'existe.
+
+## 11. Pas encore fait
+
+- Série d'éditions consécutives sans intervention : à mesurer ([DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md), phase 5).
+- Serveur, minuterie, notifications, sauvegardes : plus tard (phase 6).
+- Mode HYBRIDE (modèles locaux) : plus tard.

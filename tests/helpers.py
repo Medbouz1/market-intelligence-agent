@@ -135,3 +135,55 @@ DEMO_V3 = to_v03(DEMO)
 # Complete 0.3 demo: every block of ARCHITECTURE_CIBLE §2, entirely fictitious. Its only validation
 # warning is the research ending after the 8:00 cutoff (see tests/test_demo_v3.py).
 DEMO_V3_FULL = json.loads((Path(__file__).parent.parent / "examples/demo_snapshot_v3.json").read_text(encoding="utf-8"))
+
+# Fictitious automated editions: 0.4 degraded (no licence, no AI) and 0.5 complete (AI blocks, categories).
+DEMO_V4 = json.loads((Path(__file__).parent.parent / "examples/demo_snapshot_v4_degraded.json").read_text(encoding="utf-8"))
+DEMO_V5 = json.loads((Path(__file__).parent.parent / "examples/demo_snapshot_v5.json").read_text(encoding="utf-8"))
+# Fictitious complete 0.6 edition: AI blocks and the computed ``quant`` block, in the shapes of the engine.
+DEMO_V6 = json.loads((Path(__file__).parent.parent / "examples/demo_snapshot_v6.json").read_text(encoding="utf-8"))
+AI_BLOCKS = ("summary", "macro", "diagnostic", "key_event", "risks", "cross_asset", "cross_signal", "sectors",
+             "opportunities", "watchlist")
+AI_RELEASE_FIELDS = ("why_it_matters", "higher_means", "priced_in", "reaction", "interpretation")
+
+
+def data_only(snapshot=None):
+    """The 0.6 demo without any AI text: what a run without a session publishes (degraded, data and calculations)."""
+    new = copy.deepcopy(DEMO_V6 if snapshot is None else snapshot)
+    for block in AI_BLOCKS:
+        new.pop(block, None)
+    for item in new["releases"]:
+        for field in AI_RELEASE_FIELDS:
+            item.pop(field, None)
+    for item in new["headlines"]:
+        item.pop("category", None)
+    block = new["edition"]["production"]
+    block.update(mode="degraded", missing=[{"block": name, "reason": "ai_disabled"} for name in AI_BLOCKS])
+    block["ai"] = None
+    for stage in block["stages"]:
+        if stage["name"] in ("extract", "write"):
+            stage.update(status="skipped", started_at=None, ended_at=None, note="EXEMPLE FICTIF : IA désactivée.")
+    return new
+
+
+def production(snapshot):
+    """The ``edition.production`` block of a 0.4 or 0.5 snapshot."""
+    return snapshot["edition"]["production"]
+
+
+def to_v04(snapshot):
+    """Return a 0.4 copy of a 0.3 snapshot, produced by the assistant (no ``production`` block)."""
+    new = copy.deepcopy(snapshot)
+    new["schema_version"] = "0.4"
+    return new
+
+
+def failed_edition():
+    """A fictitious failed edition: the data validation stopped, nothing but the edition is left."""
+    edition = copy.deepcopy(DEMO_V4["edition"])
+    edition["production"].update(mode="failed", missing=[], stages=[
+        {"name": "collect", "status": "ok", "started_at": "2026-12-03T08:00:04+01:00",
+         "ended_at": "2026-12-03T08:06:30+01:00", "note": None},
+        {"name": "normalize", "status": "ok", "started_at": None, "ended_at": None, "note": None},
+        {"name": "validate_data", "status": "failed", "started_at": None, "ended_at": None,
+         "note": "EXEMPLE FICTIF : UST 10Y : observation après cutoff"}])
+    return {"schema_version": "0.4", "edition": edition, "synthetic": True}

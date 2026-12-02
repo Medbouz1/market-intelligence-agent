@@ -30,7 +30,7 @@ from .technicals import CHANGE_UNITS, KINDS, technical_summary
 COLUMNS = ["date", "close", "high", "low", "volume", "unit", "data_type",
            "contract", "source", "origin", "collected_at", "break"]
 NUMERIC = ("close", "high", "low", "volume")
-ORIGINS = ("edition", "user_csv", "official")
+ORIGINS = ("edition", "user_csv", "official", "series")        # series: daily closes of an archived series
 CSV_REQUIRED = ("date", "close")
 CSV_OPTIONAL = ("high", "low", "volume")
 BREAK_FIELDS = ("contract", "data_type", "unit")
@@ -326,17 +326,27 @@ def _report_rows(report):
     return incoming, excluded
 
 
+def _automated(report):
+    """True for an edition of the automated pipeline (``edition.production``, schema 0.4)."""
+    production = (report.get("edition") or {}).get("production")
+    return isinstance(production, dict) and production.get("pipeline") == "automated"
+
+
 def append_from_report(report, directory, allow_synthetic=False):
     """Add the checked valued observations of ``markets`` and ``markets_ext`` to the history.
 
     Idempotent. Returns {"added", "skipped", "enriched", "conflicts", "breaks" (codes with a new
     break), "excluded" (estimated, contradicted or unverified values, with the reason)}.
-    A synthetic report (fictitious data) is refused unless ``allow_synthetic`` is true.
+    A synthetic report (fictitious data) is refused unless ``allow_synthetic`` is true. An automated
+    edition keeps one history per data type (``history_series``).
     """
     if report.get("synthetic") and not allow_synthetic:
         raise ValueError("Données fictives (synthetic) : l'historique n'est alimenté que par des éditions réelles")
     incoming, excluded = _report_rows(report)
     result = {"added": 0, "skipped": 0, "enriched": 0, "conflicts": [], "breaks": [], "excluded": excluded}
+    if _automated(report):
+        from .history_series import append_edition      # imported here: history_series imports this module
+        return append_edition(incoming, directory, result)
     for code, rows in incoming.items():
         counts, conflicts, new_break = _store(code, directory, rows)
         for key, count in counts.items():
@@ -345,6 +355,39 @@ def append_from_report(report, directory, allow_synthetic=False):
         if new_break:
             result["breaks"].append(code)
     return result
+
+
+# --- collected rows -------------------------------------------------------------------------
+
+def check_row(code, row):
+    """Refuse a collected row without a valid date, a finite close or a known origin."""
+    where, day, close = "Historique " + str(code), row.get("date"), row.get("close")
+    if not isinstance(day, str) or not _valid_date(day):
+        raise ValueError(where + " : date invalide « " + str(day) + " »")
+    if isinstance(close, bool) or not isinstance(close, (int, float)) or not math.isfinite(close):
+        raise ValueError(where + " : close invalide au " + day)
+    if row.get("origin") not in ORIGINS:
+        raise ValueError(where + " : origine inconnue " + repr(row.get("origin")))
+
+
+def append_rows(code, rows, directory):
+    """Merge collected rows (dicts of ``COLUMNS``; date and close required) into the history of ``code``.
+
+    Same rules as an edition: append-only, an existing value is kept and the conflict reported. Returns
+    {"added", "skipped", "enriched", "conflicts", "new_break"}; an invalid row raises ValueError before
+    anything is written.
+    """
+    incoming, seen = [], set()
+    for row in rows:
+        check_row(code, row)
+        if row["date"] in seen:
+            raise ValueError("Historique " + str(code) + " : date en double « " + row["date"] + " »")
+        seen.add(row["date"])
+        incoming.append(_row(**{key: row.get(key) for key in COLUMNS}))
+    if not incoming:
+        return {"added": 0, "skipped": 0, "enriched": 0, "conflicts": [], "new_break": False}
+    counts, conflicts, new_break = _store(code, directory, incoming)
+    return dict(counts, conflicts=conflicts, new_break=new_break)
 
 
 # --- user CSV ---------------------------------------------------------------------------

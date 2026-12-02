@@ -14,36 +14,15 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import Flowable
 
 from .fonts import safe_text
+from .pdf_base import (  # noqa: F401  (the palette is also read from here)
+    ACCENT, AMB, AMB_BG, AMB_T, AXIS, CARD, CONFIDENCE, DOWN, ELLIPSIS, FLAT, H, INK, INK2, LINE, MUTED, NAVY, SHADE, TEAL,
+    TONES, UP, VIOLET, fit_text,
+)
+from .pdf_charts import draw_sparkline
 from .view import CALCULATED
+from .view_production import NOT_COLLECTED
 
-H = colors.HexColor
-NAVY, INK, INK2, MUTED = H("#13243C"), H("#1b2430"), H("#52514e"), H("#898781")
-ACCENT, LINE, CARD = H("#1757ac"), H("#dfe3e8"), H("#f5f7fa")
-AMB, AMB_T, AMB_BG = H("#f59e0b"), H("#b45309"), H("#fff6e3")
-TEAL, VIOLET = H("#0f766e"), H("#6d28d9")
-AXIS, SHADE = H("#c3c2b7"), H("#f2f2f0")
-UP = (H("#15803d"), H("#16a34a"), H("#e9f7ee"))
-DOWN = (H("#b91c1c"), H("#dc2626"), H("#fdeeee"))
-FLAT = (H("#6b6a66"), H("#9b9a95"), H("#f2f2f0"))
-TONES = {1: UP, -1: DOWN, 0: FLAT, None: (INK2, LINE, colors.white)}   # (texte, trait, fond)
-CONFIDENCE = {"élevée": (TEAL, H("#e3f2ee")), "moyenne": (INK2, H("#eeede9")), "faible": (AMB_T, AMB_BG)}
-ELLIPSIS = "…"
 LANE_ORDER = (0, 2, 1, 3)
-
-
-def fit_text(text, font, size, max_width, min_ratio=0.82):
-    """Shrink down to ``min_ratio × size``, then cut with « … » until the text fits."""
-    width = stringWidth(text, font, size)
-    if width <= max_width:
-        return text, size
-    smallest = size * min_ratio
-    if width * smallest / size <= max_width:
-        return text, max(smallest, size * max_width / width)
-    for n in range(len(text) - 1, -1, -1):
-        candidate = text[:n].rstrip() + ELLIPSIS
-        if stringWidth(candidate, font, smallest) <= max_width:
-            return candidate, smallest
-    return "", smallest
 
 
 def draw_arrow(canv, x, y, size, direction):
@@ -155,10 +134,12 @@ class Tiles(Flowable):
 
     Each tile: label and confidence badge; level and unit; arrow, signed change, « (calculé) » and
     absolute change when room allows; 1-week / 1-month changes; status with the Paris observation
-    time and the data class. The extra line exists only when a tile of the row has such changes.
+    time and the data class. The extra line exists only when a tile of the row has such changes. In the
+    final edition (0.6), a band holds the sparkline of the last closes, without any figure.
     """
 
     HEIGHT, DENSE, EXTRA, TITLE, GAP = 19 * mm, 17.8 * mm, 3 * mm, 3.9 * mm, 2.4 * mm
+    TIGHT, SPARK, SPARK_TIGHT = 16.9 * mm, 4.2 * mm, 3.7 * mm       # ``dense`` 2: the tightest tiles
     PAD_L, PAD_R = 3.4 * mm, 1.6 * mm
 
     def __init__(self, tiles, width, fonts, cols=4, title=None, dense=False):
@@ -166,8 +147,11 @@ class Tiles(Flowable):
         self.tiles, self.w, self.fonts, self.cols, self.title = list(tiles), width, fonts, cols, title
         self.rows = (len(self.tiles) + cols - 1) // cols
         self.extra = any(t.get("changes_text") for t in self.tiles)
-        self.th = (self.DENSE if dense else self.HEIGHT) + (self.EXTRA if self.extra else 0)
-        self.drop = (10 if dense else 10.4) * mm          # from the top of a tile to the baseline of its level
+        self.spark = any(t.get("spark") for t in self.tiles)
+        self.band = (self.SPARK_TIGHT if dense == 2 else self.SPARK) if self.spark else 0
+        height = self.TIGHT if dense == 2 else self.DENSE if dense else self.HEIGHT
+        self.th = height + (self.EXTRA if self.extra else 0) + self.band
+        self.drop = (9.6 if dense == 2 else 10 if dense else 10.4) * mm   # from the top of a tile to the baseline of its level
 
     def wrap(self, *_):
         grid = self.rows * self.th + (self.rows - 1) * self.GAP if self.rows else 0
@@ -199,7 +183,9 @@ class Tiles(Flowable):
         _text(c, f, px, head, t["label"], f.semibold, 7.4, inner - (badge + 1.2 * mm if badge else 0), INK2)
         self._level(t, px, y + self.th - self.drop, inner)
         changes = y + 4.5 * mm
-        self._change(t, px, changes + (self.EXTRA if self.extra else 0), inner, text_c)
+        self._change(t, px, changes + (self.EXTRA if self.extra else 0) + self.band, inner, text_c)
+        if t.get("spark"):
+            draw_sparkline(c, t["spark"], px, y + 4.4 * mm + (self.EXTRA if self.extra else 0), inner - 1 * mm, self.band - 1 * mm, trait_c if d is not None else INK2)
         if t.get("changes_text"):
             _text(c, f, px, changes, t["changes_text"], f.regular, 6.2, inner, INK2, min_ratio=0.8)
         status = " · ".join(x for x in (tile_when(t), t.get("data_class")) if x)
@@ -207,6 +193,9 @@ class Tiles(Flowable):
 
     def _level(self, t, px, base, inner):
         c, f = self.canv, self.fonts
+        if t["value_text"] == NOT_COLLECTED:             # a lighter tile: nothing to read, the cause is below
+            _text(c, f, px, base, t["value_text"], f.semibold, 10, inner, MUTED)
+            return
         unit = t.get("unit") or ""
         unit_w = stringWidth(safe_text(unit, f), f.regular, 7.5) + 1.2 * mm if unit else 0
         vw = _text(c, f, px, base, t["value_text"], f.bold, 14.5, inner - unit_w, INK)
@@ -217,7 +206,7 @@ class Tiles(Flowable):
         """Arrow and signed change, then « (calculé) », then the absolute change if it still fits."""
         c, f = self.canv, self.fonts
         if not t.get("change_text"):
-            if t["value_text"] != "Indisponible":
+            if t["value_text"] not in ("Indisponible", NOT_COLLECTED):
                 _text(c, f, px, base, "–", f.regular, 8.6, inner, MUTED)
             return
         c.setFillColor(text_c)

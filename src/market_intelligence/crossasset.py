@@ -24,6 +24,8 @@ UNDETERMINED = "Indéterminé"
 REGIME_NOTE = "Règle descriptive appliquée aux variations affichées, non prédictive."
 COMOVEMENT_NOTE = "Corrélation observée, pas une causalité."
 BLOCK = "markets_ext"
+# Stand-ins of instruments that no authorised source gives, read from 0.4 on ([regime.substitutes]).
+SUBSTITUTES = {"US HY OAS": {"code": "HYG", "sign": -1, "label": "Écart de crédit HY (via HYG)"}}
 _MOVES = {1: "en hausse", -1: "en baisse", 0: "stable"}
 _CONDITION_KEYS = (("all", "toutes : "), ("any", "au moins une : "), ("none", "aucune : "))
 _MIN_CORRELATION_POINTS = 3
@@ -279,21 +281,78 @@ def _rule_text(rule, cfg):
     return " ; ".join(parts)
 
 
-def regime(markets_by_code, cfg):
-    """Market regime by the first configured rule that holds; « Indéterminé » below min_inputs known signs."""
+def _substitutes(cfg):
+    """{code: {code, sign, label}} of the declared stand-ins (``[regime.substitutes]``, else ``SUBSTITUTES``)."""
+    table = cfg["regime"].get("substitutes", SUBSTITUTES)
+    for code, entry in table.items():
+        if not (isinstance(entry, dict) and _text(entry.get("code")) and entry.get("sign") in (1, -1)
+                and not isinstance(entry.get("sign"), bool)):
+            raise ValueError("Configuration invalide : substitut de " + str(code) + " : code et sign (1 ou -1) attendus")
+    return table
+
+
+def _signs_read(codes, markets_by_code, cfg):
+    """({code: sign}, stand-ins used): an instrument not collected takes the sign of its declared stand-in."""
+    sign_of, table = signs(markets_by_code, cfg), _substitutes(cfg)
+    out, used = {}, []
+    for code in codes:
+        sign, entry = sign_of.get(code), table.get(code)
+        if sign is None and entry and not _valued(markets_by_code.get(code)):
+            other = sign_of.get(entry["code"])
+            if other is not None:
+                sign = other * int(entry["sign"])
+                used.append({"code": code, "by": entry["code"],
+                             "label": entry.get("label") or _label(entry["code"], cfg) + " (approximation)"})
+        out[code] = sign
+    return out, used
+
+
+def _blind_rule(rules, inputs):
+    """First rule that cannot be read (an instrument it names has no sign), or None when an earlier rule
+    holds or when every rule can be read: the first rule that holds wins, so a blind one before it decides."""
+    for rule in rules:
+        if any(inputs.get(code) is None for code in _cited([rule])):
+            return rule
+        if _matches(rule, inputs):
+            return None
+    return None
+
+
+def _blind_text(rules, inputs, markets_by_code, cfg):
+    """« instruments non collectés : S&P 500, VIX ; sans variation : Or » for the rules that cannot be read."""
+    unread = [code for code in _cited(rules) if inputs.get(code) is None]
+    absent = [_label(code, cfg) for code in unread if not _valued(markets_by_code.get(code))]
+    still = [_label(code, cfg) for code in unread if _valued(markets_by_code.get(code))]
+    head = "instruments non collectés : " if len(absent) > 1 else "instrument non collecté : "
+    return " ; ".join(text for text in (head + ", ".join(absent) if absent else "",
+                                        "sans variation : " + ", ".join(still) if still else "") if text)
+
+
+def regime(markets_by_code, cfg, strict=False):
+    """Market regime by the first configured rule that holds; « Indéterminé » below min_inputs known signs.
+
+    ``strict`` (0.4 and later): a rule that names an instrument not collected, or without a change,
+    cannot be read; unless an earlier rule holds, the regime is « Indéterminé ». A declared stand-in of an
+    instrument not collected is read instead, and listed in ``substituted``."""
     conf = cfg["regime"]
     rules = conf.get("rules") or []
-    sign_of = signs(markets_by_code, cfg)
-    inputs = {code: sign_of.get(code) for code in _cited(rules)}
+    if strict:
+        inputs, used = _signs_read(_cited(rules), markets_by_code, cfg)
+    else:
+        sign_of = signs(markets_by_code, cfg)
+        inputs, used = {code: sign_of.get(code) for code in _cited(rules)}, None
     known = sum(1 for sign in inputs.values() if sign is not None)
-    if known < conf["min_inputs"]:
+    if strict and _blind_rule(rules, inputs) is not None:
+        label, rule = UNDETERMINED, _blind_text(rules, inputs, markets_by_code, cfg)
+    elif known < conf["min_inputs"]:
         label = UNDETERMINED
         rule = "moins de " + str(conf["min_inputs"]) + " entrées disponibles (n = " + str(known) + ")"
     else:
         hit = next((r for r in rules if _matches(r, inputs)), None)
         label = hit["label"] if hit else conf["default_label"]
         rule = _rule_text(hit, cfg) if hit else "aucune règle vérifiée : libellé par défaut"
-    return {"label": label, "rule": rule, "inputs": inputs, "known": known, "note": REGIME_NOTE}
+    out = {"label": label, "rule": rule, "inputs": inputs, "known": known, "note": REGIME_NOTE}
+    return out | ({"substituted": used} if strict else {})
 
 
 # --- correlation and co-movements ---------------------------------------------------------
@@ -425,9 +484,9 @@ def _concomitance(moved, cfg):
             "ok": span["spread_hours"] <= cfg["time"]["alignment_tolerance_hours"]}
 
 
-def _match(expected, observed):
+def _match(expected, observed, strict=False):
     known = {code: sign for code, sign in observed.items() if sign is not None}
-    if len(known) < 2:
+    if len(known) < 2 or (strict and len(known) < len(expected)):
         return "indéterminé"
     conform = sum(1 for code, sign in known.items() if sign == expected[code])
     if len(known) == len(expected) and conform == len(known):
@@ -444,12 +503,14 @@ def _expected(entry):
     return expected
 
 
-def _comovement(entry, markets_by_code, sign_of, cfg, history, cutoff):
+def _comovement(entry, markets_by_code, sign_of, cfg, history, cutoff, strict=False):
     expected = _expected(entry)
-    observed = {code: sign_of.get(code) for code in expected}
-    moved = [markets_by_code[code] for code, sign in observed.items() if sign is not None]
-    return {"name": entry["name"], "expected": expected, "observed": observed,
-            "match": _match(expected, observed), "concomitance": _concomitance(moved, cfg),
+    observed, used = (_signs_read(expected, markets_by_code, cfg) if strict
+                      else ({code: sign_of.get(code) for code in expected}, []))
+    stand_in = {u["code"]: u["by"] for u in used}
+    moved = [markets_by_code[stand_in.get(code, code)] for code, sign in observed.items() if sign is not None]
+    return ({"substituted": used} if strict else {}) | {"name": entry["name"], "expected": expected, "observed": observed,
+            "match": _match(expected, observed, strict), "concomitance": _concomitance(moved, cfg),
             "statistics": _statistics(list(expected), history, cfg, cutoff),
             "alternatives": list(entry.get("alternatives") or []), "note": COMOVEMENT_NOTE}
 
@@ -465,18 +526,19 @@ def _check_cutoff(history, cutoff):
         raise ValueError("Co-mouvements : cutoff avec fuseau horaire attendu")
 
 
-def comovements(markets_by_code, cfg, history=None, cutoff=None):
+def comovements(markets_by_code, cfg, history=None, cutoff=None, strict=False):
     """Each configured co-movement: observed or not, concomitant or not, and its correlation on the
     local history when it has enough points.
 
     ``history``: {code: points}, a point being a (date, close) pair or a ``history.load`` row (pass
     the rows themselves: the statistics never cross a break). ``cutoff`` (the edition time) is
     required with a history: a close dated on the cutoff day (Paris) or later is ignored, unless the
-    row gives its observation time (``asof``) and it precedes the cutoff.
+    row gives its observation time (``asof``) and it precedes the cutoff. ``strict`` (0.4 and later):
+    « indéterminé » as soon as one expected instrument was not collected or has no change.
     """
     _check_cutoff(history, cutoff)
     sign_of = signs(markets_by_code, cfg)
-    return [_comovement(entry, markets_by_code, sign_of, cfg, history, cutoff)
+    return [_comovement(entry, markets_by_code, sign_of, cfg, history, cutoff, strict)
             for entry in cfg.get("comovements") or []]
 
 

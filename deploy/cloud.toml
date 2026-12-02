@@ -1,0 +1,14 @@
+# Mode CLOUD : Python collecte et calcule, une session Claude de l'abonnement recherche les causes et rédige.
+# Aucune clé, aucun secret ici. S'ajoute à la configuration par défaut : --config deploy/cloud.toml
+
+[ai]
+enabled = true
+
+[ai.session]
+resume_command = "python -m market_intelligence.run --config deploy/cloud.toml"
+
+[ai.providers.session]
+enabled = true
+
+[yahoo]
+enabled = true
