@@ -1,31 +1,28 @@
-"""Bundle -> secondary data blocks of a 0.4 snapshot: releases, events and agenda, official headlines.
+"""Bundle -> secondary data blocks of a 0.4 snapshot: official statistics, official headlines, morning band.
 
-Nothing is made up: an entry that cannot be used is left out and named in ``ctx.notes``; a time is marked
-verified only when the source gives it. Called by ``normalize``.
+Nothing is made up: an entry that cannot be used is left out and named in the note of the stage. The
+calendar (events, agenda, releases with figures) is in ``normalize_calendar``. Called by ``normalize``.
 """
 from __future__ import annotations
 
-import math
 import re
-from datetime import date, timedelta
+from datetime import date
 
+from .config import instrument_spec
 from .engine import parse_time
-from .fmt import PARIS, hour_text, to_paris
+from .fmt import NB, PARIS, _MONTHS, number
 from .macro import IMPORTANCE
 from .normalize_base import (
-    ISO_DAY, find_document, is_finite, is_text, item_late, option, published_late, safe_text, vintage_key,
+    find_document, is_finite, is_text, item_late, month_of, option, published_late, vintage_key,
 )
-from .schema_v2 import MAX_AGENDA, find_advice
+from .schema_v2 import MAX_MORNING, MORNING_UNITS, _tracked_instrument
 
-MAX_EVENTS = 3
 MAX_HEADLINES = 12                  # [normalize] max_headlines
-CALENDAR_DAYS = 14                  # [normalize] calendar_days
-_RANK = {"high": 0, "medium": 1, "low": 2}
 _LANG = re.compile(r"[a-z]{2}")
 _RELEASE_TEXTS = ("indicator", "zone", "period", "unit")
 
 
-# --- releases -------------------------------------------------------------------------
+# --- official statistics -----------------------------------------------------------------
 
 def _statistic_config(cfg, rid):
     """Configured labels of a statistic (``[collect] statistics``: a table by id, or a list with ids)."""
@@ -47,7 +44,7 @@ def _previous_period(period):
 
 
 def _revision(stat, stats):
-    """(previous, revised_previous): the previous period's earlier vintage, when the bundle has it and it differs."""
+    """(previous, revised_previous): the previous period's earlier vintage, when a bundle has it and it differs."""
     previous, revised = stat.get("previous"), stat.get("revised_previous")
     if revised is not None or previous is None:
         return previous, revised if revised != previous else None
@@ -88,14 +85,20 @@ def _release(stat, rid, stats, document, ctx):
     return out | {key: conf[key] for key in ("higher_means", "why_it_matters", "sensitive_assets") if key in conf}
 
 
-def releases(bundle, ctx):
-    """Statistics released in the edition period: the latest vintage of each (id, period)."""
-    stats, kept = bundle.get("statistics") or [], {}
-    for stat in stats:
+def _known_statistics(bundle, ctx):
+    """Statistics of this bundle and of the older ones (earlier vintages)."""
+    return (bundle.get("statistics") or []) + [s for older, _docs in ctx.older for s in older.get("statistics") or []]
+
+
+def statistics(bundle, ctx):
+    """[(statistic id, release)] of the statistics released in the edition period: the latest vintage of each
+    (id, period), newest first."""
+    stats, kept = _known_statistics(bundle, ctx), {}
+    for stat in bundle.get("statistics") or []:
         document = find_document(stat.get("document"), ctx, "Statistique " + str(stat.get("id")))
         issue = _release_issue(stat, document, ctx)
         if issue:
-            ctx.notes.append("statistique " + str(stat.get("id")) + " écartée : " + issue)
+            ctx.reject("statistiques écartées", issue, str(stat.get("id")))
         elif issue is None:
             key = (stat["id"], stat["period"])
             if key not in kept or vintage_key(stat.get("vintage")) > vintage_key(kept[key][0].get("vintage")):
@@ -104,76 +107,11 @@ def releases(bundle, ctx):
     for stat, document in sorted(kept.values(), key=lambda k: parse_time(k[0]["released_at"]), reverse=True):
         rid = stat["id"] if stat["id"] not in ids else stat["id"] + "-" + stat["period"]
         ids.add(rid)
-        out.append(_release(stat, rid, stats, document, ctx))
+        out.append((stat["id"], _release(stat, rid, stats, document, ctx)))
     return out
 
 
-# --- events, agenda, headlines -----------------------------------------------------------
-
-def _event_time(entry):
-    """(date, verified Paris time or None): the time only when the source gives it; None without any date."""
-    try:
-        start = to_paris(entry.get("start"))
-    except ValueError:
-        start = None
-    if start is not None:
-        return start.date(), start if entry.get("time_verified") is True else None
-    day = entry.get("date")
-    try:
-        return (date.fromisoformat(day), None) if isinstance(day, str) and ISO_DAY.fullmatch(day) else None
-    except ValueError:
-        return None
-
-
-def _upcoming(bundle, ctx):
-    """Calendar entries from the cutoff to ``calendar_days`` later, dated in Paris, without duplicates."""
-    out, seen, last = [], set(), ctx.day + timedelta(days=option(ctx.cfg, "calendar_days", CALENDAR_DAYS))
-    for entry in bundle.get("calendar") or []:
-        title, when = entry.get("title"), _event_time(entry)
-        if not is_text(title) or when is None or find_advice(title):
-            ctx.notes.append("rendez-vous écarté (titre, date ou formulation) : " + safe_text(title))
-            continue
-        day, moment = when
-        past = moment <= ctx.cutoff if moment else day < ctx.day
-        if past or day > last or (title, day) in seen:
-            continue
-        seen.add((title, day))
-        importance = entry.get("importance") if entry.get("importance") in IMPORTANCE else "low"
-        document = find_document(entry.get("document"), ctx, "Calendrier « " + title + " »")
-        out.append({"title": title, "day": day, "moment": moment, "importance": importance, "entry": entry,
-                    "document": document})
-    return out
-
-
-def _chronological(item):
-    return item["day"], item["moment"].timestamp() if item["moment"] else math.inf, item["title"]
-
-
-def _event(item, ctx):
-    return {"title": item["title"], "date": item["day"].isoformat(),
-            "asof": item["moment"].isoformat() if item["moment"] else None, "impact": None,
-            "verified": item["moment"] is not None, "source_ids": [ctx.cite(item["document"])],
-            "zone": item["entry"].get("zone"), "importance": item["importance"]}
-
-
-def _agenda_item(item, ctx):
-    return {"date": item["day"].isoformat(), "title": item["title"],
-            "when": hour_text(item["moment"]) if item["moment"] else "",
-            "time_verified": item["moment"] is not None, "source_ids": [ctx.cite(item["document"])],
-            "zone": item["entry"].get("zone"), "importance": item["importance"]}
-
-
-def calendar(bundle, ctx):
-    """(events, agenda): the next three by importance then date, the rest in the agenda by date. Fewer than
-    three entries: no event is made up (the caller lists ``events`` as missing)."""
-    ranked = sorted(_upcoming(bundle, ctx), key=lambda i: (_RANK[i["importance"]],) + _chronological(i))
-    others = sorted(ranked[MAX_EVENTS:], key=_chronological)
-    if len(others) > MAX_AGENDA:
-        ctx.info.append(str(len(others) - MAX_AGENDA) + " rendez-vous au-delà des " + str(MAX_AGENDA)
-                        + " de l'agenda")
-    return ([_event(item, ctx) for item in ranked[:MAX_EVENTS]],
-            [_agenda_item(item, ctx) for item in others[:MAX_AGENDA]])
-
+# --- official headlines --------------------------------------------------------------------
 
 def _headline_key(entry, ctx):
     """Sort key of a headline published in the period, None when out of it; ValueError when undated.
@@ -214,7 +152,7 @@ def headlines(bundle, ctx):
         except ValueError:
             issue = "date de publication invalide"
         if issue:
-            ctx.notes.append("communiqué écarté (" + issue + ") : " + safe_text(entry.get("title")))
+            ctx.reject("communiqués écartés", issue, entry.get("title"))
         elif key is not None and (entry.get("publisher"), entry["title"]) not in seen:
             seen.add((entry.get("publisher"), entry["title"]))
             kept.append((key, entry, document))
@@ -223,3 +161,48 @@ def headlines(bundle, ctx):
     if len(kept) > limit:
         ctx.info.append(str(len(kept) - limit) + " communiqués au-delà des " + str(limit) + " affichés")
     return [_headline(entry, document, ctx) for _key, entry, document in kept[:limit]]
+
+
+# --- morning band ----------------------------------------------------------------------------
+
+def _level(item, spec):
+    decimals = spec["decimals"] if isinstance(spec.get("decimals"), int) else 2
+    return number(item["value"], decimals) + (NB + spec["unit"] if spec.get("unit") else "")
+
+
+def _morning_note(item):
+    """« mars 2030, différé de 10 min » : contract month of a future, delay of the source."""
+    parts, month = [], month_of(item.get("contract"))
+    if month:
+        parts.append(_MONTHS[int(month[5:]) - 1] + " " + month[:4])
+    if item.get("delay_minutes"):
+        parts.append("différé de " + str(item["delay_minutes"]) + " min")
+    return ", ".join(parts) or None
+
+
+def _morning_item(item, spec):
+    out = {"label": spec["label"], "value_text": _level(item, spec), "asof": item["asof"],
+           "source_ids": [item["source_id"]], "note": _morning_note(item)}
+    if item.get("change_value") is not None and item.get("change_unit") in MORNING_UNITS:
+        out |= {"change_value": item["change_value"], "change_unit": item["change_unit"]}
+    return out
+
+
+def morning_codes(cfg):
+    return option(cfg, "morning", [])
+
+
+def morning(extended, ctx):
+    """Morning band: the instruments of ``[normalize] morning`` that have a value, in that order, six at most,
+    never one of the 12 of the table (0.2 rule)."""
+    items, out = {item["instrument"]: item for item in extended}, []
+    for code in morning_codes(ctx.cfg):
+        spec, item = instrument_spec(code, ctx.cfg), items.get(code)
+        if spec is None or _tracked_instrument(spec["label"]):
+            ctx.reject("bande du matin", "instrument inconnu ou du tableau", code)
+        elif item is not None and item.get("value") is not None:
+            out.append(_morning_item(item, spec))
+    if len(out) > MAX_MORNING:
+        ctx.info.append(str(len(out) - MAX_MORNING) + " instruments au-delà des " + str(MAX_MORNING)
+                        + " de la bande du matin")
+    return out[:MAX_MORNING]

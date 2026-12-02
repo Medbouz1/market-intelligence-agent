@@ -13,6 +13,10 @@ from .schema_v2 import find_advice
 
 BUNDLE_VERSION = "1"
 ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+CONTRACT_MONTH = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
+IN_SESSION = ("spot", "future_last", "intraday")     # an edition's value of these types is not a daily close
+CLOSES_OF = {"intraday": "close"}                    # an index level in session is compared with its closes
+_EXAMPLES = 3                                        # details shown for one reason of the stage note
 
 
 # --- configuration ------------------------------------------------------------------
@@ -31,7 +35,7 @@ def option(cfg, key, default):
     return cfg.get("normalize", {}).get(key, default)
 
 
-# --- context and documents -------------------------------------------------------------
+# --- context ----------------------------------------------------------------------------
 
 @dataclass
 class Context:
@@ -41,26 +45,51 @@ class Context:
     documents: dict                                  # sha256 -> document
     collectors: list
     history: dict
+    store: object = None                             # raw store, to read the archived series
+    older: list = field(default_factory=list)        # [(older bundle, {sha256: document})], newest first
+    pages: int = 0                                   # documents read by this run
+    archived: dict = field(default_factory=dict)     # code -> archived daily series of the bundle
     cited: list = field(default_factory=list)        # sha256 of the documents that found something, in order
     publications: dict = field(default_factory=dict)  # sha256 -> (published_at, precision) of each item, or None
-    notes: list = field(default_factory=list)        # what could not be used, and why
-    info: list = field(default_factory=list)         # what was left out by a cap (nothing wrong with it)
+    notes: dict = field(default_factory=dict)        # (what, why) -> what could not be used
+    info: list = field(default_factory=list)         # what was left out with nothing wrong with it
     log: list = field(default_factory=list)          # entries added to the collection log (stale)
     rejected: dict = field(default_factory=dict)     # code -> reasons of unused observations
+    cache: dict = field(default_factory=dict)        # read once (calendar of the older bundles)
 
     @property
     def day(self):
         return self.cutoff.astimezone(PARIS).date()
 
-    def cite(self, document, published_at=None, precision=None):
-        """Source id of a document that founds an item published at ``published_at`` (None when unknown)."""
+    def cite(self, document, published_at=None, precision=None, weak=False):
+        """Source id of a document that founds an item published at ``published_at`` (None when unknown);
+        ``weak``: the calendar, whose citation neither dates nor undates the document."""
         sha = document["sha256"]
+        self.documents.setdefault(sha, document)     # a document of an older bundle
         if sha not in self.cited:
             self.cited.append(sha)
-        known = (published_at, precision) if published_at and precision in ("exact", "date") else None
-        self.publications.setdefault(sha, []).append(known)
+        if not weak:
+            known = (published_at, precision) if published_at and precision in ("exact", "date") else None
+            self.publications.setdefault(sha, []).append(known)
         return source_id(document)
 
+    def reject(self, what, why, detail=None):
+        """Keep the trace of something that could not be used (note of the normalize stage)."""
+        self.notes.setdefault((what, why), []).append(detail)
+
+    def stage_note(self):
+        """« communiqués écartés (2) : source non officielle : titre, titre ; … », None without anything to say."""
+        parts = []
+        for (what, why), details in self.notes.items():
+            named = [safe_text(d, 80) for d in details if d]
+            text = what + " (" + str(len(details)) + ") : " + why
+            if named:
+                text += " : " + ", ".join(named[:_EXAMPLES]) + (", …" if len(named) > _EXAMPLES else "")
+            parts.append(text)
+        return " ; ".join(parts + self.info) or None
+
+
+# --- texts and values ----------------------------------------------------------------------
 
 def is_text(value):
     return isinstance(value, str) and value.strip() != ""
@@ -80,6 +109,29 @@ def safe_text(text, limit=200):
     text = " ".join(str(text).split())[:limit]
     return "détail retiré (formulation interdite)" if find_advice(text) else text
 
+
+def business_days(start, end):
+    """Weekdays after ``start`` up to ``end`` included (dates or ISO dates)."""
+    start, end = (date.fromisoformat(d) if isinstance(d, str) else d for d in (start, end))
+    return sum(1 for n in range((end - start).days) if (end - timedelta(days=n)).weekday() < 5)
+
+
+def next_business_day(day, count=1):
+    """The ``count``-th weekday after ``day`` (public holidays are not known)."""
+    for _ in range(count):
+        day += timedelta(days=1)
+        while day.weekday() >= 5:
+            day += timedelta(days=1)
+    return day
+
+
+def month_of(contract):
+    """Contract month « AAAA-MM » of an observation or a series, or None."""
+    month = contract.get("month") if isinstance(contract, dict) else None
+    return month if isinstance(month, str) and CONTRACT_MONTH.fullmatch(month) else None
+
+
+# --- documents and sources -------------------------------------------------------------------
 
 def source_id(document):
     """``<source_id>-<8 hex>``: one snapshot source per document."""
@@ -161,6 +213,8 @@ def cited_sources(ctx):
     return out
 
 
+# --- building the context ----------------------------------------------------------------------
+
 def _previous_business_morning(cutoff):
     day = cutoff.astimezone(PARIS).date() - timedelta(days=1)
     while day.weekday() >= 5:
@@ -168,7 +222,17 @@ def _previous_business_morning(cutoff):
     return datetime(day.year, day.month, day.day, 8, tzinfo=PARIS)
 
 
-def build_context(bundle, cfg, history, period_start):
+def _older(bundles, cutoff):
+    """[(bundle, its documents)] of the bundles of earlier editions, newest first; any other is left out, so
+    that nothing collected after the cutoff can be read."""
+    out = []
+    for bundle in bundles or ():
+        if bundle.get("bundle_version") == BUNDLE_VERSION and parse_time(bundle["edition"]["asof"]) < cutoff:
+            out.append((bundle, {doc["sha256"]: doc for doc in bundle.get("documents") or []}))
+    return sorted(out, key=lambda pair: parse_time(pair[0]["edition"]["asof"]), reverse=True)
+
+
+def build_context(bundle, cfg, history=None, period_start=None, store=None, previous_bundles=()):
     if bundle.get("bundle_version") != BUNDLE_VERSION:
         raise ValueError("Version de bundle inconnue : " + repr(bundle.get("bundle_version")))
     edition = bundle["edition"]
@@ -183,4 +247,4 @@ def build_context(bundle, cfg, history, period_start):
         raise ValueError("Début de période postérieur à l'heure d'arrêt : " + str(period_start))
     documents = {doc["sha256"]: doc for doc in bundle.get("documents") or []}
     return Context(edition_config(cfg), cutoff, period_start, documents, bundle.get("collectors") or [],
-                   history or {})
+                   history or {}, store=store, older=_older(previous_bundles, cutoff), pages=len(documents))

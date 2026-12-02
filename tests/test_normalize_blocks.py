@@ -155,7 +155,7 @@ class TestCalendar(unittest.TestCase):
         titles = [e["title"] for e in s["events"] + s["agenda"]]
         self.assertEqual(len(titles), 4)
         self.assertFalse([t for t in titles if "passé" in t or "hier" in t or "loin" in t])
-        cfg = deep_merge(CFG, {"normalize": {"calendar_days": 20}})
+        cfg = deep_merge(CFG, {"normalize": {"calendar": {"days": 20}}})
         self.assertTrue([e for e in run(data, cfg=cfg)["events"] if "loin" in e["title"]])
 
     def test_today_without_a_time_is_kept(self):
@@ -280,7 +280,7 @@ class TestProduction(unittest.TestCase):
         data["collectors"][3].update(status="failed", errors=["HTTP 503"])
         st = stage(run(data), "collect")
         self.assertEqual(st["status"], "partial")
-        self.assertIn("ecb_fx", st["note"])
+        self.assertIn("BCE fictive", st["note"])
         self.assertIn("HTTP 503", st["note"])
         for key in ("documents", "observations", "checks", "headlines", "calendar", "statistics"):
             data[key] = []
@@ -296,16 +296,16 @@ class TestProduction(unittest.TestCase):
         data["collectors"][4].update(status="partial", critical=True)              # boe_gilts, source BOE
         self.assertEqual(missing(run(data), "sources"), [])
         data["collectors"][4].update(status="failed")
-        self.assertEqual(missing(run(data), "sources")[0]["items"], ["boe_gilts"])
+        self.assertEqual(missing(run(data), "sources")[0]["items"], ["Banque d'Angleterre fictive"])
         data["collectors"][4].update(critical=False)
         self.assertEqual(missing(run(data), "sources"), [])
         for name in ("boe_gilts", "BOE"):
             s = run(data, cfg=deep_merge(CFG, {"collect": {"critical_sources": [name]}}))
-            self.assertEqual(missing(s, "sources"), [{"block": "sources", "items": ["boe_gilts"],
+            self.assertEqual(missing(s, "sources"), [{"block": "sources", "items": ["Banque d'Angleterre fictive"],
                                                       "reason": "source_unavailable"}])
 
     def test_written_blocks_are_not_produced(self):
-        self.assertFalse({"diagnostic", "summary", "macro", "risks", "key_event", "morning", "watchlist"} & set(run()))
+        self.assertFalse({"diagnostic", "summary", "macro", "risks", "key_event", "watchlist"} & set(run()))
 
     def test_empty_bundle(self):
         data = bundle()
