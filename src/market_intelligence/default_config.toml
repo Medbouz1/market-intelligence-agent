@@ -1504,3 +1504,205 @@ exclude_urls = ["/live/", "/live-", "livecoverage", "/video/"]
 "Basic Materials" = "Matériaux de base"
 "Utilities" = "Services aux collectivités"
 "Real Estate" = "Immobilier"
+
+# ---------------------------------------------------------------------------
+# EQUITY RESEARCH (market-intelligence-equity) : étude d'une société cotée, méthode docs/EQUITY_RESEARCH.md.
+# La note (BUY, HOLD, SELL) sort de ces paramètres et de rien d'autre ; ils sont imprimés dans le rapport.
+# Ni conseil personnalisé, ni ordre. Changer un paramètre qui touche la note, c'est changer la méthode.
+[equity]
+output_dir = "equity"                  # <root>/equity/<TITRE>/<date>/ : hors git (un .gitignore y est écrit)
+raw_dir = "raw"
+history_dir = "history"                # taux officiels déjà enregistrés par la newsletter
+ledger_dir = "ledger"                  # registre des notes : equity_ratings.jsonl
+ai_calls_dir = "ai_calls"
+max_minutes = 45                       # verrou d'une étude, au-delà périmé
+price_period = "10y"
+min_sessions = 260                     # en dessous, les mesures sur un an ne sont pas calculées
+max_peers = 5
+peer_candidates = 12                   # fiches lues pour choisir les pairs
+peers_per_region = 3
+max_rate_age_days = 10                 # taux sans risque plus ancien : refusé
+annual_lag_days = 90                   # mode rétrospectif : délai de publication supposé des comptes
+quarterly_lag_days = 60
+
+[equity.yahoo]
+max_workers = 4
+min_interval_s = 0.1
+timeout_s = 20
+retries = 3
+backoff_s = 3
+budget_s = 600
+cache_dir = ""
+
+# Heure de clôture par fuseau de la place (la dernière clôture utilisée est celle d'une séance terminée).
+[equity.sessions]
+default = "18:00"
+"America/New_York" = "16:00"
+"America/Toronto" = "16:00"
+"Europe/London" = "16:35"
+"Europe/Dublin" = "16:35"
+"Europe/Lisbon" = "16:35"
+"Europe/Paris" = "17:35"
+"Europe/Amsterdam" = "17:35"
+"Europe/Brussels" = "17:35"
+"Europe/Berlin" = "17:35"
+"Europe/Madrid" = "17:35"
+"Europe/Rome" = "17:35"
+"Europe/Milan" = "17:35"
+"Europe/Zurich" = "17:35"
+"Europe/Vienna" = "17:35"
+"Europe/Stockholm" = "17:30"
+"Europe/Copenhagen" = "17:00"
+"Europe/Oslo" = "16:25"
+"Europe/Helsinki" = "18:30"
+"Asia/Tokyo" = "15:30"
+"Asia/Hong_Kong" = "16:10"
+
+# Cours cotés en sous-unité : devise, facteur.
+[equity.minor_units]
+GBp = ["GBP", 0.01]
+GBX = ["GBP", 0.01]
+ZAc = ["ZAR", 0.01]
+ILA = ["ILS", 0.01]
+
+# Région de cotation : fuseaux, indice de référence, pays où chercher les pairs dans l'industrie de Yahoo.
+[equity.regions.us]
+zones = ["America/New_York", "America/Chicago"]
+benchmark = "^GSPC"
+benchmark_label = "S&P 500"
+peer_regions = ["US"]
+
+[equity.regions.us.sector_etf]
+technology = "XLK"
+communication-services = "XLC"
+consumer-cyclical = "XLY"
+consumer-defensive = "XLP"
+energy = "XLE"
+financial-services = "XLF"
+healthcare = "XLV"
+industrials = "XLI"
+basic-materials = "XLB"
+real-estate = "XLRE"
+utilities = "XLU"
+
+[equity.regions.us.industry_etf]
+semiconductors = "SOXX"
+semiconductor-equipment-materials = "SOXX"
+software-application = "IGV"
+software-infrastructure = "IGV"
+biotechnology = "XBI"
+banks-regional = "KRE"
+banks-diversified = "KBE"
+aerospace-defense = "ITA"
+
+[equity.regions.eu]
+zones = ["Europe/"]
+benchmark = "^STOXX"
+benchmark_label = "STOXX Europe 600"
+peer_regions = ["FR", "DE", "GB", "IT", "ES", "SE", "FI", "DK"]   # CH, NL, BE : Yahoo rend la liste américaine
+
+[equity.regions.eu.sector_etf]
+technology = "EXV3.DE"
+communication-services = "EXV2.DE"
+consumer-cyclical = "EXH7.DE"
+consumer-defensive = "EXH3.DE"
+energy = "EXH1.DE"
+financial-services = "EXH2.DE"
+healthcare = "EXV4.DE"
+industrials = "EXH4.DE"
+basic-materials = "EXV7.DE"
+real-estate = "EXI5.DE"
+utilities = "EXH9.DE"
+
+[equity.regions.eu.industry_etf]
+banks-regional = "EXV1.DE"
+banks-diversified = "EXV1.DE"
+insurance-diversified = "EXH5.DE"
+insurance-life = "EXH5.DE"
+insurance-property-casualty = "EXH5.DE"
+insurance-reinsurance = "EXH5.DE"
+auto-manufacturers = "EXV5.DE"
+auto-parts = "EXV5.DE"
+luxury-goods = "EXH7.DE"
+engineering-construction = "EXV8.DE"
+building-materials = "EXV8.DE"
+steel = "EXV6.DE"
+other-industrial-metals-mining = "EXV6.DE"
+telecom-services = "EXV2.DE"
+
+[equity.regions.jp]
+zones = ["Asia/Tokyo"]
+benchmark = "^N225"
+benchmark_label = "Nikkei 225"
+peer_regions = ["JP"]
+
+[equity.regions.other]
+zones = []
+benchmark = "^GSPC"
+benchmark_label = "S&P 500"
+peer_regions = ["US"]
+
+# Pairs imposés pour un titre (« TITRE » = ["PAIR1", ...]) ; sinon l'argument --peers, sinon l'industrie de Yahoo.
+[equity.peers]
+
+# Type de société d'après l'industrie de Yahoo. Banques et assureurs : ni valeur d'entreprise ni flux disponibles.
+[equity.kinds]
+bank = ["banks-diversified", "banks-regional", "mortgage-finance"]
+insurer = ["insurance-diversified", "insurance-life", "insurance-property-casualty", "insurance-reinsurance", "insurance-specialty"]
+financial = ["capital-markets", "credit-services", "financial-conglomerates"]
+reit_prefix = "reit-"
+
+# Taux sans risque, prime de risque actions et croissance à long terme par devise de cotation. Le taux vient de
+# l'historique de la newsletter, sinon du collecteur officiel, sinon (dollar) de ^TNX. Les primes et les
+# croissances sont des HYPOTHÈSES de la méthode : inflation visée et croissance réelle modeste ; la prime est plus
+# forte en euro parce que le Bund est moins rémunéré que la moyenne des emprunts d'État de la zone.
+[equity.currencies.USD]
+rate = "UST 10Y"
+collector = "ust_par_yield"
+fallback = "^TNX"
+erp = 0.045
+terminal_growth = 0.025
+
+[equity.currencies.EUR]
+rate = "Bund 10Y"
+collector = "bundesbank"
+erp = 0.055
+terminal_growth = 0.020
+
+[equity.currencies.GBP]
+rate = "Gilt 10Y"
+collector = "boe_gilts"
+erp = 0.050
+terminal_growth = 0.020
+
+[equity.currencies.JPY]
+rate = "JGB 10Y"
+collector = "mof_jgb"
+erp = 0.060
+terminal_growth = 0.010
+
+# Devise sans taux officiel collecté : celui de « proxy », signalé, la confiance baisse.
+[equity.currencies.CHF]
+proxy = "EUR"
+
+[equity.currencies.DKK]
+proxy = "EUR"
+
+[equity.currencies.SEK]
+proxy = "EUR"
+
+[equity.currencies.NOK]
+proxy = "EUR"
+
+[equity.currencies.default]
+proxy = "USD"
+
+# Contrôles d'unités et de cohérence : écarts relatifs signalés, et au-delà desquels l'étude s'arrête.
+[equity.checks]
+marketcap_warning = 0.03
+marketcap_blocking = 0.25
+revenue_warning = 0.05
+consensus_base_warning = 0.05
+consensus_base_shift = 0.03            # écart au-delà duquel on cherche un décalage d'exercice
+stale_statement_days = 220
+thin_consensus = 3                     # moins d'analystes : consensus mince
