@@ -4,7 +4,7 @@
 
 > **Deux voies (décision du propriétaire, 2 décembre 2026).** L'édition quotidienne lit, par des collecteurs, les sources marquées « lue par le collecteur » et Yahoo Finance par yfinance ([docs/YAHOO_FINANCE.md](docs/YAHOO_FINANCE.md)). L'ancienne voie (édition manuelle) lit des pages à l'écran selon [la méthode éditoriale](docs/METHODE_WEB_DU_VENDREDI.md). Les deux ne citent que ce qui a été réellement lu.
 
-> **Ce qui reste exclu pour les deux voies :** API FRED, SEC ou Reuters ; clé, compte, abonnement ; contournement de paywall ; ouverture par un programme ou un assistant de stoxx.com, nasdaq.com, live.euronext.com et cmegroup.com, dont les conditions l'interdisent ([docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) §3 et §5). Les lignes de ce registre qui nomment ces sites disent qui administre la donnée. Elles n'autorisent pas à les ouvrir.
+> **Ce qui reste exclu les sources qui exige un paiement : abonnement payant, clé API payante, palier payant, licence achetée uniquement et uniquement.
 
 > La présence d'une source ci-dessous ne signifie ni qu'elle a été consultée pour un rapport donné, ni que le dépôt possède une licence, un abonnement ou des droits de redistribution. Les URL ajoutées le 1er décembre 2026 (univers étendu, consensus) sont « à vérifier avant usage » jusqu'à leur première consultation réelle.
 
