@@ -5,6 +5,7 @@ from test_ai_support import config
 from market_intelligence.ai import categories as c
 from market_intelligence.ai import grounding, prose
 from market_intelligence.ai.router import ADVICE, GROUNDING, INVALID
+from market_intelligence.yahoo.constituents import members
 
 CFG = config()
 
@@ -14,6 +15,11 @@ def reasons(text, **kw):
 
 
 class AdviceTest(unittest.TestCase):
+    def test_no_member_of_the_followed_indices_reads_like_advice(self):
+        names = {member["name"] for index in members(CFG).values() for member in index.values()}
+        self.assertIn("Best Buy", names)
+        self.assertEqual([name for name in sorted(names) if prose.advice_word(name)], [])
+
     def test_the_name_of_a_listed_company_is_not_advice(self):
         self.assertIsNone(prose.advice_word("Best Buy relève ses prévisions annuelles."))
         for text in ("Best Buy : buy", "A best buy for investors.", "BEST BUY", "Acheter Best Buy."):
