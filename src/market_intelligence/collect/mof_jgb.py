@@ -1,8 +1,8 @@
 """Japan Ministry of Finance: JGB yields on a constant maturity basis (CSV, current month and history).
 
-Curve formed on the JSDA reference prices of 15:00 Tokyo; published the next business day at 9:30 Tokyo
-(week-ends skipped; Japanese holidays are not known, the publication date is then a day early). The last
-row of the current month is dated by the Last-Modified time of the file.
+Curve formed on the JSDA reference prices of 15:00 Tokyo; published the next business day at 9:30 Tokyo: the
+next weekday, or the next date of the files when it is later (Japanese holidays). The last row of the current
+month is dated by the Last-Modified time of the file.
 """
 from __future__ import annotations
 
@@ -37,11 +37,11 @@ def _columns(text, wanted):
     raise ValueError("en-tête du fichier des taux JGB introuvable")
 
 
-def _published(day, last, modified):
-    """(moment the yields were public, True when the file gives the time)."""
+def _published(day, last, modified, following):
+    """(moment the yields were public, True when the file gives the time); ``following``: next date of the files."""
     if day == last and modified is not None and day < modified.astimezone(TOKYO).date() <= day + timedelta(days=7):
         return modified, True
-    return datetime.combine(next_business_day(day), _PUBLISHED, TOKYO), False
+    return datetime.combine(max(next_business_day(day), following), _PUBLISHED, TOKYO), False
 
 
 def parse(body, settings, *, request=None, content_type="", headers=None, asof, state=None):
@@ -50,11 +50,14 @@ def parse(body, settings, *, request=None, content_type="", headers=None, asof, 
     rows = [(date(*(int(part) for part in row.groups())), row.group(0)) for row in _ROW.finditer(text)]
     oldest, last = history_start(settings, asof), max((day for day, _ in rows), default=None)
     modified = last_modified(headers) if request is not None and request.role == "current" else None
+    state = {} if state is None else state
+    days = state["days"] = sorted({day for day, _ in rows} | set(state.get("days", ())))
+    following = dict(zip(days, days[1:]))
     for day, line in rows:
         if day < oldest:
             continue
         cells = next(csv.reader([line]))
-        known_at, exact = _published(day, last, modified)
+        known_at, exact = _published(day, last, modified, following.get(day, day))
         for instrument, index in columns.items():
             if index >= len(cells) or number_or_none(cells[index]) is None:
                 continue

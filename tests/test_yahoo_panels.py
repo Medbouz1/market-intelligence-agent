@@ -176,7 +176,7 @@ class TestPanels(unittest.TestCase):
                     "close_time": "16:00", "contract": None, "sector": None, "index": "Fictif 4", "collector": "yahoo"}
         self.assertEqual({k: entry[k] for k in expected}, expected)
         self.assertEqual(entry["coverage"], {"date": LAST, "members": 4, "covered": 4, "pct": 100.0, "partial": False,
-                                             "missing": [], "list_date": "2029-12-15"})
+                                             "missing": [], "list_date": "2029-12-15", "list_note": None})
         self.assertEqual(out.errors, [])
 
     def test_the_document_names_the_list_and_the_coverage(self):
@@ -228,6 +228,15 @@ class TestPanels(unittest.TestCase):
     def test_an_old_list_is_noted(self):
         out, _store, _client = self.run_panels(self.quotes(), max_list_age_days=10)
         self.assertTrue(any("15/12/2029" in note for note in out.notes))
+
+    def test_a_list_read_after_the_cutoff_is_kept_and_said(self):
+        late = "liste des membres lue le 11/01/2030, après l'heure d'arrêt"
+        for day, note in (("2030-01-10", None), ("2030-01-11", late)):
+            configuration = panel_cfg(folder(self, LISTING.replace("2029-12-15", day)))
+            archive = Archive(MemoryStore(), "YAHOO", "yahoo", "x")
+            out = panels.collect(configuration, FakeClient(self.quotes()), archive, ASOF, lambda: NOW)
+            self.assertEqual([e["coverage"]["list_note"] for e in out.series], [note, note])
+            self.assertEqual(out.notes, ["Fictif 4 : " + late] if note else [])
 
     def test_history_is_cut_to_the_configured_depth(self):
         out, store, _client = self.run_panels(self.quotes(), history_days=15)

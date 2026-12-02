@@ -287,7 +287,7 @@ Un bloc ajouté plus tard est couvert d'office : toute clé `source_id` ou `sour
 | `published` : qualité | source de la valeur réalisée non officielle ; `previous` absent | A |
 | `upcoming` | `actual` nul, aucune `reaction`, `interpretation` seulement `hypothesis` ; `scheduled_at` ISO s'il est présent | B |
 | `consensus` | objet ; `value` numérique ; `source_id` connue ; `range` [bas, haut] qui contient la valeur | B |
-| `consensus.asof` | absent, postérieur à la publication, ou (publication à venir) postérieur au cutoff | A |
+| `consensus.asof` | absent, postérieur à la publication, ou (publication à venir) postérieur au cutoff (pipeline automatique : à la fin de la collecte, deux heures après le cutoff au plus) | A |
 | `consensus.source_id` | source lue en résumé : surprise à confirmer | A |
 | `priced_in`, `reaction`, `interpretation` | objets avec texte et sources connues (une interprétation `hypothesis` peut n'en avoir aucune) ; `interpretation.kind` ∈ `interpretation`, `hypothesis` | B |
 | Précision | valeur plus précise que `decimals` : arrondie à l'affichage et dans les écarts | A |

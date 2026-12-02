@@ -58,7 +58,7 @@ def _release_issue(stat, document, ctx):
         released = parse_time(stat.get("released_at"))
     except ValueError:
         return "heure de publication inconnue"
-    if not ctx.period_start < released <= ctx.cutoff or item_late(stat, ctx.cutoff):
+    if not ctx.period_start <= released < ctx.cutoff or item_late(stat, ctx.cutoff):
         return ""
     return "document publié après l'heure d'arrêt" if published_late(document, ctx.cutoff) else None
 
@@ -112,7 +112,7 @@ def _headline_key(entry, ctx):
         inside = ctx.period_start.astimezone(PARIS).date() <= day < ctx.day
         return (day.isoformat(), 0.0) if inside else None
     moment = parse_time(entry.get("published_at"))
-    inside = ctx.period_start < moment <= ctx.cutoff and not entry.get("after_cutoff")
+    inside = ctx.period_start <= moment < ctx.cutoff and not entry.get("after_cutoff")
     return (moment.astimezone(PARIS).date().isoformat(), moment.timestamp()) if inside else None
 
 

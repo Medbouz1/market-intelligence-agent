@@ -39,7 +39,7 @@ class TestEconomic(unittest.TestCase):
         out, store, _archive = run([event("CPI YY, NSA", actual=3.1, last=2.9, revised=None)])
         found = entries(out)[0]
         expected = {"kind": "economic", "title": "CPI YY, NSA", "label": "Inflation (CPI), variation annuelle",
-                    "zone": "États-Unis", "region": "US", "event_id": "US-CPI-YOY|2029-12", "period": "2029-12",
+                    "zone": "États-Unis", "region": "US", "event_id": "US-CPI-YOY|2029-12|2030-01-09", "period": "2029-12",
                     "unit": "%", "decimals": 1, "importance": "high", "actual": 3.1, "expected": None, "previous": 2.9,
                     "revised": None, "start": "2030-01-09T14:30:00+01:00", "time_verified": True,
                     "publisher": "Yahoo Finance", "collector": "yahoo", "lang": "en",
@@ -68,8 +68,10 @@ class TestEconomic(unittest.TestCase):
         self.assertNotIn(";2.7;", text)
         self.assertIn("# retirees;1 publication(s) postérieure(s) à l'arrêt, sans leurs valeurs\n", text)
 
-    def test_an_event_at_the_cutoff_is_published(self):
-        found = entries(run([event("CPI YY, NSA", at=utc(2030, 1, 10, 7, 0), actual=3.1)])[0])[0]
+    def test_a_figure_at_the_cutoff_is_not_known(self):
+        found = entries(run([event("CPI YY, NSA", at=utc(2030, 1, 10, 7, 0), actual=3.1, revised=2.7)])[0])[0]
+        self.assertEqual((found["actual"], found["revised"]), (None, None))
+        found = entries(run([event("CPI YY, NSA", at=utc(2030, 1, 10, 6, 59), actual=3.1)])[0])[0]
         self.assertEqual(found["actual"], 3.1)
 
     def test_midnight_is_an_unknown_time(self):
@@ -85,6 +87,12 @@ class TestEconomic(unittest.TestCase):
         out, _store, _archive = run([event("Trade Balance USD", "CN", utc(2030, 1, day)) for day in (14, 12, 13)])
         found = entries(out)
         self.assertEqual([(e["date"], e.get("date_end")) for e in found], [("2030-01-12", "2030-01-14")])
+
+    def test_flash_and_final_of_one_month_are_two_events(self):
+        found = entries(run([event("HCOB Comp Final PMI", "EU", utc(2030, 1, 15, 9), "Jan", last=51.4),
+                             event("HCOB Comp Flash PMI *", "EU", utc(2030, 1, 9, 9), "Jan", actual=51.4)])[0])
+        self.assertEqual([(e["event_id"], e["actual"]) for e in found],
+                         [("EZ-PMI|2030-01|2030-01-09", 51.4), ("EZ-PMI|2030-01|2030-01-15", None)])
 
     def test_a_zero_is_a_figure_for_a_change_and_a_hole_for_a_level(self):
         found = {e["title"]: e for e in entries(run([event("CPI MM, SA", actual=0.0, last=0.0),

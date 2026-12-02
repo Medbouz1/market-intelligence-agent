@@ -171,15 +171,21 @@ def _check_range(bounds, value, where):
         raise ValueError(where + " : consensus : fourchette (range) incohérente, bas ≤ consensus ≤ haut attendu")
 
 
+def last_reading(cutoff):
+    """Latest time at which the collection may read an upcoming consensus; later, the edition is « reconstituée »."""
+    from .view_final import LATE_COLLECTION          # not at import time: the collection does not load the display
+    return cutoff + LATE_COLLECTION
+
+
 def _reading_end(data, cutoff):
-    """Latest time at which an upcoming consensus may be read: the cutoff, or the end of the collection in the
-    automated pipeline, which starts at the cutoff."""
+    """Latest time at which an upcoming consensus may be read: the cutoff, or the end of the collection (up to
+    ``last_reading``) in the automated pipeline, which starts at the cutoff."""
     edition = data.get("edition") if isinstance(data.get("edition"), dict) else {}
     production, collection = edition.get("production"), edition.get("collection")
     if not (isinstance(production, dict) and production.get("pipeline") == "automated" and isinstance(collection, dict)):
         return cutoff
     try:
-        return max(cutoff, parse_time(collection["ended_at"]))
+        return max(cutoff, min(parse_time(collection["ended_at"]), last_reading(cutoff)))
     except (KeyError, TypeError, ValueError, AttributeError):       # the edition checks say why
         return cutoff
 

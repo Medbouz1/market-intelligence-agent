@@ -263,6 +263,18 @@ class MofTest(ProofMixin, unittest.TestCase):
                   if i.data["observed_at"].startswith("2026-11-27")][0]
         self.assertEqual(friday.known_at.date().isoformat(), "2026-11-30")
 
+    def test_publication_waits_for_the_end_of_japanese_holidays(self):
+        """The next date of the two files when it is later than the next weekday: 23 November, end of the year."""
+        def known(day, role, state, *dates):
+            text = "Date,1Y,2Y,10Y,30Y\n" + "".join(d + ",1,1,2,3\n" for d in dates)
+            parsed = mof_jgb.parse(text.encode(), settings("mof_jgb"), request=Request("https://x", role=role),
+                                   asof=ASOF, state=state)
+            return next(i.known_at.date().isoformat() for i in parsed.items if i.data["observed_at"].startswith(day))
+        state = {}
+        self.assertEqual(known("2026-11-20", "current", {}, "2026/11/20", "2026/11/24"), "2026-11-24")
+        self.assertEqual(known("2027-01-04", "current", state, "2027/1/4"), "2027-01-05")
+        self.assertEqual(known("2026-12-30", "history", state, "2026/12/29", "2026/12/30"), "2027-01-04")
+
     def test_the_file_time_dates_the_last_row_of_the_current_month_only(self):
         headers = {"last-modified": "Tue, 01 Dec 2026 23:30:17 GMT"}
         item = latest(self.parse("mof_jgbcme.csv", headers=headers), "JGB 10Y")

@@ -26,6 +26,8 @@ Ce document fixe les formats échangés entre les étapes de l'[architecture cib
 **Heure d'arrêt et collecte.**
 - Dans la chaîne automatique, l'exécution démarre à l'heure d'arrêt (8h00, heure de Paris). La collecte a donc lieu après `edition.asof`, et `retrieved_at` est postérieur à l'arrêt. C'est normal.
 - Le point-in-time repose sur `published_at` et `asof`, jamais sur `retrieved_at`.
+- La période est [début, arrêt[ : une publication prévue à l'heure d'arrêt exacte est à venir dans l'édition du jour, publiée dans la suivante.
+- Un consensus à venir lu par la collecte compte s'il l'a été deux heures au plus après l'arrêt (limite de l'« édition reconstituée ») ; sinon, la dernière lecture d'un bundle antérieur faite avant l'arrêt.
 - Le code actuel ajoute l'avertissement « recherche terminée après le cutoff » à toute édition dont la collecte finit après l'arrêt (`provenance.check_edition`). Il sera adapté pour `pipeline = "automated"` (phase 2).
 
 **Identifiants.**

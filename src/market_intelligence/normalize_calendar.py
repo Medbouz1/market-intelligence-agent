@@ -4,9 +4,10 @@ The official calendars give dates; an aggregator gives dates, Paris times and fi
 ``expected``, ``previous``, ``revised``). Labels, importance and units are those a line carries, else those of
 ``[normalize.calendar] rules``, else those of the aggregator's table (``[yahoo.calendar] indicators``). Rules:
 - a time is marked verified only when the source gives it; a release needs one;
+- the period is [its start, cutoff): a figure due at the cutoff is to come, and published in the next edition;
 - the official statistic wins over the aggregator for the realised value;
-- a consensus counts only when it was archived before the release: the newest bundle read before it, this
-  one or an older one, with its reading time.
+- a consensus counts only when it was archived before the release: the newest bundle read before it, this one
+  (read two hours after the cutoff at most) or an older one (read before the cutoff), with its reading time.
 Called by ``normalize``.
 """
 from __future__ import annotations
@@ -19,7 +20,7 @@ from decimal import Decimal
 
 from .engine import parse_time
 from .fmt import PARIS, hour_text, number, to_paris
-from .macro import IMPORTANCE, MAX_DECIMALS
+from .macro import IMPORTANCE, MAX_DECIMALS, last_reading
 from .normalize_base import ISO_DAY, find_document, is_finite, is_text, next_business_day, option, statistic_tables
 from .schema_v2 import MAX_AGENDA, find_advice
 
@@ -185,9 +186,11 @@ def event_time(raw):
 
 
 def identity(raw, zone, day):
-    """What names one event in every bundle: its ``event_id``, else zone, title, period and day."""
+    """What names one event in every bundle: its ``event_id`` and its day (the oldest bundles have an id without it),
+    else zone, title, period and day."""
     if is_text(raw.get("event_id")):
-        return raw["event_id"].strip()
+        ident, day = raw["event_id"].strip(), day.isoformat()
+        return ident if ident.endswith(day) else ident + "|" + day
     return "|".join((zone or "", clean(raw["title"]).casefold(), _period(raw), day.isoformat()))
 
 
@@ -304,7 +307,7 @@ def _chronological(item):
 
 
 def _coming(entry, ctx, last):
-    future = entry.moment > ctx.cutoff if entry.moment else entry.day >= ctx.day
+    future = entry.moment >= ctx.cutoff if entry.moment else entry.day >= ctx.day
     return future and entry.day <= last and (entry.official or entry.importance != "low")
 
 
@@ -351,17 +354,19 @@ def _older_lines(ctx):
 
 
 def _versions(entry, ctx):
-    """[(document, calendar line)] of the same event, the newest reading first: this bundle, then the older ones."""
-    yield entry.document, entry.raw
+    """[(document, calendar line, latest reading accepted)] of the same event, the newest reading first: this bundle,
+    then the older ones."""
+    yield entry.document, entry.raw, last_reading(ctx.cutoff)
     for lines in _older_lines(ctx):
         if entry.identity in lines:
-            yield lines[entry.identity]
+            yield *lines[entry.identity], ctx.cutoff
 
 
 def consensus(entry, moment, ctx, weak=False):
     """Expected figure of the newest reading archived before ``moment``, with its source and reading time, or None."""
-    for document, raw in _versions(entry, ctx):
-        if is_finite(raw.get("expected")) and parse_time(document["retrieved_at"]) < moment:
+    for document, raw, limit in _versions(entry, ctx):
+        read = parse_time(document["retrieved_at"])
+        if is_finite(raw.get("expected")) and read < moment and read <= limit:
             return {"value": raw["expected"], "source_id": ctx.cite(document, weak=weak),
                     "asof": document["retrieved_at"]}
     return None
@@ -387,10 +392,10 @@ def _status(entry, ctx, last):
     """published, upcoming or None (no time, out of the window, nothing to show)."""
     if entry.moment is None:
         return None
-    if ctx.period_start < entry.moment <= ctx.cutoff:
+    if ctx.period_start <= entry.moment < ctx.cutoff:
         return "published" if is_finite(entry.raw.get("actual")) else None
     known = any(is_finite(entry.raw.get(key)) for key in ("expected", "previous"))
-    return "upcoming" if entry.moment > ctx.cutoff and entry.day <= last and known else None
+    return "upcoming" if entry.moment >= ctx.cutoff and entry.day <= last and known else None
 
 
 def _release(entry, status, ctx):

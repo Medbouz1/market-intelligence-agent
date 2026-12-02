@@ -303,9 +303,10 @@ class TestUpcoming(CheckCase):
         self.assertWarns(published(consensus=consensus(asof=day)), "consensus daté après la publication")
         self.assertBlocked(published(consensus=consensus(asof="2026-13-40")), "consensus : asof")
 
-    def automated(self, *releases, pipeline="automated"):
+    def automated(self, *releases, pipeline="automated", start="08:00", end="08:05"):
         """Warnings of an edition whose collection runs from 8:00 to 8:05, the cutoff being 8:00."""
-        edition = {"collection": {"started_at": "2026-11-16T08:00:00+01:00", "ended_at": "2026-11-16T08:05:00+01:00"},
+        edition = {"collection": {key: "2026-11-16T" + clock + ":00+01:00"
+                                  for key, clock in (("started_at", start), ("ended_at", end))},
                    "production": {"pipeline": pipeline}}
         return macro.check_releases({"edition": edition, "releases": list(releases)}, SOURCES, CUTOFF, CFG)
 
@@ -318,6 +319,13 @@ class TestUpcoming(CheckCase):
 
     def test_automated_pipeline_keeps_the_rule_after_the_collection(self):
         self.assertIn("consensus daté après le cutoff", self.automated(self.read_at("08:06"))[0])
+
+    def test_a_reconstituted_edition_keeps_the_rule(self):
+        """A reading is accepted two hours after the cutoff at most, the limit of the « édition reconstituée »."""
+        self.assertEqual(self.automated(self.read_at("10:00"), start="09:58", end="10:03"), [])
+        for clock, start, end in (("10:01", "09:58", "10:03"), ("15:53", "15:52", "15:54")):
+            warnings = self.automated(self.read_at(clock), start=start, end=end)
+            self.assertIn("consensus daté après le cutoff", warnings[0])
 
     def test_assistant_pipeline_keeps_the_rule(self):
         self.assertIn("consensus daté après le cutoff", self.automated(self.read_at("08:02"), pipeline="assistant")[0])

@@ -51,6 +51,11 @@ class TestCounts(unittest.TestCase):
         self.assertEqual(len(row["source_ids"]), 1)
         json.dumps(row)
 
+    def test_a_list_of_members_read_after_the_cutoff_is_said(self):
+        rows, note = breadth(world(coverage={"list_note": "liste lue le 11/01/2030, après l'heure d'arrêt"}).inputs())
+        self.assertEqual((rows[0]["covered"], note), (5, INDEX + " : liste lue le 11/01/2030, après l'heure d'arrêt"))
+        self.assertIsNone(breadth(world(coverage={"list_note": None}).inputs())[1])
+
     def test_median_of_an_even_number(self):
         row = row_of(world({k: v for k, v in lines().items() if k != "CCC"}))
         self.assertAlmostEqual(row["median_1d"], 0.0)                # between -2 and 2

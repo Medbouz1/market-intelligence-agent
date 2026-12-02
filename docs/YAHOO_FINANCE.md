@@ -28,7 +28,7 @@ Installation : `pip install "market-intelligence-agent[market]"`. Sans yfinance,
 ## 3. Conventions constatées sur les données (2 décembre 2026)
 
 - **Change.** La « clôture » quotidienne de Yahoo pour une paire est le cours du *début* de journée (elle peut sortir de l'intervalle haut-bas). Les journées sont donc recalculées depuis les barres horaires, fin de journée à 17 h New York ; le document le dit et cite celui des barres horaires.
-- **Futures.** La série continue (`CL=F`) mélange les échéances : elle n'est jamais utilisée. Le contrat exact a son propre historique ; sa clôture quotidienne est le règlement. Métaux, gaz, futures sur indices : contrat suivi par Yahoo (`underlyingSymbol`). Brent et WTI (`roll`) : échéance la plus proche non échue, changée 2 jours ouvrés avant son expiration, lue sur Yahoo ; si une échéance plus proche est illisible, rien n'est collecté plutôt que le mois suivant. **Brent = contrat NYMEX BZ (« Last Day Financial »), pas celui de l'ICE** ; `contract.name` et le nom de la série le disent.
+- **Futures.** La série continue (`CL=F`) mélange les échéances : elle n'est jamais utilisée. Le contrat exact a son propre historique ; sa clôture quotidienne est le règlement. Métaux, gaz, futures sur indices : contrat suivi par Yahoo (`underlyingSymbol`). Brent et WTI (`roll`) : échéance la plus proche non échue, changée 2 jours ouvrés avant son expiration, lue sur Yahoo ; si une échéance plus proche est illisible (premier contrat trouvé à plus de 36 jours), rien n'est collecté plutôt que le mois suivant. **Brent = contrat NYMEX BZ (« Last Day Financial »), pas celui de l'ICE** ; `contract.name` et le nom de la série le disent.
 - **Volumes.** Yahoo recopie le volume de la veille sur la dernière séance d'un future : écarté.
 - **Prix.** Nombres en simple précision : arrondis une fois, à l'archivage, à 7 chiffres significatifs et 4 décimales au plus. Ajustés des divisions, pas des dividendes ; la colonne `adj_close` les réinvestit.
 - **Euro Stoxx 50.** Yahoo suit le calendrier suisse : des séances manquent (24 et 31 décembre, Ascension…). Elles sont signalées par comparaison avec le CAC 40 (`peer`).
@@ -40,7 +40,7 @@ Installation : `pip install "market-intelligence-agent[market]"`. Sans yfinance,
 
 Chaque résultat est un CSV (`;`, point décimal, lignes `# clé;valeur` : titre, devise, fuseau, heure de lecture, arrêt). `market_intelligence.series` relit les séries : `load_ohlcv(entry, store, until)` et `load_panel(entry, store, until)`, séances closes à `until` seulement. Un document « journal des appels » liste chaque appel (statut, lignes, durée) ; le journal du bundle regroupe les membres des indices en une ligne.
 
-Clés ajoutées : observation `reference` (clôture précédente du même titre ou contrat, avec sa preuve), `delay_minutes`, `ticker`, `flags` ; série `flags`, `benchmark` ; panneau `coverage` ; agenda `kind` (`economic` ou `earnings`), `label`, `region`, `event_id`, `period`, `unit`, `decimals`, `actual`, `expected`, `previous`, `revised`, `date_end` ; résultats `ticker`, `name`, `timing` (`BMO`, `AMC` ou nul), `eps_estimate`, `marketcap_usd`.
+Clés ajoutées : observation `reference` (clôture précédente du même titre ou contrat, avec sa preuve), `delay_minutes`, `ticker`, `flags` ; série `flags`, `benchmark` ; panneau `coverage` ; agenda `kind` (`economic` ou `earnings`), `label`, `region`, `event_id` (indicateur, période, jour), `period`, `unit`, `decimals`, `actual`, `expected`, `previous`, `revised`, `date_end` ; résultats `ticker`, `name`, `timing` (`BMO`, `AMC` ou nul), `eps_estimate`, `marketcap_usd`.
 
 ## 5. Contrôles
 
@@ -55,7 +55,7 @@ Clés ajoutées : observation `reference` (clôture précédente du même titre 
 
 ## 6. Listes des membres
 
-`src/market_intelligence/data/constituents_*.csv`, tirées de Wikipedia (**CC BY-SA 4.0** ; page, révision, date et modifications en tête de fichier), lues le 2 décembre 2026. Elles vieillissent : au-delà de 120 jours, une note le dit. Mise à jour : `python -m market_intelligence.yahoo.wikipedia --out <dossier>` (une requête par page à l'API de en.wikipedia.org ; un tableau inattendu est refusé et l'ancienne liste gardée), puis `[yahoo.panels] dir` ou remplacement des fichiers. `yahoo.constituents.members(cfg)` donne noms et secteurs en français.
+`src/market_intelligence/data/constituents_*.csv`, tirées de Wikipedia (**CC BY-SA 4.0** ; page, révision, date et modifications en tête de fichier), lues le 2 décembre 2026. Elles vieillissent : au-delà de 120 jours, une note le dit. Une liste lue après le jour de l'arrêt (édition d'une date passée) est gardée et dite (`coverage.list_note`, note de la largeur). Mise à jour : `python -m market_intelligence.yahoo.wikipedia --out <dossier>` (une requête par page à l'API de en.wikipedia.org ; un tableau inattendu est refusé et l'ancienne liste gardée), puis `[yahoo.panels] dir` ou remplacement des fichiers. `yahoo.constituents.members(cfg)` donne noms et secteurs en français.
 
 ## 7. Configuration (`[yahoo]`)
 
