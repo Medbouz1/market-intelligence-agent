@@ -310,6 +310,117 @@ id = "US-HY-OAS"
 freshness_hours = 72
 
 # ---------------------------------------------------------------------------
+# Instruments ajoutés en 0.4. Table séparée : elle ne change ni la couverture ni le rendu
+# des éditions 0.1 à 0.3. normalize.edition_config la joint à l'univers étendu pour une
+# édition 0.4 ou suivante ; à clé égale, [instruments.extended] l'emporte.
+# Bank of England : la dernière courbe connue à 8 h date souvent de J-2 (freshness_hours 96).
+# ---------------------------------------------------------------------------
+
+[instruments.extended_v4."Bund 30Y"]
+label = "Bund 30 ans"
+decimals = 2
+unit = "%"
+change_unit = "pb"
+threshold = 2
+asset_class = "taux"
+kind = "rate"
+id = "DE30Y"
+freshness_hours = 72
+
+[instruments.extended_v4."Gilt 2Y"]
+label = "Gilt 2 ans"
+decimals = 2
+unit = "%"
+change_unit = "pb"
+threshold = 2
+asset_class = "taux"
+kind = "rate"
+id = "GB2Y"
+freshness_hours = 96
+
+[instruments.extended_v4."Gilt 10Y"]
+label = "Gilt 10 ans"
+decimals = 2
+unit = "%"
+change_unit = "pb"
+threshold = 2
+asset_class = "taux"
+kind = "rate"
+id = "GB10Y"
+freshness_hours = 96
+
+[instruments.extended_v4."Gilt 30Y"]
+label = "Gilt 30 ans"
+decimals = 2
+unit = "%"
+change_unit = "pb"
+threshold = 2
+asset_class = "taux"
+kind = "rate"
+id = "GB30Y"
+freshness_hours = 96
+
+[instruments.extended_v4."JGB 2Y"]
+label = "JGB 2 ans"
+decimals = 3
+unit = "%"
+change_unit = "pb"
+threshold = 2
+asset_class = "taux"
+kind = "rate"
+id = "JP2Y"
+freshness_hours = 72
+
+[instruments.extended_v4."JGB 10Y"]
+label = "JGB 10 ans"
+decimals = 3
+unit = "%"
+change_unit = "pb"
+threshold = 2
+asset_class = "taux"
+kind = "rate"
+id = "JP10Y"
+freshness_hours = 72
+
+[instruments.extended_v4."JGB 30Y"]
+label = "JGB 30 ans"
+decimals = 3
+unit = "%"
+change_unit = "pb"
+threshold = 2
+asset_class = "taux"
+kind = "rate"
+id = "JP30Y"
+freshness_hours = 72
+
+# Instruments sans source autorisée gratuite (docs/DATA_SOURCES.md §5) : sans observation, ils
+# sont « non collecté : donnée sous licence » ; tout autre instrument absent a une cause d'échec.
+[instruments.licence]
+required = [
+  "S&P 500", "Nasdaq 100", "CAC 40", "Euro Stoxx 50", "Gold", "Brent", "WTI",
+  "Dow Jones", "Russell 2000", "DAX", "Nikkei 225", "Hang Seng", "CSI 300", "Kospi",
+  "DXY", "USD/JPY", "GBP/USD", "Silver", "Natural gas", "Copper", "VIX", "US IG OAS", "US HY OAS",
+]
+
+# Âge maximal d'une observation, en jours ouvrés (lundi à vendredi) entre sa date et celle de
+# l'édition. Au-delà, elle est périmée : valeur nulle, dernière date connue dans la note.
+# Ordre de lecture : instrument, puis type de donnée, puis défaut.
+[instruments.staleness]
+default_business_days = 3
+
+[instruments.staleness.data_type]
+
+[instruments.staleness.instrument]
+# Publication à J+1 vers midi (Londres) : J-2 à 8 h, plus un pont.
+"Gilt 2Y" = 4
+"Gilt 10Y" = 4
+"Gilt 30Y" = 4
+# Semaine de jours fériés japonais.
+"JGB 2Y" = 4
+"JGB 10Y" = 4
+"JGB 30Y" = 4
+
+# ---------------------------------------------------------------------------
 # Écarts calculés (minuend - subtrahend), seulement si les deux valeurs existent.
 # Affichés avec la mention « calculé » et l'écart d'heure entre les observations.
 # ---------------------------------------------------------------------------
