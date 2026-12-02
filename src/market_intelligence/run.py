@@ -390,7 +390,8 @@ def _parser():
 
 
 def main(argv=None):
-    """0 edition finished (complete or degraded), 1 failed, 3 another run in progress, 2 bad arguments."""
+    """0 edition finished (complete or degraded), 1 failed, 2 bad arguments, 3 another run in progress, 10 waiting for
+    the session."""
     args = _parser().parse_args(argv)
     cfg = load_config(args.config)
 
