@@ -1,5 +1,7 @@
 # Roadmap — méthode web Market Intelligence
 
+> Historique des versions du schéma. Le plan par phases (collecte automatique, couche IA, production autonome) est dans [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
+
 ## v0.1 — socle de recherche reproductible
 - [x] Registre des sources publiques et règles de provenance
 - [x] Prompt opérationnel français

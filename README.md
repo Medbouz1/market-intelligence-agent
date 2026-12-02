@@ -12,6 +12,7 @@ The daily process is documented in:
 - [French setup guide](README_FR.md)
 - [Permanent source registry](SOURCES_REGISTRY.md)
 - [Technical documentation (French)](docs/DOCUMENTATION_TECHNIQUE.md)
+- Target architecture (QUORUM AI, French): [architecture](docs/ARCHITECTURE.md), [tech stack](docs/TECH_STACK.md), [data contract](docs/DATA_CONTRACT.md), [AI providers](docs/AI_PROVIDER_INTERFACE.md), [data sources](docs/DATA_SOURCES.md), [cost control](docs/COST_CONTROL.md), [operations](docs/OPERATIONS.md), [learning](docs/LEARNING_METHODOLOGY.md), [development roadmap](docs/DEVELOPMENT_ROADMAP.md), [changelog](CHANGELOG.md)
 
 The assistant performs targeted web searches, opens public pages, verifies timestamps and source status, cross-checks figures, attributes explanations and separates facts from hypotheses.
 

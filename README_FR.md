@@ -150,7 +150,7 @@ Cette analyse est **distincte de la veille quotidienne** : comme pour l'exemple 
 - [Méthode web détaillée du 27 novembre](docs/METHODE_WEB_DU_VENDREDI.md)
 - [Prompt opérationnel](prompts/market_intelligence_fr.md)
 - [Checklist qualité](docs/QUALITY_CHECKLIST.md)
-- [Architecture et limites](docs/ARCHITECTURE.md)
+- [Architecture actuelle et cible](docs/ARCHITECTURE.md), [choix technologiques](docs/TECH_STACK.md), [contrat de données](docs/DATA_CONTRACT.md), [fournisseurs d'IA](docs/AI_PROVIDER_INTERFACE.md), [sources pour la collecte automatique](docs/DATA_SOURCES.md), [maîtrise des coûts](docs/COST_CONTROL.md), [exploitation](docs/OPERATIONS.md), [apprentissage](docs/LEARNING_METHODOLOGY.md), [feuille de route de développement](docs/DEVELOPMENT_ROADMAP.md), [journal des modifications](CHANGELOG.md)
 - [Documentation technique](docs/DOCUMENTATION_TECHNIQUE.md)
 - [Méthodologie d'analyse](docs/METHODOLOGIE_ANALYSE.md) et [architecture cible](docs/ARCHITECTURE_CIBLE.md)
 - [Feuille de route](ROADMAP.md)
