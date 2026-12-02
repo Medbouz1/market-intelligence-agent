@@ -1,5 +1,7 @@
 # Veille quotidienne Market Intelligence — design court
 
+> **Document historique** (conception d'une étape passée). État actuel : [ARCHITECTURE.md](../../ARCHITECTURE.md).
+
 - Date : 30 novembre 2026
 - Statut : approuvé par l'utilisateur (« Oui, vas-y »)
 - Étape 2 sur 3. Précédente : fusion. Suivante : analyse d'action réutilisable.

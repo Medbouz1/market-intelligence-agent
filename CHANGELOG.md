@@ -2,18 +2,66 @@
 
 Ce journal suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les entrées les plus récentes sont en haut.
 
-- Les versions désignent le **schéma du snapshot et du rapport** (0.1, 0.2, 0.3). La version du paquet (`__version__` et `pyproject.toml`) reste 0.1.0 à ce jour.
-- Les dates sont celles des commits. Les branches 0.2 et 0.3 ne sont pas fusionnées dans `main`.
-- Les identifiants entre parenthèses renvoient aux commits.
+- Les versions désignent le **schéma du snapshot et du rapport** (0.1 à 0.6). La version du paquet (`__version__` et `pyproject.toml`) reste 0.1.0 à ce jour.
+- Les dates sont celles des commits. Les identifiants entre parenthèses renvoient aux commits.
+- Fusionnées dans `main` le 2 décembre 2026 : la version 0.2 (PR #3), la version 0.3 (PR #4) et la conception (PR #5).
 
-## Non publié — fondations QUORUM (branche feat/quorum-fondations)
+## Non publié : schémas 0.4 à 0.6, moteur autonome (branche feat/moteur-autonome), 2026-12-02
+
+### Décisions du propriétaire
+
+- **Un seul produit quotidien, une seule commande** : `market-intelligence-run --config deploy/cloud.toml`. L'ancienne procédure de 8 h (un snapshot 0.3 rempli à la main, puis `market-intelligence --input …`) reste utilisable pour les éditions manuelles, les démonstrations et les anciens snapshots. Elle devient l'ancienne voie. La méthode éditoriale ne change pas.
+- **Mode CLOUD** : la couche 3 est une session Claude de l'abonnement du propriétaire, par fichiers. Aucune clé, aucun coût d'API. Le mode HYBRIDE (modèles locaux) vient plus tard. Les fournisseurs d'API sont dans le code, éteints.
+- **Données** : sources officielles gratuites lues par des collecteurs, et Yahoo Finance par yfinance pour un usage personnel. Aucune rediffusion ; rien de ce que le moteur collecte chez Yahoo n'entre dans git ; une licence doit être achetée avant toute publication commerciale. L'ancienne règle « aucune API, aucun collecteur » ne vaut plus pour la newsletter quotidienne. Restent interdits : API FRED, SEC et Reuters, clés, comptes, contournement de paywall, extraction automatique des sites qui l'interdisent (stoxx.com, nasdaq.com, live.euronext.com, cmegroup.com).
+- **Aucune connexion IBKR, aucun ordre.** Aucune recommandation dans la newsletter. L'analyse d'actions garde sa conclusion ACHAT / CONSERVER / VENTE, résultat d'une méthode écrite.
+- **Cinq sortes d'information** : établi, attribué, non réalisé, rumeur (jamais publiée), hypothèse (toujours présentée comme telle).
+- L'intégration QUORUM / AlphaLab et le serveur viennent plus tard.
+
+### Ajouté
+
+- **Commande d'une édition** (`run.py`, `runstate.py`) : neuf étapes reprenables, verrou, issue complète, dégradée ou en échec, attente de la session (code 10), livraison dans un dossier (9346b75, c1ff0ea, 8dc0eb4, 4a90eaf). `market-intelligence-run` est un script du paquet (ce43946).
+- **Collecte officielle** (`collect/`) : sortie réseau unique, magasin brut en ajout seul, bundle contrôlé extrait par extrait, collecteurs du Trésor américain, de la BCE, de la Bundesbank, de la Bank of England, du ministère des Finances du Japon, de la Fed et d'Eurostat ; commande `market-intelligence-collect` (18ede52, e38b20a, 65b558c, 0caa6b1).
+- **Yahoo Finance** (`yahoo/`, `series.py`) : séances connues à l'heure d'arrêt, contrats à terme exacts, panneaux des membres de quatre indices, agenda économique, résultats attendus, titres de presse ; listes de membres tirées de Wikipedia (a4822fe, 8ca3a47, 67103fe, 6b6d97b).
+- **Normalisation** (`normalize*.py`, `curves.py`, `horizons.py`, `history_series.py`) : du bundle aux données du snapshot ; variations, statut et vérification calculés par le code ; un historique par instrument, type de donnée et échéance (c7c5715, 273d6b7, 8a8bf88, 144fe85, 12e7572).
+- **Schémas 0.4 et 0.5** (`schema_v4.py`) : bloc `edition.production`, édition dégradée, validation des données seules, communiqués officiels, catégories décidées par le code, trace des appels d'IA ; deux démonstrations (0e26726, b3a1c5c, df2aac0).
+- **Schéma 0.6** (`schema_v6.py`) : bloc calculé `quant`, mise en page finale (10 à 12 pages visées) en PDF et en texte, une démonstration (1dd9b01, 1ecc33a, c1ce746, 0103980).
+- **Moteur quantitatif** (`quant/`) : horizons, courbes miniatures, courbes de taux, rotation sectorielle, styles, largeur de marché, plus fortes variations, volatilité, corrélations, indicateurs techniques, résultats à venir ; commande de contrôle ; [méthode écrite](docs/METHODE_QUANT.md) (bcd7cde, dd57efc, 7f861e8, 56e8cfb). Dernière séance achevée des marchés affichés à leur cours du matin (ccecb72).
+- **Couche IA** (`ai/`) : tâches versionnées, session par fichiers, adaptateurs d'API éteints, contrôle de preuve, dossier, budget, journal, contrôle de forme d'une réponse (f0c9077, 9810696, e05cade, fafd80c).
+- **Déploiement** (`deploy/`) : configuration CLOUD, consigne de la tâche planifiée ; image Docker et minuterie systemd, écrites et jamais exécutées (9346b75, 8dc0eb4, f707172, d4b0945).
+- **Documentation** : README, exploitation, architecture, contrat de données, sources, couche IA, coûts et feuilles de route alignés sur le code. Les documents d'étape (audit, comparaison, conceptions) sont marqués « historique ».
+
+### Modifié
+
+- Suivi des anticipations : registre et historique lus à l'heure d'arrêt ; scores sous le seuil d'échantillon retirés du rapport ; heure d'enregistrement sur chaque résolution (b3a1c5c).
+- Régime de marché et co-mouvements : « indéterminé » dès qu'un instrument attendu manque (0e26726) ; un remplaçant déclaré peut servir pour l'écart de crédit américain (1dd9b01).
+- L'avertissement « recherche terminée après le cutoff » ne concerne plus les éditions automatiques : leur collecte a toujours lieu après l'heure d'arrêt (0e26726).
+- Consensus d'une publication à venir : une lecture faite pendant la collecte est admise avant l'heure prévue de la publication (c8475f2). Un consensus daté au jour seul est accepté (ce43946).
+- Garde anti-recommandation : le nom exact d'une société suivie n'est pas un conseil (1dd9b01, d3cd24c).
+- Consignes de rédaction : une seule catégorie par élément, trajectoires de scénario qui s'excluent, déclencheurs et secteurs plus courts, dix éléments d'analyse au plus (93179c8). Consigne de recherche : ordre de préférence des sources (824bc22).
+- Preuve d'un fait : ses chiffres se contrôlent dans son texte seulement (5301208).
+- Verrou tenu par le système, une seule édition à la fois par dossier de données. La période couverte part de la dernière édition sortie. Une erreur d'argument ou de configuration donne une ligne et le code 2 (b705867).
+
+### Corrigé
+
+- Défauts vus sur la première édition réelle (2 décembre 2026) : valeurs à suivre, scénarios et secteurs coupés, pastilles des faits, heures, journal de collecte ; consensus et valeurs précédentes rangés dans l'agenda de la partie 6 ; une édition collectée plus de deux heures après son heure d'arrêt le dit en page 1 (4936eae, 550f864).
+- Dates abrégées reconnues par le contrôle de preuve ; raisons des valeurs en mouvement imprimées à côté d'elles (ce43946).
+- Pannes (b705867) : une réponse qui fait échouer la recherche ou la rédaction donne une édition dégradée ; une copie de livraison impossible est un avertissement ; un bundle, un historique ou un registre illisible est nommé et laissé de côté pour les calculs ; la cause des textes refusés est dans le rapport ; aucun chemin local dans les traces.
+- Mise en page finale (f78b737) : mini-courbe au-dessus de la ligne de séance, noms de l'agenda écrits une fois, registre vide en une limite, aucune page blanche.
+- Code que rien n'appelait, retiré (9d64069).
+
+### Sécurité
+
+- En-tête `User-Agent` générique, sans nom ni adresse (0caa6b1).
+- `raw/`, `runs/` et `ai_calls/` ajoutés au `.gitignore` versionné (c1ff0ea).
+
+## Conception (PR #5, fusionnée le 2 décembre 2026, 122e211), 2026-12-02
 
 ### Ajouté
 
 - Conception de la phase 1, documents seulement, aucune fonctionnalité nouvelle : architecture actuelle et cible (`docs/ARCHITECTURE.md`, réécrit), choix technologiques (`docs/TECH_STACK.md`), contrat de données et schémas 0.4 à 0.6 prévus (`docs/DATA_CONTRACT.md`), interface des fournisseurs d'IA et routeur (`docs/AI_PROVIDER_INTERFACE.md`), évaluation des sources pour la collecte automatique (`docs/DATA_SOURCES.md`), maîtrise des coûts (`docs/COST_CONTROL.md`), exploitation (`docs/OPERATIONS.md`), méthodologie d'apprentissage (`docs/LEARNING_METHODOLOGY.md`), feuille de route par phases (`docs/DEVELOPMENT_ROADMAP.md`) et ce journal.
 - Audit du 2 décembre : stabilisation de la PR #4 (`docs/AUDIT.md`, §8).
 
-## 0.3 — intelligence de marché (PR #4, branche feat/intelligence-marche, non fusionnée) — 2026-12-01 au 2026-12-02
+## 0.3 : intelligence de marché (PR #4, fusionnée le 2 décembre 2026, 596dddb), 2026-12-01 au 2026-12-02
 
 ### Ajouté
 
@@ -51,7 +99,7 @@ Ce journal suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1
 - `research/`, `history/` et `ledger/` ajoutés au `.gitignore` versionné : éditions réelles, historique de prix et registre des anticipations ne sont jamais publiés (443df9b).
 - Une édition fictive n'alimente jamais l'historique ni le registre (c0b8f54).
 
-## 0.2 — veille visuelle (PR #3, branche feat/veille-visuelle, non fusionnée) — 2026-12-01
+## 0.2 : veille visuelle (PR #3, fusionnée le 2 décembre 2026, a95090a), 2026-12-01
 
 ### Ajouté
 
@@ -85,7 +133,7 @@ Ce journal suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1
 - Éditions 0.1 avec heures d'événement en texte libre ou instruments supplémentaires de nouveau rendues (19c7c8e).
 - Mots des puces de la météo gardés entiers avec les polices larges (DejaVu sous Linux) (401539a).
 
-## 0.1 — moteur initial (main) — 2026-11-16 au 2026-11-30
+## 0.1 : moteur initial, 2026-11-16 au 2026-11-30
 
 ### Ajouté
 
