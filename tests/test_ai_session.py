@@ -6,6 +6,7 @@ from test_ai_support import (BUNDLE_ID, Clock, MemoryStore, TempCase, clone, con
                              needs_jsonschema)
 
 from market_intelligence import engine as edition_engine
+from market_intelligence.ai import check_answer
 from market_intelligence.ai.edition import extract, write
 from market_intelligence.ai.engine import build_engine, provider_status
 from market_intelligence.ai.providers.session import order_key
@@ -363,6 +364,44 @@ def as_v03(snapshot):
     for block in ("quant", "headlines"):
         out.pop(block)
     return out
+
+
+@needs_jsonschema
+class CheckAnswerTest(SessionCase):
+    def path(self, key):
+        return self.run_dir / "answers" / (key + ".json")
+
+    def test_a_right_answer_has_no_problem(self):
+        key = self.extract()["pending"][0]
+        answer = load("research_answer.json")
+        answer["facts"] = answer["facts"][:6]
+        answer["movers"] = answer["movers"][:1]
+        self.answer(key, answer)
+        self.assertEqual(check_answer.check(self.path(key)), [])
+
+    def test_the_problems_of_form_are_listed(self):
+        key = self.extract()["pending"][0]
+        self.assertEqual(check_answer.check(self.path(key)), ["réponse introuvable : " + key + ".json"])
+        self.assertEqual(check_answer.check(self.path("autre")), ["ordre introuvable : autre.json"])
+        answer = load("research_answer.json")
+        self.answer(key, answer, input_sha256="0")
+        self.assertIn("input_sha256", check_answer.check(self.path(key))[0])
+        self.answer(key, {"documents": []})
+        self.assertIn("champ obligatoire absent : facts", check_answer.check(self.path(key))[0])
+        self.answer(key, answer)
+        problems = " | ".join(check_answer.check(self.path(key)))
+        self.assertIn("facts[7].text : rumeur", problems)
+        self.assertIn("movers[2].reason : formulation de conseil (vendre)", problems)
+
+    def test_blocks_are_checked_one_by_one(self):
+        key = self.write(self.researched())["pending"][0]
+        answer = load("edition_answer.json")
+        answer["risks"] = answer["risks"][:1]
+        answer["macro"][0]["text"] = "Voir RL1."
+        self.answer(key, answer)
+        problems = " | ".join(check_answer.check(self.path(key)))
+        self.assertIn("risks : sortie hors schéma", problems)
+        self.assertIn("macro[1].text : référence interne", problems)
 
 
 @needs_jsonschema

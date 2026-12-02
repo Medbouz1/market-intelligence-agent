@@ -4,8 +4,9 @@
 - Writing: every figure of a text exists in the dossier, at displayed rounding, with a compatible unit.
 
 Enumerated exceptions, and nothing else: instrument names and maturities of the configuration, years, dates and
-hours present in the dossier, and short labels (G7, T3…). Numbers are read in French and English spellings,
-with the reader of ``provenance`` (``_figures``); figures written in words before a unit are checked too.
+hours present in the dossier, and short labels (G7, T3, 52 semaines, moyenne à 50 jours…). Numbers are read in French
+and English spellings, with the reader of ``provenance`` (``_figures``); figures written in words before a unit are
+checked too.
 """
 from __future__ import annotations
 
@@ -14,9 +15,10 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
+from functools import lru_cache
 
 from ..engine import MARKETS, parse_time
-from ..fmt import PARIS
+from ..fmt import INSTRUMENTS, PARIS
 from ..provenance import _figures
 from ..schema_v2 import _plain_numbers
 
@@ -39,7 +41,8 @@ _MONTH_YEAR = re.compile(r"\b" + _MONTH + r"\s+(\d{4})\b")
 _SLASH = re.compile(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{4}))?\b")
 _HOUR = re.compile(r"\b(\d{1,2})\s?(?:h|heures?)\s?(\d{2})?\b|\b(\d{1,2}):(\d{2})\b")
 _YEAR = re.compile(r"(?<![\d,.])((?:19|20)\d{2})(?![\d,.]*\d)(?!\s?(?:%|pb\b|points?\b|\$|€|milli))")
-_LABEL = re.compile(r"\b(?:g7|g10|g20|[tqsh][1-4]|covid-19|m[123])\b")
+_LABEL = re.compile(r"\b(?:g7|g10|g20|[tqsh][1-4]|covid-19|m[123]|52 semaines"
+                    r"|moyennes? (?:mobiles? )?(?:a |de |sur )?(?:20|50|100|200)(?: jours| seances)?)\b")
 _MATURITY = re.compile(r"\b(?:a|taux|treasury|treasuries|bund|bunds|ust|rendements?|echeances?|maturites?|le|du|pente"
                        r"|segment)\s+(\d{1,2})(?:\s*(?:-|et|a)\s*(\d{1,2}))?\s+ans\b")
 _GLUED = re.compile(r"\b(?=\w*\d)(?=\w*[a-z])\w+\b")
@@ -93,7 +96,7 @@ class Grounds:
     years: set = field(default_factory=set)
     hours: set = field(default_factory=set)
     words: set = field(default_factory=set)
-    names: tuple = ()
+    names: object = None                       # compiled names of the configuration that carry digits
     maturities: frozenset = frozenset()
 
     def add_day(self, day):
@@ -101,27 +104,28 @@ class Grounds:
         self.years.add(day.year)
 
 
-def _names_with_digits(cfg):
-    """Plain names of the configured instruments and spreads that contain a digit, longest first."""
-    from ..config import instrument_spec
-    codes = list(MARKETS) + list(cfg.get("instruments", {}).get("extended", {}))
-    names = set()
-    for code in codes:
-        spec = instrument_spec(code, cfg)
-        names |= {code, spec["label"] if spec else code}
-    for entry in cfg.get("derived") or []:
-        names |= {entry.get("code"), entry.get("label")}
-    return tuple(sorted({plain(n) for n in names if n and any(c.isdigit() for c in n)}, key=len, reverse=True))
+def _configured_names(cfg):
+    """Codes and labels of the configured instruments and spreads that contain a digit."""
+    extended = cfg.get("instruments", {}).get("extended", {})
+    names = list(MARKETS) + [spec.label for spec in INSTRUMENTS.values()]
+    names += list(extended) + [table.get("label") for table in extended.values()]
+    names += [entry.get(key) for entry in cfg.get("derived") or [] for key in ("code", "label")]
+    return tuple(name for name in names if name and any(c.isdigit() for c in name))
 
 
-def _maturities(names):
-    return frozenset(int(n) for name in names for n in re.findall(r"\b(\d{1,2}) ans\b", name))
+@lru_cache(maxsize=16)
+def _names_pattern(names):
+    """(pattern of the plain names, longest first; their maturities)."""
+    ordered = sorted({plain(name) for name in names}, key=len, reverse=True)
+    bodies = [r"\s*".join(re.escape(part) for part in name.split()) for name in ordered]
+    pattern = re.compile(r"(?<!\w)(?:" + "|".join(bodies) + r")(?!\w)") if bodies else None
+    return pattern, frozenset(int(n) for name in ordered for n in re.findall(r"\b(\d{1,2}) ans\b", name))
 
 
 def new_grounds(cfg):
     """Empty grounds: only the names and maturities of the configuration may carry digits."""
-    names = _names_with_digits(cfg)
-    return Grounds(names=names, maturities=_maturities(names))
+    pattern, maturities = _names_pattern(_configured_names(cfg))
+    return Grounds(names=pattern, maturities=maturities)
 
 
 def add_text(grounds, text):
@@ -172,9 +176,7 @@ def _add_moment(grounds, text):
 # --- reading a text ------------------------------------------------------------------------------
 
 def _masked_names(text, grounds):
-    for name in grounds.names:
-        text = re.sub(r"(?<!\w)" + r"\s*".join(re.escape(part) for part in name.split()) + r"(?!\w)", " ", text)
-    return text
+    return grounds.names.sub(" ", text) if grounds.names else text
 
 
 def _dates(text):

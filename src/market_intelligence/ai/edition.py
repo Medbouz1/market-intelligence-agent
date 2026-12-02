@@ -282,8 +282,9 @@ def extract(snapshot, bundle, store, engine, cfg, report=None):
         return _waiting(snapshot, engine, pending, facts=[])
     _mark_ai(out, engine)
     engine.publish_index([])
-    return {"snapshot": out, "facts": numbered(facts + extracted), "pending": [],
-            "missing": _merge(missing + _missing_events(out, INPUT_MISSING))}
+    if not any(entry["block"] == "events" for entry in missing):
+        missing += _missing_events(out, INPUT_MISSING)
+    return {"snapshot": out, "facts": numbered(facts + extracted), "pending": [], "missing": _merge(missing)}
 
 
 def _waiting(snapshot, engine, key, **kw):

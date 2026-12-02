@@ -72,7 +72,7 @@ class _Text(HTMLParser):
 
 def plain_text(text):
     """Readable text of an HTML, XML or plain document: one line per block, spaces collapsed."""
-    if "<" not in text:
+    if "<" not in text and "&" not in text:
         lines = text.splitlines()
     else:
         reader = _Text()
