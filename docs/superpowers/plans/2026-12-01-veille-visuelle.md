@@ -19,7 +19,7 @@
 - Inchangés : `docs/METHODE_WEB_DU_VENDREDI.md`, `SOURCES_REGISTRY.md`, `docs/SOURCES.md`.
 - Aucune API, clé, compte, connecteur ; aucun accès IBKR ; aucun ordre.
 - Aucun chemin local de l'utilisateur, aucune édition réelle (`research/`, `reports/`) dans le dépôt.
-- Commits sur `feat/veille-visuelle` dans le worktree, identité passée commande par commande : `git -c user.name=Medbouz1 -c user.email=189108269+Medbouz1@users.noreply.github.com commit …`, message terminé par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Commits sur `feat/veille-visuelle` dans le worktree, identité passée commande par commande : `git -c user.name=Medbouz1 -c user.email=<adresse noreply du compte> commit …`, message terminé par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Espace insécable U+00A0 (jamais U+202F) ; signe moins U+2212 ; virgule décimale.
 - Couleurs exactes :
   - hausse `#15803d` / `#16a34a` / `#e9f7ee` ;

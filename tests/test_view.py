@@ -58,7 +58,8 @@ class TestView(unittest.TestCase):
         self.assertEqual(sp["change_text"], "+0,65" + NB + "%")
         self.assertEqual(sp["abs_text"], "+6,46" + NB + "pts")
         self.assertEqual(sp["direction"], 1)
-        self.assertEqual(sp["source"], {"org": "Agrégateur fictif", "url": "https://example.org/quotes"})
+        self.assertEqual(sp["source"], {"id": "DEMO-AGG", "org": "Agrégateur fictif", "label": "Agrégateur fictif",
+                                        "url": "https://example.org/quotes"})
         ust = tile(v, "UST 2Y")
         self.assertEqual((ust["label"], ust["value_text"], ust["unit"]), ("Treasury 2 ans", "3,00", "%"))
         self.assertEqual(tile(v, "EUR/USD")["abs_text"], M + "0,0064")
@@ -90,7 +91,8 @@ class TestView(unittest.TestCase):
         self.assertEqual(first["main"], "+1,50" + NB + "%")
         self.assertEqual(first["detail"], "38" + NB + "000 · Tokyo, en séance")
         self.assertEqual([m["direction"] for m in v["morning"]], [1, 0, -1])
-        self.assertEqual(v["morning_links"], [{"org": "Agrégateur fictif", "url": "https://example.org/quotes"}])
+        self.assertEqual(v["morning_links"], [{"id": "DEMO-AGG", "org": "Agrégateur fictif", "label": "Agrégateur fictif",
+                                               "url": "https://example.org/quotes"}])
         r = copy.deepcopy(R)
         r["morning"][1]["change_value"] = None
         item = build_view(r)["morning"][1]
@@ -101,7 +103,8 @@ class TestView(unittest.TestCase):
         self.assertEqual(ke["heading"], "Le rendez-vous clé du jour")
         self.assertEqual(ke["when"], "aujourd'hui · heure à vérifier")
         self.assertEqual(ke["title"], "Inflation fictive de la zone euro (EXEMPLE)")
-        self.assertEqual(ke["links"], [{"org": "Calendrier fictif", "url": "https://example.org/calendar"}])
+        self.assertEqual(ke["links"], [{"id": "DEMO-CAL", "org": "Calendrier fictif", "label": "Calendrier fictif",
+                                        "url": "https://example.org/calendar"}])
         r = copy.deepcopy(R)
         r["key_event"]["event_index"] = 1
         ke = build_view(r)["key_event"]
@@ -140,12 +143,19 @@ class TestView(unittest.TestCase):
             item.pop("section", None)
         self.assertEqual([s["title"] for s in build_view(old)["macro"]], [None])
 
-    def test_links_dedup_by_org(self):
+    def test_links_dedup_by_source_id(self):
         first = build_view(R)["summary"][0]
         self.assertEqual([x["org"] for x in first["links"]], ["Agrégateur fictif", "Agence fictive"])
         r = copy.deepcopy(R)
         next(s for s in r["sources"] if s["id"] == "DEMO-AGG")["title"] = ""
         self.assertEqual(build_view(r)["summary"][0]["links"][0]["org"], "DEMO-AGG")
+        # audit R-03: two pages of one organisation are both kept, numbered, never merged
+        r = copy.deepcopy(R)
+        next(s for s in r["sources"] if s["id"] == "DEMO-PRESS")["title"] = "Agrégateur fictif - Autre page"
+        links = build_view(r)["summary"][0]["links"]
+        self.assertEqual([x["id"] for x in links], ["DEMO-AGG", "DEMO-PRESS"])
+        self.assertEqual([x["label"] for x in links], ["Agrégateur fictif (1)", "Agrégateur fictif (2)"])
+        self.assertEqual(len({x["url"] for x in links}), 2)
 
     def test_bars(self):
         v = build_view(R)

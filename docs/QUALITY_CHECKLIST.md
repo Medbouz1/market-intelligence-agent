@@ -23,3 +23,73 @@
 - [ ] Un chiffre, une seule place : niveaux et variations des 12 marchés seulement dans les tuiles et le tableau ; valeurs à suivre et bande du matin non reprises dans l'analyse
 - [ ] Aucune recommandation (valeurs à suivre et rendez-vous clé : points de vigilance seulement)
 - [ ] Flèche et signe présents partout où il y a une couleur
+
+## Contrôles du schéma 0.3
+
+Les points marqués **(code)** sont aussi vérifiés par le validateur : une erreur bloque la génération, un avertissement s'affiche dans « Contrôles automatiques ». Les autres relèvent de la relecture.
+
+### En-tête et collecte
+
+- [ ] `schema_version` vaut `"0.3"` et `synthetic` vaut `false` pour une édition réelle
+- [ ] En-tête honnête : `edition.asof` est le cutoff des données ; `collection.started_at`, `ended_at` et `edition.produced_at` sont les heures réelles, dans cet ordre **(code)**
+- [ ] Aucun texte n'annonce « édition de 8h00 » pour un travail terminé plus tard ; l'avertissement « recherche terminée après le cutoff » est normal et reste affiché
+- [ ] Journal de collecte (`collection.log`) complet, échecs compris : pages en paywall, introuvables, bloquées, périmées ou lues en résumé seulement **(code : URL, heure et statut)**
+- [ ] Budget de pages respecté, ou dépassement assumé **(code : avertissement)**
+- [ ] `generated_at` et `code_version` absents du snapshot : la CLI les pose
+
+### Provenance des sources
+
+- [ ] Chaque source a `kind`, `retrieved_at` et `read_mode` **(code)**
+- [ ] `published_at` relevé tel qu'affiché, avec `published_precision` ; `unknown` quand la page n'affiche rien, jamais une heure devinée **(code : consultation avant publication refusée)**
+- [ ] Aucune source publiée après le cutoff ne fonde un marché, un fait, une analyse ou une valeur réalisée **(code)**
+- [ ] Origine renseignée (`origin`) ou titre « Organisme - titre » ; une dépêche reprise par un relais garde l'origine de l'agence **(code)**
+- [ ] Aucun chiffre publié sur la foi d'un résumé (`read_mode: "summary"`) **(code pour les valeurs de marché, les valeurs réalisées et les variations sur une semaine ou un mois)**
+
+### Observations de marché (`markets` et `markets_ext`)
+
+- [ ] `data_type`, `asof_precision` et `verification.status` renseignés pour chaque valeur **(code)**
+- [ ] `contract.month` présent pour chaque settlement ou dernier cours de future **(code)** ; changement de contrat signalé comme rupture de série dans l'historique
+- [ ] Une heure conventionnelle ou estimée n'est pas présentée comme exacte
+- [ ] `confirmed` seulement avec une source officielle ou deux origines indépendantes concordantes **(code)**
+- [ ] `contradicted` avec un écart documenté ; aucune moyenne, aucun choix arbitraire **(code)**
+- [ ] Extrait (`extract`) mot pour mot contenant le chiffre **(code : avertissement)**
+- [ ] Variation calculée (`change_origin: "computed"`) accompagnée de sa base de comparaison **(code : avertissement)**
+- [ ] Instruments de `markets_ext` pris dans la configuration, hors des 12, sans doublon ; non trouvés : absents ou `unavailable`, jamais inventés **(code)**
+- [ ] Niveau de confiance et classe de donnée non saisis : calculés par le code
+
+### Publications macroéconomiques (`releases`)
+
+- [ ] Valeur réalisée tirée du communiqué officiel, publiée avant le cutoff **(code ; source non officielle signalée)**
+- [ ] Consensus sourcé et daté avant la publication **(code : source obligatoire, date contrôlée par avertissement)** ; sans consensus consulté, champ vide
+- [ ] Précédent et précédent révisé relevés **(code : précédent absent signalé)**
+- [ ] Surprise et variation sur la période lues séparément ; une amélioration sur le mois n'est pas présentée comme une surprise
+- [ ] Publications à venir : ni valeur réalisée, ni réaction, lecture au conditionnel seulement **(code)**
+
+### Cross-asset
+
+- [ ] Écarts de taux, régime et co-mouvements laissés au code ; aucun chiffre de corrélation écrit à la main **(code pour les lectures calculées)**
+- [ ] Lectures : corrélation sans causalité, attribution sourcée, hypothèse au conditionnel avec explications alternatives **(code)**
+- [ ] Régime de marché présenté comme règle descriptive, non prédictive
+- [ ] Simultanéité : un écart d'heures au-delà de la tolérance est visible dans le rapport
+
+### Risques, scénarios et anticipations
+
+- [ ] Trois trajectoires par risque (central, favorable, défavorable), chacune avec déclencheur mesurable, horizon daté et invalidation **(code dès qu'un risque porte un bloc `scenarios`)**
+- [ ] Probabilités : toutes ou aucune, entières, somme égale à 100, chacune justifiée par une base citée **(code)** ; sans base, aucune probabilité et la mention du rapport
+- [ ] Anticipations échues revues ; chaque résolution a une issue, une date avant le cutoff, une preuve et des sources (sauf `unresolved`) **(code)**
+- [ ] Aucune issue devinée : sans preuve, `unresolved`
+
+### Secteurs, opportunités et portefeuille
+
+- [ ] Secteurs nommés comme dans la configuration, nature justifiée, performance et flux sourcés **(code)**
+- [ ] `opportunities` explicite : `none` avec un constat écrit, ou des hypothèses de marché complètes **(code dès que le bloc est présent)**
+- [ ] Niveau de référence d'une hypothèse égal à la valeur observée de son instrument **(code : avertissement)**
+- [ ] Libellé « Hypothèse de marché, pas une recommandation » et quatre registres présents dans la version texte
+- [ ] Relevé de portefeuille fourni : daté, assez récent, devises converties par des taux sourcés **(code)** ; sinon « IBKR non accessible »
+
+### Rendu
+
+- [ ] Version texte en six parties relue : blocs indisponibles signalés en une ligne, sans titre vide
+- [ ] Un chiffre, une seule place : 12 marchés seulement dans les tuiles de la partie 1, `markets_ext` seulement dans le tableau étendu de la partie 3 ; le tableau de provenance de la partie 6 ne répète aucun niveau
+- [ ] Aucune recommandation dans les textes rédigés **(code pour la plupart d'entre eux ; bande du matin et intitulés relus à la main)**
+- [ ] PDF en six parties cohérent avec la version texte : bandeau horodaté (données arrêtées, collecte, génération), partie 1 sur la page 1 (sinon avertissement de la CLI), barres sans chiffres, blocs 0.3 présents

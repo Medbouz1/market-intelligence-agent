@@ -36,7 +36,7 @@ class TestSchemaV2(unittest.TestCase):
         self.assertEqual(report["agenda"], [])
 
     def test_unknown_schema_version(self):
-        self.d["schema_version"] = "0.3"
+        self.d["schema_version"] = "0.4"
         self.assertInvalid("schema_version inconnu")
 
     def test_diagnostic_required(self):

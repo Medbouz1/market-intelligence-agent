@@ -18,7 +18,7 @@
 - Arbre `equity_research/` == arbre de `86b0c2d` (`445ddcfd3edc9bb4a1a1e974356f82c1aa72d000`).
 - `docs/METHODE_WEB_DU_VENDREDI.md`, `prompts/market_intelligence_fr.md` et `SOURCES_REGISTRY.md` restent inchangés.
 - L'ancien dépôt `equity-research-method` n'est ni modifié, ni archivé, ni supprimé.
-- Commits sur `feat/fusion-equity-research`, identité `Medbouz1 <189108269+Medbouz1@users.noreply.github.com>`.
+- Commits sur `feat/fusion-equity-research`, identité adresse noreply du compte GitHub.
 
 ## Review Focus
 

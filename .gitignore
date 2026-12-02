@@ -16,3 +16,8 @@ private/
 credentials/
 ibkr/
 .DS_Store
+
+# Données locales jamais publiées : éditions réelles, historique de prix, registre des anticipations
+research/
+history/
+ledger/

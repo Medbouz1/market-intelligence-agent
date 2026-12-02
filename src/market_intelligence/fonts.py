@@ -6,6 +6,7 @@ Drawn elements never rely on glyph arrows: they draw vector triangles.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -73,5 +74,11 @@ def register_fonts(candidates=None):
     return HELVETICA
 
 
+# Scripts no registered font can draw (CJK, Hangul, fullwidth forms): a run becomes « […] »
+# instead of empty boxes. The original text stays in the JSON (verbatim extracts).
+_NON_LATIN = re.compile("[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]+")
+
+
 def safe_text(text, fonts):
+    text = _NON_LATIN.sub("[…]", text)
     return text if fonts.unicode else text.translate(_HELVETICA_SAFE)
