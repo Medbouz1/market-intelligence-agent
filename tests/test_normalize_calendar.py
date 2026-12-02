@@ -11,7 +11,7 @@ from market_intelligence.fmt import PARIS
 from market_intelligence.macro import check_releases, release_rows
 from market_intelligence.schema_v2 import find_advice
 
-from tests.test_normalize import bundle, document, run as normalize_run, setUpModule  # noqa: F401
+from tests.test_normalize import base_config, bundle, document, run as normalize_run, setUpModule  # noqa: F401
 from tests.test_normalize_blocks import missing, stage
 
 # Table of an aggregator, as in [yahoo.calendar]: [id, region, name (whole expression), label, unit, decimals, importance].
@@ -36,7 +36,7 @@ TABLE = {"yahoo": {"calendar": {
     ]}}, "collect": {"statistics": {
         "EZ-HICP-YOY": {"releases": ["Flash estimate inflation euro area", "Inflation (HICP)"]},
         "EZ-HICP-CORE-YOY": {"releases": ["Flash estimate inflation euro area"]}}}}
-CFG = deep_merge(load_config(), TABLE)
+CFG = deep_merge(base_config(), TABLE)
 LEVELS = {name: level for _id, _zone, name, _label, _unit, _d, level in TABLE["yahoo"]["calendar"]["indicators"]}
 IDS = {name: ident for ident, _zone, name, _label, _unit, _d, _level in TABLE["yahoo"]["calendar"]["indicators"]}
 CPI = ("CPI YY, NSA *", "2030-01-09T13:30:00+00:00")                         # 14:30 in Paris, in the period
@@ -488,7 +488,7 @@ class TestTable(unittest.TestCase):
                 run(item(empty(), *LATER), cfg=deep_merge(CFG, {"normalize": {"calendar": {"rules": rules}}}))
 
     def test_without_any_table(self):
-        s = run(item(empty(), *LATER, importance="high", event_id=None, label=None), cfg=load_config())
+        s = run(item(empty(), *LATER, importance="high", event_id=None, label=None), cfg=base_config())
         self.assertEqual([e["title"] for e in s["events"]], ["États-Unis : Non-Farm Payrolls"])
 
 

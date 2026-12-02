@@ -18,11 +18,17 @@ NOW = datetime(2030, 1, 10, 8, 4, tzinfo=PARIS)
 CFG = None
 
 
-def setUpModule():
-    global CFG
+def base_config():
+    """Default configuration without the sections of the collectors: the fixture has its own."""
     with mock.patch.dict(os.environ):
         os.environ.pop(config.ENV_VAR, None)
-        CFG = load_config()
+        cfg = load_config()
+    return {key: value for key, value in cfg.items() if key not in ("collect", "yahoo")}
+
+
+def setUpModule():
+    global CFG
+    CFG = base_config()
 
 
 def bundle():

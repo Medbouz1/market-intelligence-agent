@@ -11,13 +11,13 @@ from pathlib import Path
 from unittest import mock
 
 from market_intelligence import history, history_series as hs, horizons, normalize as nz, technicals
-from market_intelligence.config import deep_merge, load_config
+from market_intelligence.config import deep_merge
 from market_intelligence.fmt import PARIS
 
-from tests.test_normalize import bundle, hist, market, run, setUpModule  # noqa: F401
+from tests.test_normalize import base_config, bundle, hist, market, run, setUpModule  # noqa: F401
 from tests.test_normalize_select import FX, spot, yahoo
 
-CFG = load_config()
+CFG = base_config()
 CUTOFF = datetime(2030, 1, 10, 8, tzinfo=PARIS)
 STORE = object()
 

@@ -2,16 +2,16 @@
 import unittest
 
 from market_intelligence import crossasset, normalize as nz
-from market_intelligence.config import deep_merge, instrument_spec, load_config
+from market_intelligence.config import deep_merge, instrument_spec
 from market_intelligence.engine import MARKETS, parse_time
 from market_intelligence.fmt import NB
 from market_intelligence.schema_v2 import _check_morning, find_advice
 
-from tests.test_normalize import bundle, hist, market, run, setUpModule  # noqa: F401
+from tests.test_normalize import base_config, bundle, hist, market, run, setUpModule  # noqa: F401
 from tests.test_normalize_blocks import missing, stage
 from tests.test_normalize_select import yahoo
 
-CFG = load_config()
+CFG = base_config()
 MARCH = {"month": "2030-03", "exchange": "EXEMPLE", "symbol": "ESH30.FIC"}
 
 

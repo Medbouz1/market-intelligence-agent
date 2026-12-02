@@ -9,9 +9,11 @@ from market_intelligence.engine import parse_time
 from market_intelligence.provenance import check_observation
 from market_intelligence.schema_v2 import find_advice
 
-from tests.test_normalize import bundle, document, hist, market, observation, run, setUpModule, without  # noqa: F401
+from tests.test_normalize import (  # noqa: F401
+    base_config, bundle, document, hist, market, observation, run, setUpModule, without,
+)
 
-CFG = load_config()
+CFG = base_config()
 FX = {"collect": {"priority": {"EUR/USD": ["yahoo:spot", "ecb:reference_rate"]}}}
 
 
@@ -280,6 +282,12 @@ class TestModule(unittest.TestCase):
     def test_status_of_every_usable_type(self):
         self.assertEqual({t for t, s in ns.STATUS_BY_TYPE.items() if s == "delayed"}, {"spot", "future_last", "intraday"})
         self.assertNotIn("estimate", ns.STATUS_BY_TYPE)
+
+    def test_the_lists_of_the_default_configuration_are_readable(self):
+        cfg = nz.edition_config(load_config())
+        for code in cfg.get("collect", {}).get("priority", {}):
+            self.assertIsNotNone(instrument_spec(code, cfg), code)
+            self.assertTrue(ns.priority(code, cfg))
 
     def test_main_type(self):
         self.assertEqual([ns.main_type(o) for o in (["yahoo:spot", "ecb:reference_rate"], ["yahoo"], None)], ["spot", None, None])

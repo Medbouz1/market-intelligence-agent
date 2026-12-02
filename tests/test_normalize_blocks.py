@@ -6,15 +6,15 @@ from datetime import datetime
 from pathlib import Path
 
 from market_intelligence import history as hist, normalize as nz, normalize_blocks as blocks
-from market_intelligence.config import deep_merge, load_config
+from market_intelligence.config import deep_merge
 from market_intelligence.fmt import PARIS
 from market_intelligence.provenance import check_point_in_time
 
 from tests.test_normalize import (  # noqa: F401
-    BUNDLE, NOW, bundle, document, market, observation, run, setUpModule, without,
+    BUNDLE, NOW, base_config, bundle, document, market, observation, run, setUpModule, without,
 )
 
-CFG = load_config()
+CFG = base_config()
 
 
 def stage(snapshot, name):
