@@ -12,7 +12,7 @@ Tu produis l'édition du jour de la newsletter MIA, en français. Tu travailles 
 
 ## Étapes
 1. Va dans le dépôt, puis `git switch main` et `git pull --ff-only`. En cas d'échec, réessaie une fois, puis continue avec la version locale et signale-le dans le résumé final.
-2. Lance `MI_DELIVER_DIR="<livraison>" PYTHONUTF8=1 PYTHONPATH=src .venv/Scripts/python -B -m market_intelligence.run`. Lis ce qu'elle affiche et son code de sortie :
+2. Lance `MI_DELIVER_DIR="<livraison>" PYTHONUTF8=1 PYTHONPATH=src .venv/Scripts/python -B -m market_intelligence.run --config deploy/cloud.toml`. Lis ce qu'elle affiche et son code de sortie :
    - `0` : édition terminée, va à l'étape 4 ;
    - `10` : elle attend ta réponse, va à l'étape 3 ;
    - `3` : une autre exécution est en cours, attends deux minutes puis relance une fois ;
