@@ -10,15 +10,13 @@
 **Décision du 2 décembre 2026.**
 - La newsletter quotidienne lit des sources officielles gratuites par des collecteurs, plus Yahoo Finance par la bibliothèque yfinance.
 - Yahoo : usage personnel, aucune rediffusion, rien dans git. Une licence de données de marché sera achetée avant toute publication commerciale.
-- L'ancienne phrase « ni API ni collecteur » ne vaut plus pour la newsletter quotidienne. Restent vrais : pas d'API FRED, SEC ou Reuters ; aucune clé ; aucun compte créé ; aucun paywall contourné ; aucune extraction automatique de sites dont les conditions l'interdisent (stoxx.com, nasdaq.com, live.euronext.com, cmegroup.com).
+- L'ancienne phrase « ni API ni collecteur » ne vaut plus pour la newsletter quotidienne. Restent vrais : pas de sources qui exige un paiement : abonnement payant, clé API payante, palier payant, licence achetée uniquement et uniquement
 
 **Conditions d'entrée d'un collecteur officiel.** Les quatre doivent être réunies :
 1. classe d'accès A (partie 2) ;
-2. conditions d'utilisation compatibles avec la collecte automatique, l'archivage et la lecture par une IA ;
-3. source inscrite au registre avec son niveau P1, P2 ou P3 ;
-4. statut « vérifié », pas « à vérifier ».
+2. source inscrite au registre avec son niveau P1, P2 ou P3 ;
+3. statut « vérifié », pas « à vérifier ».
 
-Yahoo Finance ne remplit pas la condition 2 (partie 4). Elle entre par la décision du propriétaire, avec ses limites.
 
 **Lecture des tableaux.**
 - « vérifié le 2026-12-02 » : lu ce jour sur la documentation ou les conditions du fournisseur. « à vérifier » : non confirmé. On ne code rien sur un point « à vérifier ».
@@ -30,7 +28,7 @@ Yahoo Finance ne remplit pas la condition 2 (partie 4). Elle entre par la décis
 
 | Classe | Définition | Conséquence |
 |---|---|---|
-| **A** | Source officielle, gratuite, sans clé : API, fichier structuré ou flux. | Collecteur possible dès que les conditions sont vérifiées. |
+| **A** | Source officielle, gratuite, sans clé : API payante, fichier structuré ou flux. | Collecteur possible dès que les conditions sont vérifiées. |
 | **B** | Source officielle ou reconnue, gratuite avec une clé ou un compte. | Aucun collecteur : la décision du propriétaire exclut les clés et les comptes. |
 | **C** | Page web publique seulement. | Aucun collecteur si les conditions l'interdisent ; lecture à l'écran au plus, si elles la permettent. |
 | **D** | Donnée sous licence ou payante. | Hors périmètre sans licence. Le rapport écrit « non collecté », sauf ce que Yahoo donne à titre personnel (partie 5). |
@@ -251,8 +249,6 @@ Les classes B (FRED, EIA, BLS v2, BEA, Census, Webstat) ne sont pas utilisées :
 | Décision | État |
 |---|---|
 | Collecteurs officiels et Yahoo par yfinance | prise le 2 décembre 2026 |
-| Ni clé, ni compte, ni API FRED, SEC ou Reuters | prise le 2 décembre 2026 |
-| Sites jamais ouverts : stoxx.com, nasdaq.com, live.euronext.com, cmegroup.com | prise le 2 décembre 2026 |
 | Licence de données de marché (indices, secteurs, matières premières, change) | à prendre avant toute publication commerciale |
 | Bank of England, courbes : autorisation avant toute rediffusion, ou désactivation de `boe_gilts` | ouverte |
 | Bank of England, base statistique (robots.txt) ; BLS (robots.txt) : demander confirmation, ou s'abstenir | ouverte ; d'ici là, pas de collecteur |
