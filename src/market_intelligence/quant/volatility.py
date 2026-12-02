@@ -122,4 +122,5 @@ def volatility(inputs):
         raise Missing(" ; ".join(reasons) or "aucune série")
     ids = set(out["source_ids"]).union(*(row["source_ids"] for row in rows))
     note = by_reason(absent)
-    return out | {"realised": rows, "reason": " ; ".join(reasons) or None, "source_ids": sorted(ids), "note": note}, note
+    out |= {"realised": rows, "reason": " ; ".join(reasons) or None, "source_ids": sorted(ids), "note": note}
+    return out, note

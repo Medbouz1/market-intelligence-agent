@@ -313,6 +313,13 @@ class TestBlock(unittest.TestCase):
         world = pair_world(ramp(70), compound(pattern(69, UP, DOWN)), dates=(weekdays(70), weekdays(70, "2030-01-02")))
         self.assertIn("trop ancienne", pair(world)["reason"])
 
+    def test_two_fresh_series_without_a_recent_common_date(self):
+        days = weekdays(70, "2029-12-20") + ["2030-01-10"]
+        world = pair_world(ramp(90), None, dates=(weekdays(90), None))
+        world.ohlcv("^N225", bars(ramp(71), dates=days), instrument="Euro Stoxx 50", tz="Asia/Tokyo",
+                    close_time="15:30")
+        self.assertEqual(pair(world)["reason"], "dernière date commune trop ancienne (20/12/2029)")
+
     def test_the_configured_pairs_come_first_then_the_rest_of_the_matrix(self):
         world = pair_world(ramp(70), ramp(70))
         world.cfg["quant"]["correlations"] = {"window": 60, "pairs": [["Gold", "S&P 500"]],

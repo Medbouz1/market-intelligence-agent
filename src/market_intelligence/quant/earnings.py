@@ -78,6 +78,7 @@ def earnings(inputs):
     rows.sort(key=lambda row: (-(row["marketcap_usd"] or 0), row["ticker"]))
     kept, rest = rows[:conf["max_items"]], len(rows) - conf["max_items"]
     kept.sort(key=lambda row: (row["date"], -(row["marketcap_usd"] or 0), row["ticker"]))
-    notes = [str(rest) + (" autres sociétés" if rest > 1 else " autre société") + " de moindre taille"] if rest > 0 else []
+    others = " autres sociétés" if rest > 1 else " autre société"
+    notes = [str(rest) + others + " de moindre taille"] if rest > 0 else []
     notes += [str(refused) + " entrée(s) sans document utilisable"] if refused else []
     return kept, " ; ".join(notes) or None

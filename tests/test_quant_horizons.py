@@ -112,9 +112,10 @@ class TestSpot(unittest.TestCase):
         self.assertIn("au moins 1 séance :", rows_of(self.world(closes=(1.10, 1.12)))["EUR/USD"]["note"])
 
     def test_another_unit_or_series_is_not_brought_together(self):
-        row = rows_of(self.world(value=120.0))["EUR/USD"]
-        self.assertTrue(all(row[key] is None for key in KEYS))
-        self.assertIn("unité ou série différente", row["reason"])
+        for value in (120.0, 0.6):
+            row = rows_of(self.world(value=value))["EUR/USD"]
+            self.assertTrue(all(row[key] is None for key in KEYS))
+            self.assertIn("unité ou série différente", row["reason"])
 
     def test_a_future_of_another_month_is_not_brought_together(self):
         world = World().market(item("Gold", 2010.0, EIGHT, "future_last", contract={"month": "2030-02"}))
@@ -199,8 +200,10 @@ class TestMissing(unittest.TestCase):
         self.assertEqual({key for key in KEYS if row[key] is None}, {"5d", "mtd", "ytd", "1y", "dist_high_52w",
                                                                     "dist_low_52w"})
         self.assertEqual(set(row["reasons"]), {"5d", "mtd", "ytd", "1y", "dist_high_52w", "dist_low_52w"})
-        self.assertIn("5 séances : historique insuffisant (n = 2, 6 requis)", row["reason"])
-        self.assertNotIn("2030-01-01", row["reason"])
+        self.assertEqual(row["reasons"]["5d"], "historique insuffisant (n = 2, 6 requis)")
+        self.assertIn("avant le 01/01/2030", row["reasons"]["ytd"])
+        self.assertEqual(row["reason"], "5 séances, mois, année, 1 an, plus haut 52 semaines, plus bas 52 semaines : "
+                                        "historique depuis le 08/01/2030 (n = 2)")
 
     def test_one_observation_and_nothing_else(self):
         row = rows_of(World().market(item("S&P 500", 120.0)))["S&P 500"]
@@ -214,6 +217,7 @@ class TestMissing(unittest.TestCase):
         row = rows_of(world)["S&P 500"]
         self.assertIsNone(row["1d"])
         self.assertIn("20/12/2029", row["reasons"]["1d"])
+        self.assertIn("écart de 20 j", row["reason"])
 
     def test_a_null_or_negative_price_gives_no_return(self):
         world = World().market(item("WTI", 20.0, data_type="future_last", contract={"month": "2030-02"}))

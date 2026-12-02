@@ -138,6 +138,13 @@ class TestCalendars(unittest.TestCase):
         self.assertAlmostEqual(row["rel_1m"], 40.0)
         self.assertEqual((found[0][0]["benchmark_row"]["1d"], found[0][0]["benchmark_row"]["5d"]), (None, None))
 
+    def test_a_session_that_only_one_sector_has_is_not_counted_for_it(self):
+        short = {code: [r for r in rows if r["date"] != "2030-01-08"] for code, rows in LINES.items()}
+        short["XLK"] = LINES["XLK"]
+        rows = rows_of(rotation(world(short, benchmark=[r for r in SPY if r["date"] != "2030-01-08"]).inputs()))
+        self.assertEqual((rows["XLK"]["1d"], rows["XLK"]["5d"]), (None, None))
+        self.assertAlmostEqual(rows["XLF"]["1d"], 20.0)
+
     def test_everything_is_measured_at_the_last_session_of_the_benchmark(self):
         found = rotation(world(benchmark=SPY[:-1]).inputs())
         self.assertEqual(found[0][0]["date"], "2030-01-08")

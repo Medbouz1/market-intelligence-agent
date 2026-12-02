@@ -318,6 +318,11 @@ class TestLiquidity(unittest.TestCase):
             data["U5"] = line(usual, 900_000.0, n=30)
             self.assertNotIn("U5", self.excluded(data=data), usual)
 
+    def test_too_few_shares_even_for_a_lot_of_money(self):
+        closes = ten() | {"U5": line(2000.0, 2100.0, n=30)}
+        data = volumes(closes) | {"U5": line(9_000.0, 90_000.0, n=30)}
+        self.assertNotIn("U5", self.excluded(closes, data))
+
     def test_low_price(self):
         closes = ten() | {"U5": line(0.50, 0.60, n=30)}
         data = volumes(closes) | {"U5": line(90_000_000.0, 90_000_000.0, n=30)}

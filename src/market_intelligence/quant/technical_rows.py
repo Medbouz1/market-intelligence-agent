@@ -9,7 +9,8 @@ from ..technicals import KINDS, technical_summary
 from .inputs import Missing, by_reason, french_dates
 
 PERIODS = (20, 50, 200)
-KEPT = ("n", "last", "last_date", "rsi14", "macd", "atr14", "hv20", "momentum20", "support", "resistance", "change_unit")
+KEPT = ("n", "last", "last_date", "rsi14", "macd", "atr14", "hv20", "momentum20", "support", "resistance",
+        "change_unit")
 _LEFT_OUT = "MM100"
 
 

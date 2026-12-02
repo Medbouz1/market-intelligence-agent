@@ -92,7 +92,8 @@ def _pair(inputs, codes, window):
         return row | {"reason": "aucune date commune", "source_ids": []}
     row |= {"date": days[-1], "asof": _asof(*tracks, days[-1]), "gap_hours": _gap_hours(*tracks, days[-1])}
     if business_age(days[-1], inputs.day) > inputs.max_age():
-        return row | {"reason": "dernière date commune trop ancienne (" + french_date(days[-1]) + ")", "source_ids": []}
+        reason = "dernière date commune trop ancienne (" + french_date(days[-1]) + ")"
+        return row | {"reason": reason, "source_ids": []}
     row |= _values(xs, ys, window)
     used = [sid for track in tracks for sid in inputs.use(track, days[-1])] if row["value"] is not None else []
     return row | {"source_ids": sorted(set(used))}
@@ -124,7 +125,8 @@ def correlations(inputs):
     conf = inputs.settings["correlations"]
     window, minimum = conf["window"], inputs.cfg["history"]["min_points"]["correlation"]
     if window < max(minimum, 4):
-        raise Missing("fenêtre de " + str(window) + " variations inférieure à l'échantillon minimal (" + str(minimum) + ")")
+        raise Missing("fenêtre de " + str(window) + " variations inférieure à l'échantillon minimal ("
+                      + str(minimum) + ")")
     pairs = _pairs(conf)
     if not any(_known(inputs, code) for codes in pairs for code in codes):
         raise Missing("aucun couple : aucune série disponible")

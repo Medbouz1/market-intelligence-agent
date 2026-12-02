@@ -19,6 +19,7 @@ from .inputs import (
 KEYS = ("1d", "5d", "mtd", "ytd", "1y", "dist_high_52w", "dist_low_52w", "streak")
 LABELS = {"1d": "1 jour", "5d": "5 séances", "mtd": "mois", "ytd": "année", "1y": "1 an",
           "dist_high_52w": "plus haut 52 semaines", "dist_low_52w": "plus bas 52 semaines", "streak": "série"}
+TOO_SHORT = "historique insuffisant"                # first words of the reasons of ``horizons`` about the depth
 OTHER_SERIES = ("calculé sur les clôtures de la série ; l'observation affichée est d'un autre type ou d'une autre "
                 "échéance")
 _FROM_HORIZONS = {"5d": "sessions_5", "mtd": "mtd", "ytd": "ytd", "dist_high_52w": "high_52w",
@@ -71,8 +72,8 @@ def _run(rows, spec):
 
 
 def figures(rows, spec, data_type, contract, completed=None):
-    """(values, refs, reasons, note) of an ascending series ending with the observation; ``completed``: the rows
-    the streak counts (the finished sessions), all of them by default."""
+    """(values, refs, reasons, short reason, note) of an ascending series ending with the observation;
+    ``completed``: the rows the streak counts (the finished sessions), all of them by default."""
     rows = _series_rows(rows, spec, data_type, contract)
     found = compute(rows, spec, rows[-1]["date"], data_type=data_type, contract=contract)["values"]
     if completed is not None:
@@ -87,16 +88,24 @@ def figures(rows, spec, data_type, contract, completed=None):
     note = None
     if found["run"]["partial"]:
         length = abs(found["run"]["value"])
-        note = "série d'au moins " + str(length) + (" séances" if length > 1 else " séance") + " : historique tronqué"
+        sessions = " séances" if length > 1 else " séance"
+        note = "série d'au moins " + str(length) + sessions + " : historique tronqué"
     values = {key: out[key][0] for key in KEYS}
     refs = {key: out[key][1] for key in KEYS if out[key][0] is not None}
-    return values, refs, {key: french_dates(out[key][2]) for key in KEYS if out[key][0] is None}, note
+    reasons = {key: french_dates(out[key][2]) for key in KEYS if out[key][0] is None}
+    return values, refs, reasons, _short(reasons, rows), note
+
+
+def _short(reasons, rows):
+    """The reasons in a few words: every horizon the series is too short for shares one."""
+    depth = "historique depuis le " + french_date(rows[0]["date"]) + " (n = " + str(len(rows)) + ")"
+    return grouped({key: depth if text.startswith(TOO_SHORT) else text for key, text in reasons.items()}, LABELS)
 
 
 # --- rows -----------------------------------------------------------------------------------
 
 def _blank(reason):
-    return dict.fromkeys(KEYS), {}, dict.fromkeys(KEYS, reason), None
+    return dict.fromkeys(KEYS), {}, dict.fromkeys(KEYS, reason), reason, None
 
 
 def _group(inputs, code, spec):
@@ -107,11 +116,11 @@ def _group(inputs, code, spec):
 
 
 def _row(inputs, code, spec, computed, *, asof=None, day=None, data_type=None, source_ids=(), note=None):
-    values, refs, reasons, streak = computed
+    values, refs, reasons, reason, streak = computed
     notes = [text for text in (note, streak) if text]
     head = {"instrument": code, "label": spec["label"], "group": _group(inputs, code, spec), "asof": asof,
             "date": day, "data_type": data_type, "unit": spec["change_unit"]}
-    return head | values | {"refs": refs, "reason": grouped(reasons, LABELS), "reasons": reasons,
+    return head | values | {"refs": refs, "reason": reason, "reasons": reasons,
                             "source_ids": sorted(set(source_ids)), "note": " ; ".join(notes) or None}
 
 
