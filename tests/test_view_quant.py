@@ -83,6 +83,11 @@ class TestMarketsTable(unittest.TestCase):
     def test_volatility_index_in_points(self):
         self.assertTrue(rows_of(table())["VIX"]["cells"]["ytd"]["text"].endswith("pts"))
 
+    def test_sessions_of_the_tiles_only(self):
+        row = {"unit": "%", "session": {"date": "2026-12-02", "change": 1.0}}
+        quant = {"horizons": [row | {"instrument": "Brent"}, row | {"instrument": "HYG"}]}
+        self.assertEqual(vq.sessions(quant, CFG), {"Brent": "Séance du 02/12 : ▲ +1,00" + NB + "%"})
+
     def test_nothing_to_show(self):
         report = copy.deepcopy(REPORT)
         report["quant"], report["markets_ext"] = {}, []

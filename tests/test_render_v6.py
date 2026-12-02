@@ -23,7 +23,8 @@ from market_intelligence.schema_v6 import prose_ids
 from market_intelligence.view import build_view
 
 from tests.helpers import DEMO_V6, data_only, wide_fonts
-from tests.test_pdf import RecordingCanvas, _headings, _texts
+from tests.test_pdf import RecordingCanvas, _flatten, _headings, _texts
+from tests.test_pdf_charts import Recording
 
 F, WIDE, HELVETICA = register_fonts(), wide_fonts(), register_fonts(candidates=[])
 FONTS = (F, WIDE, HELVETICA)
@@ -260,29 +261,33 @@ class TestPdfPages(unittest.TestCase):
 class TestFitted(unittest.TestCase):
     def builder_for(self, results):
         """Scale chosen when the sizes give ``results`` ({scale: (pages, fill)})."""
-        with mock.patch.object(pdf_final, "measured", lambda builder, _break: results.get(builder.scale, (20, 1.0))):
+        with mock.patch.object(pdf_final, "measured", lambda builder, _break: results.get(builder.scale, (20, 1, 1))):
             return fitted(VIEW, F, PART_BREAK).scale
 
     def test_the_usual_size_when_it_fits(self):
-        self.assertEqual(self.builder_for({1.0: (11, 0.8)}), 1.0)
+        self.assertEqual(self.builder_for({1.0: (11, 0.9, 0.8)}), 1.0)
 
     def test_another_size_rather_than_a_near_empty_last_page(self):
-        self.assertEqual(self.builder_for({1.0: (11, 0.1), 1.02: (11, 0.3), 0.98: (10, 0.9)}), 0.98)
+        self.assertEqual(self.builder_for({1.0: (11, 1, 0.1), 1.02: (11, 1, 0.3), 0.98: (10, 1, 0.9)}), 0.98)
+
+    def test_fewer_pages_rather_than_a_blank_one(self):
+        self.assertEqual(self.builder_for({1.0: (9, 0.6, 0.9), 1.02: (9, 0.9, 0.7), 1.04: (10, 0.6, 0.9)}), 1.02)
 
     def test_larger_rather_than_too_short(self):
-        self.assertEqual(self.builder_for({1.0: (9, 0.9), 1.02: (9, 0.95), 0.98: (9, 0.8), 1.04: (10, 0.5)}), 1.04)
+        self.assertEqual(self.builder_for({1.0: (9, 1, 0.9), 1.02: (9, 1, 0.95), 0.98: (9, 1, 0.8), 1.04: (10, 1, 0.5)}), 1.04)
 
     def test_never_more_than_twelve_pages_when_a_size_allows_it(self):
-        self.assertEqual(self.builder_for({1.0: (13, 0.9), 1.02: (13, 0.9), 0.98: (13, 0.2), 0.92: (12, 0.9)}), 0.92)
+        self.assertEqual(self.builder_for({1.0: (13, 1, 0.9), 1.02: (13, 1, 0.9), 0.98: (13, 1, 0.2), 0.92: (12, 1, 0.9)}),
+                         0.92)
 
     def test_at_worst_the_fewest_defects(self):
         self.assertEqual(self.builder_for({}), 1.0)
-        self.assertEqual(self.builder_for({0.96: (12, 0.1)}), 0.96)
+        self.assertEqual(self.builder_for({0.96: (12, 1, 0.1)}), 0.96)
 
     def test_measured(self):
-        pages, fill = measured(FinalBuilder(BARE_VIEW, F), PART_BREAK)
+        pages, emptiest, last = measured(FinalBuilder(BARE_VIEW, F), PART_BREAK)
         self.assertGreater(pages, 1)
-        self.assertTrue(0 < fill <= 1)
+        self.assertTrue(0 < emptiest <= 1 and 0 < last <= 1)
 
 
 class TestFirstRealEdition(unittest.TestCase):
@@ -358,14 +363,26 @@ class TestFirstRealEdition(unittest.TestCase):
         table = next(fl for fl in FinalBuilder(VIEW, F).markets_table() if isinstance(fl, Table))
         self.assertLessEqual(table.mi_first, 5)
 
+    def test_header_words_never_break(self):
+        for fonts in FONTS:
+            for fl in FinalBuilder(VIEW, fonts, 2, max(pdf_final.SCALES)).story(PART_BREAK):
+                for table in fl._content if isinstance(fl, KeepTogether) else [fl]:
+                    for row in table._cellvalues if isinstance(table, Table) else []:
+                        for width, cell in zip(table._colWidths, row):
+                            for p in _flatten(cell if isinstance(cell, (list, tuple)) else [cell]):
+                                if isinstance(p, Paragraph) and p.style.name in ("tcellh", "numh", "fieldh"):
+                                    self.assertLessEqual(p.minWidth(), width - 8, p.getPlainText())
+
     def test_last_session_in_the_tile_and_in_the_text(self):
         self.assertIn("Séance du 02/12 : ▲ +4,81" + NB + "%", TEXT)
         row = next(r for r in VIEW["tile_rows"] if any(t["code"] == "Brent" for t in r["tiles"]))
-        canvas = RecordingCanvas()
+        canvas = Recording()
         tiles = Tiles(row["tiles"], pdf.W, F, cols=4)
         tiles.canv = canvas
         tiles.draw()
-        self.assertIn("Séance du 02/12 : ▲ +4,81" + NB + "%", str(canvas.texts).replace("\\xa0", NB))
+        lines = [y for _x, y, text in canvas.texts if text.startswith("Séance du 02/12 : ")]
+        self.assertEqual(len(lines), 4)
+        self.assertGreater(min(y for _x, y, _r in canvas.circles), max(lines) + 5)         # the sparkline is above it
 
 
 class TestPdfBlocks(unittest.TestCase):

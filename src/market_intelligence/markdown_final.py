@@ -277,7 +277,7 @@ def _agenda(out, v):
     rows = []
     for r in v["agenda_rows"]:
         title = "**" + r["title"] + "** (rendez-vous clé)" if r["key"] else r["title"]
-        figures = (r["consensus"], r["previous"]) if r["detail"] else (" ", " ")
+        figures = (r["consensus"], r["previous"]) if r["single"] else (" ", " ")
         rows.append((r["day"], r["hour"] or "heure à vérifier", " ".join(x for x in (title, r["detail"], r["impact"]) if x),
                      *figures, ", ".join(_anchor(x) for x in r["links"])))
         rows += [(" ", " ", f["detail"], f["consensus"], f["previous"], " ") for f in r["figures"]]

@@ -34,9 +34,9 @@ HEAD_W = 24 * mm                        # column of the field names in a scenari
 MAX_REFS = 6                            # numbers of sources written side by side
 MIN_WATCH = 3                           # rows of the watch list that stay on page 1
 FIGURES = ("consensus", "previous")
-# Sizes tried for the texts of parts 2 to 6, until the edition has 10 to 12 pages and no near-empty last page.
+# Sizes tried for the texts of parts 2 to 6, until the edition has 10 to 12 pages, no blank nor near-empty last page.
 SCALES = (1.0, 1.02, 0.98, 1.04, 0.96, 1.06, 0.94, 1.08, 0.92, 1.1, 1.12)
-PAGES, MIN_FILL = (10, 12), 0.4
+PAGES, MIN_FILL, BLANK = (10, 12), 0.4, 0.75
 
 
 def _tight(text):
@@ -97,8 +97,8 @@ class FinalBuilder(QuantBlocks, _Builder):
 
     def _final_styles(self):
         def style(name, parent, size, lead, **kw):
-            self.st[name] = ParagraphStyle(name, parent=self.st[parent], fontSize=size * self.scale,
-                                           leading=lead * self.scale, **kw)
+            scale = min(self.scale, 1) if name in ("tcellh", "numh", "fieldh") else self.scale     # narrow columns
+            self.st[name] = ParagraphStyle(name, parent=self.st[parent], fontSize=size * scale, leading=lead * scale, **kw)
         style("body", "body", 9.1, 12.2, spaceAfter=4)
         style("bodyi", "bodyi", 9.1, 12.2, spaceAfter=4)
         style("h1", "h1", 14, 17.5)
@@ -348,7 +348,7 @@ class FinalBuilder(QuantBlocks, _Builder):
         rest = _dotted(self.font(self.esc(s["nature_label"]), tone, self.f.semibold, 6.8) if s["nature_label"]
                        else "",
                        self.refs(s["links"], grey=True))
-        left = self.P("<b>%s</b><br/>%s" % (self.esc(s["name"]), rest), "cell")
+        left = self.P("<b>%s</b><br/>%s" % (self.esc(s["name"]), rest), "line")
         rows = [[self.P(self.esc("" if n else head), "fieldh"), self.P(self.rich(text), "line")]
                 for head, texts in s["lines"] for n, text in enumerate(texts)]
         lines = Table(rows, colWidths=_widths(20, 120), style=[
@@ -400,7 +400,7 @@ class FinalBuilder(QuantBlocks, _Builder):
                 title += " " + self.font(self.esc(text), tone, size=6.4) if text else ""
             first = len(rows) + 1
             rows.append([self.P(self.font(self.esc(r["day"]), NAVY, self.f.semibold), "tcell"), self.P(hour, "tcell"),
-                         self.P(title, "tcell")] + [self.num(r[k]) if r["detail"] else blank for k in FIGURES]
+                         self.P(title, "tcell")] + [self.num(r[k]) if r["single"] else blank for k in FIGURES]
                         + [self.P(self.links(r["links"], prefix=""), "tcell")])
             rows += [["", "", self.P(self.font(self.esc(f["detail"]), INK2, size=6.4), "tcell")]
                      + [self.num(f[k]) for k in FIGURES] + [""] for f in r["figures"]]
@@ -468,10 +468,10 @@ class FinalBuilder(QuantBlocks, _Builder):
 
 
 def measured(builder, part_break):
-    """(pages, filled share of the last page) of the edition as ``builder`` would set it."""
+    """(pages, filled share of the emptiest inner page, of the last page) of the edition as ``builder`` would set it."""
     doc = make_doc(BytesIO(), builder.v["date_iso"])
     doc.build(builder.story(part_break))
-    return doc.page, doc.fills[doc.page]
+    return doc.page, min((doc.fills[p] for p in doc.fills if 1 < p < doc.page), default=1), doc.fills[doc.page]
 
 
 def fit_dashboard(view, fonts):
@@ -484,15 +484,16 @@ def fit_dashboard(view, fonts):
 
 def fitted(view, fonts, part_break):
     """Builder of the final edition: part 1 denser when it must be, texts of the other parts at the first size that
-    gives 10 to 12 pages (no lower bound for a degraded edition) and a last page that is not nearly empty."""
+    gives 10 to 12 pages (no lower bound for a degraded edition), no blank page and a last page that is not nearly
+    empty."""
     dense, watch = fit_dashboard(view, fonts)
     low, trials = 1 if view["degraded"] else PAGES[0], []
     for n, scale in enumerate(SCALES):
-        if any(v[0] and scale > b.scale or v[1] and scale < b.scale for v, _n, b in trials):
+        if any(v[0] and scale > b.scale or v[2] and scale < b.scale for v, _n, b in trials):
             continue                              # larger than a size too large, or smaller than one too small
         builder = FinalBuilder(view, fonts, dense, scale, watch)
-        pages, fill = measured(builder, part_break)
-        verdict = (pages > PAGES[1], pages < low, fill < MIN_FILL)
+        pages, emptiest, last = measured(builder, part_break)
+        verdict = (pages > PAGES[1], emptiest < BLANK, pages < low, last < MIN_FILL)
         if not any(verdict):
             return builder
         trials.append((verdict, n, builder))
