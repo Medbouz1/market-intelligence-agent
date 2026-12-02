@@ -92,13 +92,15 @@ def _reference_day(panel):
     return max(ends, key=lambda day: (ends[day], day))
 
 
-def _coverage(panel, day, minimum):
-    members = [m.ticker for m in panel.listing.members]
+def _coverage(panel, day, minimum, asof):
+    members, read = [m.ticker for m in panel.listing.members], panel.listing.retrieved
     covered = [t for t in members if any(row["date"] == day for row in panel.rows.get(t, [])[-3:])]
     missing = [t for t in members if t not in set(covered)]
     pct = round(100 * len(covered) / len(members), 1)
     return {"date": day, "members": len(members), "covered": len(covered), "pct": pct, "partial": pct < minimum,
-            "missing": missing, "list_date": panel.listing.retrieved.isoformat()}
+            "missing": missing, "list_date": read.isoformat(),
+            "list_note": "liste des membres lue le " + read.strftime("%d/%m/%Y") + ", après l'heure d'arrêt"
+            if read > asof.astimezone(PARIS).date() else None}
 
 
 def _header(panel, coverage, name, asof):
@@ -133,6 +135,8 @@ def _named(texts):
 
 
 def _report_coverage(panel, coverage, out):
+    if coverage["list_note"]:
+        out.notes.append(panel.index + " : " + coverage["list_note"])
     if not coverage["missing"]:
         return
     late = "sans la séance du " + french_day(coverage["date"])
@@ -190,7 +194,7 @@ def _close_panel(panel, cfg, archive, asof, out):
         out.errors.append(panel.index + " : aucun membre lu (" + _named(
             [t + " : " + reason for t, reason in panel.reasons.items()]) + ")")
         return
-    coverage = _coverage(panel, _reference_day(panel), conf["min_coverage_pct"])
+    coverage = _coverage(panel, _reference_day(panel), conf["min_coverage_pct"], asof)
     for name in FIELDS:
         out.series.append(_entry(panel, name, coverage, _archive(panel, name, coverage, archive, asof)))
     _report_coverage(panel, coverage, out)

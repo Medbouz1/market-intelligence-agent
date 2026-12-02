@@ -38,8 +38,8 @@ class TestReleases(unittest.TestCase):
         self.assertEqual(r["importance"], "medium")
 
     def test_period_bounds(self):
-        for released, kept in (("2030-01-09T08:00:00+01:00", False), ("2030-01-09T08:00:01+01:00", True),
-                               ("2030-01-10T08:00:00+01:00", True), ("2030-01-10T08:00:01+01:00", False)):
+        for released, kept in (("2030-01-09T07:59:59+01:00", False), ("2030-01-09T08:00:00+01:00", True),
+                               ("2030-01-10T07:59:59+01:00", True), ("2030-01-10T08:00:00+01:00", False)):
             data = bundle()
             data["statistics"][0]["released_at"] = released
             self.assertEqual([r["id"] for r in run(data)["releases"]] == ["EZ-HICP"], kept, released)
@@ -195,10 +195,12 @@ class TestHeadlines(unittest.TestCase):
         self.assertEqual(len(s["headlines"]), 1)
         self.assertIn("1 communiqués", stage(s, "normalize")["note"])
 
-    def test_nothing_after_the_cutoff(self):
+    def test_period_bounds(self):
         data = bundle()
-        data["headlines"][0]["published_at"] = "2030-01-10T08:00:01+01:00"
-        self.assertEqual(len(run(data)["headlines"]), 1)
+        for at, kept in (("2030-01-09T07:59:59+01:00", False), ("2030-01-09T08:00:00+01:00", True),
+                         ("2030-01-10T07:59:59+01:00", True), ("2030-01-10T08:00:00+01:00", False)):
+            data["headlines"][0]["published_at"] = at
+            self.assertEqual(len(run(data)["headlines"]), 2 if kept else 1, at)
 
     def test_a_feed_generated_after_the_cutoff_keeps_its_dated_headlines(self):
         data = bundle()

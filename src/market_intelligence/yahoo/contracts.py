@@ -16,7 +16,9 @@ from .client import YahooError
 MONTH_CODES = "FGHJKMNQUVXZ"
 EXCHANGES = {"NYM": "NYMEX", "CMX": "COMEX", "CME": "CME", "CBT": "CBOT", "NYB": "ICE Futures US"}
 CANDIDATES = 4                              # delivery months tried, from the month of the edition
-WITHIN_DAYS = 45                            # a monthly contract further away means a nearer one was not read
+# A monthly contract further away means a nearer one was not read.
+# shortcut: WTI is 38 days away when the 25th is a Monday holiday, then missing one day, revisit before December 2028
+WITHIN_DAYS = 36
 _CONTRACT = re.compile(r"([A-Z0-9]+)([FGHJKMNQUVXZ])(\d{2})\.([A-Z]{3})")
 _MONTH_NAMES = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _NAMED_MONTH = re.compile(r"\b(" + "|".join(_MONTH_NAMES) + r")[ -](?:20)?(\d{2})\b")

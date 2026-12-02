@@ -41,7 +41,7 @@ def quotes():
 
 
 def client(**options):
-    infos = {"CLH30.NYM": {"expireIsoDate": "2030-02-20T00:00:00Z", "exchangeDataDelayedBy": 10}}
+    infos = {"CLH30.NYM": {"expireIsoDate": "2030-02-15T00:00:00Z", "exchangeDataDelayedBy": 10}}
     defaults = {"quotes": quotes(), "infos": infos, "events": [event("CPI YY, NSA", actual=3.1, last=2.9)],
                 "earnings": [company("FIC", 11)], "news": {"^GSPC": [article()]}}
     return FakeClient(**(defaults | options))

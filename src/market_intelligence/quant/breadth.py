@@ -111,6 +111,9 @@ def _row(inputs, board):
 
 
 def breadth(inputs):
-    """(rows, note): one row per index of the panels."""
+    """(rows, note): one row per index of the panels; the note names those that are missing and the lists of members
+    read after the cutoff."""
     rows, refused = each(inputs, lambda board: _row(inputs, board))
-    return rows, by_reason(refused)
+    late = {e.get("index"): e["coverage"]["list_note"] for e in inputs.series
+            if (e.get("coverage") or {}).get("list_note")}
+    return rows, by_reason(late | refused)

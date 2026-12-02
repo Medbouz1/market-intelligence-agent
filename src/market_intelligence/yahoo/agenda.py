@@ -1,7 +1,7 @@
 """Economic calendar (with figures) and earnings to come, filtered by the ``[yahoo.calendar]`` section.
 
 Point in time: what a release brings (its figure, the revision of the previous one) is taken out before anything
-is archived when it comes after the cutoff, or on the day of the cutoff at an unknown time. Yahoo's columns, checked
+is archived when it comes at the cutoff or later, or that day at an unknown time. Yahoo's columns, checked
 on real rows before and after their release (2 December 2026): « Last » is the previous figure as first published
 and does not move, « Revised » is what it became (and not « revised from », as the name of the field says). An
 absent consensus stays None.
@@ -109,9 +109,9 @@ def _figures(row, indicator):
 
 
 def _known(row, asof):
-    """The row without what was published after the cutoff, and True when something was taken out."""
+    """The row without what was published from the cutoff on, and True when something was taken out."""
     day, moment = _when(row)
-    late = moment > asof if moment else day >= asof.astimezone(PARIS).date()
+    late = moment >= asof if moment else day >= asof.astimezone(PARIS).date()
     if not late:
         return row, False
     return dict(row, actual=None, revised=None), row["actual"] is not None or row["revised"] is not None
@@ -139,7 +139,8 @@ def _economic(row, indicator, figures, zones):
             else {"date": day.isoformat(), "time_verified": False})
     return {"kind": "economic", "title": documents.field(row["event"]), "label": indicator.label, "publisher": PUBLISHER,
             **when, "zone": zones[row["region"]], "region": row["region"], "importance": indicator.importance,
-            "url": ECONOMIC_URL, "lang": "en", "event_id": indicator.ident + "|" + (period or day.isoformat()),
+            "url": ECONOMIC_URL, "lang": "en",
+            "event_id": "|".join(filter(None, (indicator.ident, period, day.isoformat()))),
             "period": period, "unit": indicator.unit, "decimals": indicator.decimals, "actual": figures["actual"],
             "expected": figures["expected"], "previous": previous, "revised": revised, "collector": COLLECTOR}
 
@@ -149,10 +150,11 @@ def _day_of(entry):
 
 
 def _once(found):
-    """One entry per event; a date-only event Yahoo repeats every day until it happens keeps its first date."""
+    """One entry per event (flash and final of one month are two, by their titles); a date-only event Yahoo repeats
+    every day until it happens keeps its first date."""
     out = {}
     for entry in sorted(found, key=_day_of):
-        key = entry["event_id"] if entry["period"] else (entry["event_id"], entry["title"])
+        key = entry["region"], entry["title"], entry["period"] or _day_of(entry)
         known = out.get(key)
         if known is None:
             out[key] = entry

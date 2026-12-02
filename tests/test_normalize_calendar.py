@@ -116,10 +116,14 @@ class TestPublished(unittest.TestCase):
         self.assertEqual((rows[0]["surprise_value"], rows[0]["consensus_text"]), (0.1, "2,9"))
 
     def test_period_bounds(self):
-        for start, count in (("2030-01-09T07:00:00+00:00", 0), ("2030-01-09T07:00:01+00:00", 1),
-                             ("2030-01-10T07:00:00+00:00", 1), ("2030-01-10T07:00:01+00:00", 0)):
-            data = item(empty(), CPI[0], start, actual=3.0)
-            self.assertEqual(len([r for r in releases(data) if r["status"] == "published"]), count, start)
+        """[start of the period, cutoff): a release at 08:00 is to come that day, published the next one."""
+        for start, status in (("2030-01-09T06:59:59+00:00", None), ("2030-01-09T07:00:00+00:00", "published"),
+                              ("2030-01-10T06:59:59+00:00", "published"), ("2030-01-10T07:00:00+00:00", "upcoming")):
+            s = run(item(empty(), CPI[0], start, actual=3.0, previous=2.8))
+            self.assertEqual([(r["status"], r["actual"]) for r in s["releases"]],
+                             [(status, 3.0 if status == "published" else None)] if status else [], start)
+            self.assertEqual([e["asof"] for e in s["events"]],
+                             ["2030-01-10T08:00:00+01:00"] if status == "upcoming" else [], start)
 
     def test_revised_previous(self):
         self.assertEqual(releases(self.data(revised=2.7))[0]["revised_previous"], 2.7)
@@ -204,6 +208,17 @@ class TestUpcoming(unittest.TestCase):
         self.assertEqual((c["value"], c["asof"]), (150, "2030-01-10T08:01:40+01:00"))
         self.assertIn(c["source_id"], {i["id"] for i in s["sources"]})
 
+    def test_a_reading_of_a_reconstituted_edition_is_no_consensus(self):
+        """Two hours after the cutoff at most, else the newest older bundle read before the cutoff."""
+        def data(at):
+            return item(empty(), *LATER, at=at, expected=150, previous=140)
+        self.assertEqual(releases(data("2030-01-10T10:00:00+01:00"))[0]["consensus"]["value"], 150)
+        late = data("2030-01-10T10:00:01+01:00")
+        self.assertIsNone(releases(late)[0]["consensus"])
+        bundles = [older("2030-01-09", 148, at="2030-01-10T08:00:01+01:00", title=LATER[0], start=LATER[1]),
+                   older("2030-01-08", 145, title=LATER[0], start=LATER[1])]
+        self.assertEqual(releases(late, previous_bundles=bundles)[0]["consensus"]["value"], 145)
+
     def test_order_and_cap(self):
         data = item(empty(), *LATER, previous=140)
         item(data, *CPI, actual=3.0)
@@ -249,6 +264,7 @@ class TestConsensus(unittest.TestCase):
         given = {"event_id": "US-CPI-YOY|Dec"}
         moved = older("2030-01-09", 2.9, start="2030-01-09T15:00:00+00:00", **given)                # rescheduled, same id
         self.assertEqual(releases(self.data(**given), previous_bundles=[moved])[0]["consensus"]["value"], 2.9)
+        self.assertEqual(releases(self.data(), previous_bundles=[moved])[0]["consensus"]["value"], 2.9)   # id without day
         other = older("2030-01-09", 2.9, event_id="autre")
         self.assertIsNone(releases(self.data(**given), previous_bundles=[other])[0]["consensus"])
         plain = older("2030-01-09", 2.9, event_id=None)

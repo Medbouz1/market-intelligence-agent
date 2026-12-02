@@ -221,7 +221,7 @@ class TestFx(unittest.TestCase):
 class TestFuture(unittest.TestCase):
     INFO = {"CLF30.NYM": {"exchangeDataDelayedBy": 10},                   # expired: Yahoo gives no date any more
             "CLG30.NYM": {"expireIsoDate": "2030-01-11T00:00:00Z"},       # expires tomorrow: already rolled
-            "CLH30.NYM": {"expireIsoDate": "2030-02-20T00:00:00Z", "exchangeDataDelayedBy": 10},
+            "CLH30.NYM": {"expireIsoDate": "2030-02-15T00:00:00Z", "exchangeDataDelayedBy": 10},       # in 36 days
             "CL=F": {"underlyingSymbol": "CLJ30.NYM"}}
 
     def data(self, name="Crude Oil Mar 30"):
@@ -256,7 +256,7 @@ class TestFuture(unittest.TestCase):
     def test_the_contract_is_proved_by_an_archived_document(self):
         out, store, _client = run(self.data(), ["CL=F"], self.INFO)
         document = next(d for d in out.archive.documents if "contrats" in d["title"])
-        self.assertIn("CL=F;CLH30.NYM;2030-03;NYMEX;10;2030-02-20;échéance la plus proche", store.text(document["sha256"]))
+        self.assertIn("CL=F;CLH30.NYM;2030-03;NYMEX;10;2030-02-15;échéance la plus proche", store.text(document["sha256"]))
         self.assertEqual(entry(out, "CLH30.NYM")["name"], "WTI (NYMEX CL)")
 
     def test_without_the_exact_contract_nothing_is_collected(self):
@@ -280,8 +280,10 @@ class TestFuture(unittest.TestCase):
         infos = {"CLG30.NYM": YahooError("délai dépassé", "failed"), "CLH30.NYM": {"expireIsoDate": "2030-02-20"}}
         out, _store, _client = run(self.data(), ["CL=F"], infos)
         self.assertIsNone(observation(out, "WTI"))
-        far = {"CLJ30.NYM": {"expireIsoDate": "2030-03-20"}}
-        self.assertIn("échéance la plus proche illisible", run(self.data(), ["CL=F"], far)[0].errors[0])
+        for symbol, expiry in (("CLH30.NYM", "2030-02-16"), ("CLJ30.NYM", "2030-03-20")):
+            out, _store, _client = run(self.data(), ["CL=F"], {symbol: {"expireIsoDate": expiry}})
+            self.assertIsNone(observation(out, "WTI"))
+            self.assertIn("échéance la plus proche illisible", out.errors[0])
 
     def test_business_days_before(self):
         self.assertEqual(business_days_before(date(2030, 1, 22), 2), date(2030, 1, 18))

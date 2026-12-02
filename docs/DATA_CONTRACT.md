@@ -24,7 +24,7 @@ Les ordres et les réponses de la couche IA sont dans [AI_PROVIDER_INTERFACE.md]
 | arrêt des données | `edition.asof` | rien d'observé ou de publié après ne fonde une valeur, un fait ou une analyse |
 | génération | `generated_at` | heure de production du rapport, posée par le code |
 
-**Heure d'arrêt et collecte.** La collecte automatique commence à l'heure d'arrêt ou après ; plus tôt, elle est refusée. `retrieved_at` est donc postérieur à l'arrêt. La règle point-in-time (ne garder que ce qui était connu à l'arrêt) repose sur l'observation, la publication et le millésime, jamais sur l'heure de lecture. L'avertissement « recherche terminée après le cutoff » ne concerne plus que les éditions manuelles.
+**Heure d'arrêt et collecte.** La collecte automatique commence à l'heure d'arrêt ou après ; plus tôt, elle est refusée. `retrieved_at` est donc postérieur à l'arrêt. La règle point-in-time (ne garder que ce qui était connu à l'arrêt) repose sur l'observation, la publication et le millésime, jamais sur l'heure de lecture. L'avertissement « recherche terminée après le cutoff » ne concerne plus que les éditions manuelles. La période est [début, arrêt[ : une publication prévue à l'heure d'arrêt exacte est à venir dans l'édition du jour, publiée dans la suivante.
 
 **Identifiants.**
 
@@ -120,7 +120,7 @@ Un élément refusé est écarté et nommé dans les erreurs de son collecteur. 
 | `verification` | **calculé** : `contradicted` si un recoupement est hors tolérance, avec l'écart ; `confirmed` si la source est officielle ou si deux origines indépendantes concordent ; sinon `single_source` |
 | instrument sans valeur | `null`, `unavailable`, cause dans `notes` (licence non prise, source en échec, donnée périmée, publiée trop tard) ; les 12 instruments du tableau restent présents |
 | `sources[]` | une par document cité, `read_mode = "verbatim"`, `document` = empreinte complète |
-| `releases[]` | statistiques officielles, complétées par l'agenda de Yahoo. La valeur officielle l'emporte ; un consensus ne compte que s'il a été archivé avant la publication |
+| `releases[]` | statistiques officielles, complétées par l'agenda de Yahoo. La valeur officielle l'emporte ; un consensus ne compte que s'il a été archivé avant la publication, deux heures au plus après l'arrêt (au-delà, l'édition est « reconstituée » : dernière lecture d'un bundle antérieur faite avant l'arrêt) |
 | `events[]`, `agenda[]` | calendriers (Eurostat, Yahoo) : les trois rendez-vous les plus importants, puis cinq autres. L'heure est « vérifiée » seulement si la source la donne |
 | `headlines[]` | communiqués officiels de la période, 12 au plus (`[normalize] max_headlines`). Les titres de presse de Yahoo n'y entrent jamais |
 | `morning[]` | instruments de `[normalize] morning` qui ont une valeur, six au plus, jamais un des 12 |
