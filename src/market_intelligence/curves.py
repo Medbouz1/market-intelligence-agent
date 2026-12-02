@@ -131,9 +131,15 @@ def _changes(items, day, rows_by_instrument):
 
 # --- rows -----------------------------------------------------------------------------
 
-def _reason(codes, dates, cfg):
+def _absence(code, item, cfg):
+    """« Gilt 10 ans non collecté », or the note of an instrument unavailable for another reason (stale)."""
+    note = (item or {}).get("notes") or "non collecté"
+    return _label(code, cfg) + (" non collecté" if note.startswith("non collecté") else " : " + note)
+
+
+def _reason(codes, items, dates, cfg):
     """Why the row cannot be computed, or None."""
-    absent = [_label(code, cfg) + " non collecté" for code in codes if dates[code] is None]
+    absent = [_absence(code, item, cfg) for code, item in zip(codes, items) if dates[code] is None]
     if absent:
         return ", ".join(absent)
     if dates[codes[0]] != dates[codes[1]]:
@@ -158,7 +164,7 @@ def curve_row(code, label, kind, country, minuend, subtrahend,
     codes = (minuend, subtrahend)
     items = [markets_by_code.get(c) for c in codes]
     dates = {c: _day(item) for c, item in zip(codes, items)}
-    reason = _reason(codes, dates, cfg)
+    reason = _reason(codes, items, dates, cfg)
     row = {"code": code, "label": label, "kind": kind, "country": country, "minuend": minuend,
            "subtrahend": subtrahend, "value": None, "unit": UNIT, "status": "not_calculated", "reason": reason,
            "date": None, "dates": dates}

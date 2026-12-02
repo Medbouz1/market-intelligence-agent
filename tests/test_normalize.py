@@ -147,6 +147,15 @@ class TestEdition(unittest.TestCase):
         self.assertEqual(run(data, history=history), run(data, history=copy.deepcopy(history)))
         self.assertEqual(data, frozen)
 
+    def test_the_snapshot_shares_nothing_with_the_bundle(self):
+        data = bundle()
+        observation(data, "EUR/USD", "2030-01-09")["contract"] = {"month": "2030-03"}
+        s = run(data)
+        market(s, "EUR/USD")["contract"]["month"] = "autre"
+        s["edition"]["collection"]["log"][0]["url"] = "autre"
+        self.assertEqual(observation(data, "EUR/USD", "2030-01-09")["contract"], {"month": "2030-03"})
+        self.assertEqual(data["log"], BUNDLE["log"])
+
 
 class TestSources(unittest.TestCase):
     def test_one_per_cited_document(self):
@@ -180,6 +189,17 @@ class TestSources(unittest.TestCase):
         self.assertEqual(src["title"], "BCE fictive - Taux du jour (EXEMPLE FICTIF)")
         self.assertEqual((src["origin"], src["published_at"], src["published_precision"]),
                          ("BCE fictive", None, "unknown"))
+
+    def test_an_undated_document_takes_the_latest_publication_of_what_it_founds(self):
+        data = bundle()
+        document(data, "UST-YIELD").update(published_at=None, published_precision="unknown")
+        for code, published in (("UST 2Y", "2030-01-08"), ("UST 10Y", "2030-01-09"), ("UST 30Y", "2030-01-08")):
+            observation(data, code, "2030-01-09").update(published_at=published, published_precision="date")
+        src = next(i for i in run(data)["sources"] if i["id"].startswith("UST-YIELD-"))
+        self.assertEqual((src["published_at"], src["published_precision"]), ("2030-01-09", "date"))
+        observation(data, "UST 10Y", "2030-01-09").update(published_at=None, published_precision="unknown")
+        src = next(i for i in run(data)["sources"] if i["id"].startswith("UST-YIELD-"))
+        self.assertEqual((src["published_at"], src["published_precision"]), (None, "unknown"))
 
     def test_same_id_for_two_documents_is_refused(self):
         data = bundle()
@@ -243,6 +263,19 @@ class TestMarkets(unittest.TestCase):
         self.assertIn("série absente", note)
         self.assertNotIn("délai dépassé", note)
 
+    def test_an_unrelated_failure_is_listed_but_never_called_the_cause(self):
+        data = without(bundle(), "Bund 10Y")
+        next(c for c in data["collectors"] if c["id"] == "fed_press").update(status="failed", errors=["HTTP 503"])
+        note = market(run(data), "Bund 10Y")["notes"]
+        self.assertEqual(note, "non collecté : aucune observation dans la collecte ; "
+                               "collecteurs en échec ce jour : fed_press (HTTP 503)")
+
+    def test_a_collector_that_declares_the_instrument_is_the_cause(self):
+        data = without(bundle(), "Bund 10Y")
+        next(c for c in data["collectors"] if c["id"] == "bundesbank").update(
+            status="failed", errors=["HTTP 503"], instruments=["Bund 2Y", "Bund 10Y"])
+        self.assertEqual(market(run(data), "Bund 10Y")["notes"], "non collecté : collecteur bundesbank en échec (HTTP 503)")
+
     def test_not_collected_without_any_failure(self):
         self.assertIn("aucune observation", market(run(without(bundle(), "Bund 10Y")), "Bund 10Y")["notes"])
 
@@ -281,6 +314,23 @@ class TestMarkets(unittest.TestCase):
     def test_a_vintage_after_the_cutoff_day_is_not_used(self):
         data = bundle()
         data["observations"].append(dict(observation(data, "UST 10Y", "2030-01-09"), value=4.99, vintage="2030-01-11"))
+        self.assertEqual(market(run(data), "UST 10Y")["value"], 4.12)
+
+    def test_an_observation_published_or_marked_after_the_cutoff_is_not_used(self):
+        for extra in ({"after_cutoff": True},
+                      {"published_at": "2030-01-10T08:00:01+01:00", "published_precision": "exact"},
+                      {"published_at": "2030-01-11", "published_precision": "date"},
+                      {"vintage": "2030-01-10T08:30:00+01:00"}):
+            data = bundle()
+            data["observations"].append(dict(observation(data, "UST 10Y", "2030-01-09"), value=4.99) | extra)
+            s = run(data)
+            self.assertEqual(market(s, "UST 10Y")["value"], 4.12, extra)
+            note = next(x for x in s["edition"]["production"]["stages"] if x["name"] == "normalize")["note"]
+            self.assertIn("UST 10Y : 1 observation(s) ignorée(s)", note, extra)
+
+    def test_a_vintage_that_is_neither_a_date_nor_a_time_says_nothing(self):
+        data = bundle()
+        observation(data, "UST 10Y", "2030-01-09")["vintage"] = "version-2"
         self.assertEqual(market(run(data), "UST 10Y")["value"], 4.12)
 
     def test_a_date_only_observation_of_the_cutoff_day_is_not_used(self):

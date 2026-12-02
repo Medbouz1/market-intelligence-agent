@@ -12,7 +12,9 @@ from datetime import date, timedelta
 from .engine import parse_time
 from .fmt import PARIS, hour_text, to_paris
 from .macro import IMPORTANCE
-from .normalize_base import ISO_DAY, find_document, is_finite, is_text, option, published_late, safe_text
+from .normalize_base import (
+    ISO_DAY, find_document, is_finite, is_text, item_late, option, published_late, safe_text, vintage_key,
+)
 from .schema_v2 import MAX_AGENDA, find_advice
 
 MAX_EVENTS = 3
@@ -51,15 +53,15 @@ def _revision(stat, stats):
         return previous, revised if revised != previous else None
     before = _previous_period(stat.get("period"))
     older = [s for s in stats if s.get("id") == stat["id"] and s.get("period") == before
-             and is_finite(s.get("actual")) and (s.get("vintage") or "") < (stat.get("vintage") or "")]
-    first = max(older, key=lambda s: s.get("vintage") or "", default=None)
+             and is_finite(s.get("actual")) and vintage_key(s.get("vintage")) < vintage_key(stat.get("vintage"))]
+    first = max(older, key=lambda s: vintage_key(s.get("vintage")), default=None)
     if first is not None and first["actual"] != previous:
         return first["actual"], previous
     return previous, None
 
 
 def _release_issue(stat, document, ctx):
-    """Why a statistic is not a release of this edition, or None ('' when it is simply out of the period)."""
+    """Why a statistic is not a release of this edition, or None ('' when it is simply out of the period or late)."""
     if not is_text(stat.get("id")) or not is_finite(stat.get("actual")):
         return "identifiant ou valeur absents"
     if not all(is_text(stat.get(key)) for key in _RELEASE_TEXTS):
@@ -68,7 +70,7 @@ def _release_issue(stat, document, ctx):
         released = parse_time(stat.get("released_at"))
     except ValueError:
         return "heure de publication inconnue"
-    if not ctx.period_start < released <= ctx.cutoff:
+    if not ctx.period_start < released <= ctx.cutoff or item_late(stat, ctx.cutoff):
         return ""
     return "document publié après l'heure d'arrêt" if published_late(document, ctx.cutoff) else None
 
@@ -79,7 +81,8 @@ def _release(stat, rid, stats, document, ctx):
     previous, revised = _revision(stat, stats)
     out = {"id": rid, "indicator": stat["indicator"], "zone": stat["zone"], "period": stat["period"],
            "status": "published", "released_at": stat["released_at"], "scheduled_at": None,
-           "source_id": ctx.cite(document), "unit": stat["unit"], "decimals": stat.get("decimals"),
+           "source_id": ctx.cite(document, stat["released_at"], "exact"), "unit": stat["unit"],
+           "decimals": stat.get("decimals"),
            "actual": stat["actual"], "previous": previous, "revised_previous": revised, "consensus": None,
            "importance": importance, "vintage": stat.get("vintage"), "collector": stat.get("collector")}
     return out | {key: conf[key] for key in ("higher_means", "why_it_matters", "sensitive_assets") if key in conf}
@@ -95,7 +98,7 @@ def releases(bundle, ctx):
             ctx.notes.append("statistique " + str(stat.get("id")) + " écartée : " + issue)
         elif issue is None:
             key = (stat["id"], stat["period"])
-            if key not in kept or (stat.get("vintage") or "") > (kept[key][0].get("vintage") or ""):
+            if key not in kept or vintage_key(stat.get("vintage")) > vintage_key(kept[key][0].get("vintage")):
                 kept[key] = (stat, document)
     out, ids = [], set()
     for stat, document in sorted(kept.values(), key=lambda k: parse_time(k[0]["released_at"]), reverse=True):
@@ -180,7 +183,7 @@ def _headline_key(entry, ctx):
         inside = ctx.period_start.astimezone(PARIS).date() <= day < ctx.day
         return (day.isoformat(), 0.0) if inside else None
     moment = parse_time(entry.get("published_at"))
-    inside = ctx.period_start < moment <= ctx.cutoff
+    inside = ctx.period_start < moment <= ctx.cutoff and not entry.get("after_cutoff")
     return (moment.astimezone(PARIS).date().isoformat(), moment.timestamp()) if inside else None
 
 
@@ -193,10 +196,11 @@ def _headline_issue(entry, document):
 
 
 def _headline(entry, document, ctx):
-    lang = entry.get("lang")
+    lang, at, precision = entry.get("lang"), entry["published_at"], entry.get("published_precision") or "exact"
     return {"title": entry["title"], "publisher": entry.get("publisher") or document.get("publisher"),
-            "published_at": entry["published_at"], "published_precision": entry.get("published_precision") or "exact",
-            "lang": lang if isinstance(lang, str) and _LANG.fullmatch(lang) else None, "source_id": ctx.cite(document)}
+            "published_at": at, "published_precision": precision,
+            "lang": lang if isinstance(lang, str) and _LANG.fullmatch(lang) else None,
+            "source_id": ctx.cite(document, at, precision)}
 
 
 def headlines(bundle, ctx):

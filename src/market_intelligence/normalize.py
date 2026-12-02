@@ -9,6 +9,7 @@ the earlier rows of the bundle.
 """
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
@@ -19,8 +20,8 @@ from .engine import MARKETS, parse_time
 from .fmt import PARIS, number
 from .horizons import change_between, month_before, observed_day, reference_at, series
 from .normalize_base import (
-    ISO_DAY, build_context, cited_sources, edition_config, find_document, french_date, is_finite, is_text,
-    published_late, safe_text, source_entry, source_id,
+    build_context, cited_sources, edition_config, find_document, french_date, is_finite, is_text, item_late,
+    published_late, safe_text, source_entry, source_id, vintage_key,
 )
 from .provenance import DATA_TYPES, agrees, evidence_origins
 from .technicals import MAX_GAP_DAYS
@@ -83,10 +84,7 @@ def _late(obs, document, ctx):
         return "datée du jour de l'arrêt, heure inconnue : peut-être après l'heure d'arrêt"
     if published_late(document, ctx.cutoff):
         return "document publié après l'heure d'arrêt"
-    vintage = obs.get("vintage")
-    if isinstance(vintage, str) and ISO_DAY.match(vintage) and vintage[:10] > today:
-        return "millésime " + vintage[:10] + " publié après l'heure d'arrêt"
-    return None
+    return item_late(obs, ctx.cutoff)
 
 
 def _rows(bundle, ctx):
@@ -101,6 +99,8 @@ def _rows(bundle, ctx):
         else:
             day = observed_day(obs["observed_at"]).isoformat()
             out.setdefault(obs["instrument"], []).append(_Row(obs, document, day, n))
+    ctx.info += [code + " : " + str(len(reasons)) + " observation(s) ignorée(s) (" + reasons[-1] + ")"
+                 for code, reasons in ctx.rejected.items()]
     return out
 
 
@@ -109,9 +109,9 @@ def _best(rows):
     within a source, a row of an older vintage is superseded, not a cross-check."""
     newest = {}
     for row in rows:
-        vintage, sid = row.raw.get("vintage") or "", row.document["source_id"]
-        newest[sid] = max(newest.get(sid, ""), vintage)
-    live = [r for r in rows if (r.raw.get("vintage") or "") == newest[r.document["source_id"]]]
+        sid = row.document["source_id"]
+        newest[sid] = max(newest.get(sid, ""), vintage_key(row.raw.get("vintage")))
+    live = [r for r in rows if vintage_key(r.raw.get("vintage")) == newest[r.document["source_id"]]]
     primary = max(live, key=lambda r: r.rank)
     return primary, [r for r in live if r is not primary and not (
         r.document["source_id"] == primary.document["source_id"] and r.raw["value"] == primary.raw["value"])]
@@ -238,9 +238,10 @@ def _verification(row, others, spec, bundle, ctx):
 def _valued(row, days, spec, bundle, ctx):
     before, raw = _previous(row, days, spec, ctx), row.raw
     item = {"instrument": raw["instrument"], "id": spec["id"], "value": raw["value"], "unit": spec["unit"],
-            "data_type": raw["data_type"], "contract": raw.get("contract"), "asof": raw["observed_at"],
+            "data_type": raw["data_type"], "contract": copy.deepcopy(raw.get("contract")), "asof": raw["observed_at"],
             "asof_precision": raw.get("asof_precision"), "extract": raw.get("extract"),
-            "source_id": ctx.cite(row.document), "collector": raw.get("collector"),
+            "source_id": ctx.cite(row.document, raw.get("published_at"), raw.get("published_precision")),
+            "collector": raw.get("collector"),
             "status": STATUS_BY_TYPE[raw["data_type"]], "status_label": None}
     return (item | _change(row, before, spec)
             | {"changes": _changes(row, before, spec),
@@ -267,35 +268,40 @@ def _licensed(code, cfg):
 
 
 def _failures(ctx):
-    """[(collector id, texts of its errors, instruments it declares)] of the collectors not « ok »."""
+    """[(collector id, texts of its errors, instruments it declares)] of the collectors that failed, even partly."""
     out = []
     for entry in ctx.collectors:
-        if entry.get("status") != "ok":
+        if entry.get("status") not in ("ok", "skipped"):
             errors = [" ".join(str(v) for v in e.values()) if isinstance(e, dict) else str(e)
                       for e in entry.get("errors") or []]
             out.append((str(entry.get("id")), errors, entry.get("instruments") or []))
     return out
 
 
+def _failure_text(name, errors, word=""):
+    return name + word + (" (" + safe_text(errors[0]) + ")" if errors else "")
+
+
 def _cause(code, ctx):
-    """Why an instrument has no observation: late ones, licence, the collector that names it, any failure."""
+    """Why an instrument has no observation: late ones, licence, the failed collector that names it; the other
+    failures of the day are listed, never called the cause."""
     if code in ctx.rejected:
         return "observation " + ctx.rejected[code][-1]
     if _licensed(code, ctx.cfg):
         return NO_LICENCE
     failures = _failures(ctx)
-    named = [f for f in failures if code in f[2] or any(code in text for text in f[1])]
-    if len(failures) == 1 or named:
-        name, errors, _codes = (named or failures)[0]
-        detail = [text for text in errors if code in text] or errors
-        return "collecteur " + name + " en échec" + (" (" + safe_text(detail[0]) + ")" if detail else "")
+    for name, errors, codes in failures:
+        about = [text for text in errors if code in text]
+        if code in codes or about:
+            return "collecteur " + _failure_text(name, about or errors, " en échec")
+    note = "aucune observation dans la collecte"
     if failures:
-        return "collecteurs en échec : " + ", ".join(name for name, _errors, _codes in failures)
-    return "aucune observation dans la collecte"
+        note += " ; collecteurs en échec ce jour : " + ", ".join(_failure_text(n, e) for n, e, _codes in failures)
+    return note
 
 
 def _market(code, rows, bundle, ctx):
-    """Snapshot entry of one instrument, and True when it has a value."""
+    """Snapshot entry of one instrument: valued, stale, or not collected with its cause."""
     spec = instrument_spec(code, ctx.cfg)
     if not rows:
         return _unavailable(code, spec, NOT_COLLECTED + _cause(code, ctx))
@@ -346,12 +352,15 @@ def _missing_markets(items, ctx):
 
 
 def _missing_critical(ctx):
-    """Critical collectors (``[collect] critical_sources``, by collector or source id) that failed."""
-    critical = set(ctx.cfg.get("collect", {}).get("critical_sources", []))
-    sources = {}
-    for doc in ctx.documents.values():
-        sources.setdefault(doc.get("collector"), set()).add(doc["source_id"])
-    down = [name for name, _errors, _codes in _failures(ctx) if critical & ({name} | sources.get(name, set()))]
+    """Failed critical collectors: marked so by the collection, or named (collector or source id) in
+    ``[collect] critical_sources``."""
+    critical, down = set(ctx.cfg.get("collect", {}).get("critical_sources", [])), []
+    for entry in ctx.collectors:
+        name = str(entry.get("id"))
+        names = {name, entry.get("source_id")} | {d["source_id"] for d in ctx.documents.values()
+                                                  if d.get("collector") == name}
+        if entry.get("status") == "failed" and (entry.get("critical") is True or critical & names):
+            down.append(name)
     return [{"block": "sources", "items": down, "reason": "source_unavailable"}] if down else []
 
 

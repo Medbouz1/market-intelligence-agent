@@ -4,11 +4,11 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from .engine import parse_time
 from .fmt import PARIS
-from .provenance import _later, _publication
+from .provenance import _later, _publication, publication_day
 from .schema_v2 import find_advice
 
 BUNDLE_VERSION = "1"
@@ -42,6 +42,7 @@ class Context:
     collectors: list
     history: dict
     cited: list = field(default_factory=list)        # sha256 of the documents that found something, in order
+    publications: dict = field(default_factory=dict)  # sha256 -> (published_at, precision) of each item, or None
     notes: list = field(default_factory=list)        # what could not be used, and why
     info: list = field(default_factory=list)         # what was left out by a cap (nothing wrong with it)
     log: list = field(default_factory=list)          # entries added to the collection log (stale)
@@ -51,9 +52,13 @@ class Context:
     def day(self):
         return self.cutoff.astimezone(PARIS).date()
 
-    def cite(self, document):
-        if document["sha256"] not in self.cited:
-            self.cited.append(document["sha256"])
+    def cite(self, document, published_at=None, precision=None):
+        """Source id of a document that founds an item published at ``published_at`` (None when unknown)."""
+        sha = document["sha256"]
+        if sha not in self.cited:
+            self.cited.append(sha)
+        known = (published_at, precision) if published_at and precision in ("exact", "date") else None
+        self.publications.setdefault(sha, []).append(known)
         return source_id(document)
 
 
@@ -100,16 +105,55 @@ def published_late(document, cutoff):
     return published is not None and _later(published, precision, cutoff)
 
 
+def vintage_key(vintage):
+    """Sortable text of a vintage: UTC time for an ISO time, the text itself for a date, '' when absent."""
+    try:
+        return parse_time(vintage).astimezone(timezone.utc).isoformat()
+    except ValueError:
+        return vintage if isinstance(vintage, str) else ""
+
+
+def item_late(item, cutoff):
+    """Why a collected item was not known at the cutoff, whatever its document says, or None."""
+    if item.get("after_cutoff") is True:
+        return "marquée après l'heure d'arrêt"
+    if item.get("published_at") and item.get("published_precision") in ("exact", "date"):
+        published, precision = _publication(item)
+        if _later(published, precision, cutoff):
+            return "publiée après l'heure d'arrêt"
+    return "millésime postérieur à l'heure d'arrêt" if _vintage_late(item.get("vintage"), cutoff) else None
+
+
+def _vintage_late(vintage, cutoff):
+    if isinstance(vintage, str) and ISO_DAY.fullmatch(vintage):
+        return vintage > cutoff.astimezone(PARIS).date().isoformat()
+    try:
+        return parse_time(vintage) > cutoff
+    except ValueError:
+        return False
+
+
 def find_document(sha, ctx, where):
     if sha not in ctx.documents:
         raise ValueError(where + " : document inconnu (" + str(sha) + ")")
     return ctx.documents[sha]
 
 
+def _latest(publications):
+    """Latest (published_at, precision) of the items a document founds; None when one of them is unknown."""
+    if not publications or None in publications:
+        return None
+    return max(publications, key=lambda p: (publication_day(p[0]), p[1] == "date", vintage_key(p[0])))
+
+
 def cited_sources(ctx):
+    """One source per cited document; an undated document takes the publication of the latest item it founds."""
     out, ids = [], set()
     for sha in ctx.cited:
         entry = source_entry(ctx.documents[sha])
+        latest = _latest(ctx.publications.get(sha))
+        if entry["published_precision"] == "unknown" and latest:
+            entry["published_at"], entry["published_precision"] = latest
         if entry["id"] in ids:
             raise ValueError("Deux documents ont le même identifiant de source : " + entry["id"])
         ids.add(entry["id"])

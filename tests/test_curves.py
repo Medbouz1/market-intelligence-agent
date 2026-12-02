@@ -159,7 +159,9 @@ class TestBlock(unittest.TestCase):
         self.assertEqual((len(block["slopes"]), len(block["spreads"])), (12, 3))
         self.assertEqual((by_code["US 2s10s"]["value"], by_code["DE 2s10s"]["value"]), (49.0, 49.0))
         self.assertEqual((by_code["UST-Bund 10Y"]["value"], by_code["UST-JGB 10Y"]["value"]), (155.0, 231.0))
-        self.assertIn("non collecté", by_code["Gilt-Bund 10Y"]["reason"])
+        self.assertIn("Gilt 10 ans : donnée périmée (stale) : dernière observation le 02/01/2030",
+                      by_code["Gilt-Bund 10Y"]["reason"])
+        self.assertIn("Gilt 2 ans non collecté", by_code["UK 2s10s"]["reason"])
         self.assertEqual(by_code["US 2s10s"]["data_class"], "officielle")
         self.assertEqual(snapshot, frozen)
         json.dumps(block)

@@ -67,6 +67,19 @@ class TestReleases(unittest.TestCase):
         self.assertEqual([blocks._previous_period(p) for p in ("2030-01", "2030-11", "2030-Q1", "2030-Q4", "2030", None)],
                          ["2029-12", "2030-10", "2029-Q4", "2030-Q3", None, None])
 
+    def test_marked_after_the_cutoff(self):
+        data = bundle()
+        data["statistics"][0]["after_cutoff"] = True
+        data["headlines"][0]["after_cutoff"] = True
+        s = run(data)
+        self.assertEqual((s["releases"], len(s["headlines"])), ([], 1))
+
+    def test_vintages_compare_as_times(self):
+        data = bundle()
+        data["statistics"][0]["vintage"] = "2030-01-09T23:30:00+02:00"                 # 21:30 UTC
+        data["statistics"].append(dict(data["statistics"][0], actual=2.4, vintage="2030-01-09T22:00:00+00:00"))
+        self.assertEqual(run(data)["releases"][0]["actual"], 2.4)
+
     def test_latest_vintage_of_one_period_and_two_periods(self):
         data = bundle()
         data["statistics"].append(dict(data["statistics"][0], actual=2.4, vintage="2030-01-10",
@@ -273,9 +286,18 @@ class TestProduction(unittest.TestCase):
             data[key] = []
         self.assertEqual(stage(run(data), "collect")["status"], "failed")
 
+    def test_a_skipped_collector_is_not_a_failure(self):
+        data = bundle()
+        data["collectors"][4].update(status="skipped")
+        self.assertEqual(stage(run(data), "collect")["status"], "ok")
+
     def test_critical_sources(self):
         data = bundle()
-        data["collectors"][4].update(status="failed")                              # boe_gilts, source BOE
+        data["collectors"][4].update(status="partial", critical=True)              # boe_gilts, source BOE
+        self.assertEqual(missing(run(data), "sources"), [])
+        data["collectors"][4].update(status="failed")
+        self.assertEqual(missing(run(data), "sources")[0]["items"], ["boe_gilts"])
+        data["collectors"][4].update(critical=False)
         self.assertEqual(missing(run(data), "sources"), [])
         for name in ("boe_gilts", "BOE"):
             s = run(data, cfg=deep_merge(CFG, {"collect": {"critical_sources": [name]}}))
