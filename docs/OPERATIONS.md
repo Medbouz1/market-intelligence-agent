@@ -13,7 +13,7 @@ Page de l'exploitant : produire l'édition du jour en mode CLOUD, la relancer, e
 |---|---|
 | Python | 3.11 ou plus récent, paquet installé par `python -m pip install -e ".[market]"` (yfinance compris) |
 | Polices | Segoe UI (Windows) ou DejaVu Sans (Linux) ; sinon Helvetica, avec moins de caractères |
-| Réseau | les sources officielles de `[collect.collectors]` et Yahoo Finance ; aucune clé, aucun compte |
+| Réseau | les sources officielles de `[collect.collectors]` et Yahoo Finance ; aucune clé n'est nécessaire à ce jour |
 | Session Claude | une tâche planifiée de l'application Claude, avec l'abonnement du propriétaire ([modèle de consigne](../deploy/tache_claude.md)) |
 | Dossier | lancer la commande depuis la racine du dépôt, ou donner `--root` et le chemin complet de `--config` |
 

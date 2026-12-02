@@ -39,9 +39,8 @@ Un collecteur officiel se règle ou s'éteint dans `[collect.collectors.<identif
 
 ## 4. Ce qui n'est jamais fait
 
-- API FRED, SEC ou Reuters ; clé, compte, abonnement.
+- Source payante : abonnement, clé ou palier payant, licence à acheter. Les clés gratuites sont admises, lues dans l'environnement.
 - Contournement de paywall, de captcha ou de robots.txt.
-- Lecture automatique de sites dont les conditions l'interdisent : stoxx.com, nasdaq.com, live.euronext.com, cmegroup.com.
 - Connexion à IBKR ou à un autre courtier.
 
 ## 5. Lancer la collecte seule

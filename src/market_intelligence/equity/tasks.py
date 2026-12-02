@@ -11,7 +11,7 @@ BLOCKS = {                                  # block: (fewest items, most items)
     "thesis": (3, 5), "drivers": (2, 5), "changes": (1, 5), "catalysts": (1, 5), "risks": (2, 5), "mind": (2, 4)}
 
 RESEARCH_INSTRUCTION = """
-Étude de la société {name} ({ticker}), données arrêtées à {cutoff}. Budget : {page_budget} pages au plus. Sites interdits :
+Étude de la société {name} ({ticker}), données arrêtées à {cutoff}. Budget : {page_budget} pages au plus. Sites exclus :
 {forbidden_sites}. Il s'agit d'une société, pas d'une édition de marché : `consensus`, `movers` et `resolutions` restent vides. Commence par
 la société elle-même (communiqué de résultats, rapport, site {website}), puis les régulateurs, puis une grande agence.
 Réponds aux priorités du dossier, dans l'ordre, par des faits prouvés. Rends l'objet JSON décrit plus haut.

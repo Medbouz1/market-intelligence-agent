@@ -124,7 +124,7 @@ Une tâche planifiée de l'application Claude lance la commande ([consigne](../d
 
 1. **Clé.** `<tâche>-<8 premiers caractères de l'empreinte de l'entrée>`. Une réponse qui ne reprend pas `key` et `input_sha256` est refusée : elle ne sert jamais une autre entrée.
 2. **Attente.** Sans réponse, l'ordre est écrit et l'exécution s'arrête (code 10). Relancer sans réponse n'écrit rien de plus.
-3. **Recherche (`research_press`, étape 3).** Les priorités sont classées par le code : mouvements du jour, publications, valeurs en mouvement, communiqués, rendez-vous. 40 pages au plus, environ 25 minutes (`[ai.session]`). Sites interdits : `forbidden_hosts`.
+3. **Recherche (`research_press`, étape 3).** Les priorités sont classées par le code : mouvements du jour, publications, valeurs en mouvement, communiqués, rendez-vous. 40 pages au plus, environ 25 minutes (`[ai.session]`). Sites exclus : `forbidden_hosts`, vide à ce jour.
 4. **Rédaction (`write_edition`, étape 6).** Tous les blocs, à partir du dossier seul, sans ouvrir de page.
 5. **Ce que le code ne peut pas vérifier.** Il ne détient pas la page lue par la session : seul l'extrait est archivé. Quatre règles compensent :
    - une source « officielle » n'est admise que sur un hôte de `official_hosts` ; ailleurs, elle est traitée comme de la presse ;
@@ -149,7 +149,7 @@ enabled = false
 page_budget = 40
 time_budget_minutes = 25
 resume_command = "python -m market_intelligence.run"
-forbidden_hosts = ["stoxx.com", "nasdaq.com", "euronext.com", "cmegroup.com", "investing.com", "yahoo.com"]
+forbidden_hosts = []
 
 [ai.providers.session]
 adapter = "session"

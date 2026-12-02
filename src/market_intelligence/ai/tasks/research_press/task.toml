@@ -1,13 +1,13 @@
 # Définition de la tâche. Une consigne modifiée demande une nouvelle version : le hash du contenu le vérifie
 # (python tools : ai/taskdefs.py calcule content_hash ; tests/test_ai_tasks.py compare).
-version = "5"
+version = "6"
 stage = "research"
 needs = ["web"]
 effort = "high"
 max_output_tokens = 32000
-content_sha256 = "db567a84b3f3c3f6b08686def8c95f95f1e4eb9838f5305e6cb63d42bf5f9ca9"
+content_sha256 = "d4ba2da82ac8dc18c340a2f9fe986285458f76db9438f2bd1a50145e2f9185cf"
 instruction = """
-Édition du {{edition_date}}. Données arrêtées à {{cutoff}}. Budget : {{page_budget}} pages au plus. Sites interdits : {{forbidden_sites}}.
+Édition du {{edition_date}}. Données arrêtées à {{cutoff}}. Budget : {{page_budget}} pages au plus. Sites exclus : {{forbidden_sites}}.
 
 Réponds aux priorités du dossier, dans l'ordre, par des faits prouvés. Rends l'objet JSON décrit plus haut.
 """

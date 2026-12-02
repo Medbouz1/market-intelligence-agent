@@ -23,7 +23,7 @@ Ce document décrit le moteur tel qu'il est dans le code : ses principes, ses ne
 4. **Heure d'arrêt.** Une édition ne contient que ce qui était connu à 8 h, heure de Paris. La règle porte sur l'heure d'observation et de publication, pas sur l'heure de lecture : la collecte a lieu après 8 h, c'est normal.
 5. **Dégradation honnête.** Une donnée absente est affichée absente, avec sa cause. Elle n'est jamais remplacée. Une édition incomplète le dit en page 1.
 6. **Rien n'est écrasé.** Documents bruts, exécutions, historique et registre sont en ajout seul.
-7. **Garde-fous.** Aucune recommandation dans la newsletter, aucun ordre, aucune connexion IBKR, aucune clé, aucun secret dans git ([SECURITY.md](SECURITY.md)).
+7. **Garde-fous.** Aucune recommandation dans la newsletter, aucun ordre, aucune connexion IBKR, ni clé ni secret dans git ([SECURITY.md](SECURITY.md)).
 
 ## 2. Vue d'ensemble
 

@@ -83,7 +83,7 @@ def research(report, store, engine, cfg):
     cfg = company_config(report, cfg)
     conf, dossier = rs.settings(cfg), build_dossier(report, [], cfg)
     values = _values(report) | {"page_budget": conf["page_budget"], "time_budget": conf["time_budget_minutes"],
-                                "forbidden_sites": ", ".join(conf["forbidden_hosts"])}
+                                "forbidden_sites": ", ".join(conf["forbidden_hosts"]) or "aucun"}
     text = json.dumps(dossier.view() | {"priorites": list(tasks.QUESTIONS)}, ensure_ascii=False, indent=1)
     task = load_task("research_press").build([dossier_part(text)], values=values)
     task = replace(task, instruction=tasks.RESEARCH_INSTRUCTION.format(

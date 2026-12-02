@@ -9,7 +9,6 @@
 | rien de Yahoo dans git | magasin brut, bundles, historique et éditions restent hors de git ; les jeux de test sont fictifs |
 | conditions de Yahoo | elles interdisent la collecte automatisée sans autorisation ([DATA_SOURCES.md](DATA_SOURCES.md) §4). yfinance n'est ni produite ni approuvée par Yahoo. Le propriétaire accepte ce risque pour un usage personnel |
 | aucun compte, aucune connexion, aucun ordre | yfinance est appelée sans identifiant |
-| pas de page ouverte | la session Claude n'ouvre jamais yahoo.com |
 | agrégateur, jamais « officiel » | une valeur Yahoo porte la classe « agrégateur » dans le rapport ; les taux souverains viennent des sources officielles |
 
 Exception connue : l'exemple figé de `equity_research/examples/` contient des données Yahoo brutes, versionnées avant cette décision. Son sort reste à décider ([DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md)).

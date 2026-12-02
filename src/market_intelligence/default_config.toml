@@ -1550,8 +1550,9 @@ max_event_days = 45          # horizon des rendez-vous extraits
 page_budget = 40             # pages que la recherche peut ouvrir
 time_budget_minutes = 25     # durée visée de la recherche
 resume_command = "python -m market_intelligence.run"
-# Sites que la session n'ouvre jamais (sous-domaines compris). Un document de ces sites est refusé.
-forbidden_hosts = ["stoxx.com", "nasdaq.com", "euronext.com", "cmegroup.com", "investing.com", "yahoo.com"]
+# Sites que la session n'ouvre jamais (sous-domaines compris) ; un document de ces sites est refusé. Vide : seul un
+# paiement exclut une source (décision du propriétaire, 2 décembre 2026).
+forbidden_hosts = []
 # Hôtes dont une page est « officielle ». Ailleurs, une source déclarée officielle est traitée comme de la presse :
 # son contenu est attribué, pas établi.
 official_hosts = [
