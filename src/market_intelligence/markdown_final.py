@@ -50,13 +50,15 @@ def _tile_rows(out, v):
     tiles = [t for row in v["tile_rows"] for t in row["tiles"]]
     out.h("### Les %d marchés suivis" % len(tiles))
     out.table(("Marché", "Niveau", "Variation", "Statut", "Observé (Paris)", "Classe · confiance", "Source"),
-              [(t["label"], _level(t), _variation(t), t["status_text"], _observed(t), _quality(t), _source(t)) for t in tiles])
+              [(t["label"], _level(t), _variation(t), t["status_text"], _observed(t), _quality(t), _source(t))
+               for t in tiles])
     out.p("_" + TEXT_LEGEND + (" " + v["tile_note"] if v["tile_note"] else "") + "_")
 
 
 def _sectors_watch(out, v):
     out.h("### Secteurs à surveiller")
-    out.p(" · ".join(s["name"] + (" (" + s["nature_label"].lower() + ")" if s["nature_label"] else "") for s in v["sectors_watch"]))
+    out.p(" · ".join(s["name"] + (" (" + s["nature_label"].lower() + ")" if s["nature_label"] else "")
+                     for s in v["sectors_watch"]))
 
 
 # --- part 2 -----------------------------------------------------------------------------------------
@@ -65,7 +67,8 @@ def _releases(out, v):
     bare = v["no_consensus"]
     out.h("### Statistiques publiées")
     head = ("Indicateur", "Réalisé", "Consensus", "Précédent", "Surprise", "Variation")
-    rows = [("**" + r["label"] + "** " + _context(r), r["actual"], r["consensus"], r["previous"], _surprise(r), r["delta"])
+    rows = [("**" + r["label"] + "** " + _context(r), r["actual"], r["consensus"], r["previous"], _surprise(r),
+             r["delta"])
             for r in v["releases"]]
     kept = (0, 1, 3, 5) if bare else range(6)
     out.table(tuple(head[k] for k in kept), [tuple(row[k] for k in kept) for row in rows])
@@ -98,7 +101,8 @@ def _others(count):
 def _upcoming(out, v):
     out.h("### Publications à venir")
     head = ("Quand (Paris)", "Publication (en gras : forte importance)", "Consensus", "Précédent", "Source")
-    rows = [(r["short_when"], ("**" + r["label"] + "**" if r["importance"] == "high" else r["label"]) + " " + _context(r),
+    rows = [(r["short_when"], ("**" + r["label"] + "**" if r["importance"] == "high" else r["label"]) + " "
+             + _context(r),
              r["consensus"], r["previous"], ", ".join(_anchor(x) for x in r["links"])) for r in v["upcoming"]]
     kept = range(5) if any(r["consensus"] for r in v["upcoming"]) else (0, 1, 3, 4)
     out.table(tuple(head[k] for k in kept), [tuple(row[k] for k in kept) for row in rows])
@@ -114,7 +118,8 @@ def _curves(out, v):
             out.li(p["title"] + " (" + p["latest_label"] + "), variation sur un mois : "
                    + " · ".join(tenor + " " + text for tenor, text in p["changes"]))
     if c["rows"]:
-        out.table(("Pente ou écart", "Niveau", "1 j", "1 sem.", "1 mois"), [(r["label"], r["value"]) + _cells(r["cells"]) for r in c["rows"]])
+        out.table(("Pente ou écart", "Niveau", "1 j", "1 sem.", "1 mois"),
+                  [(r["label"], r["value"]) + _cells(r["cells"]) for r in c["rows"]])
     _note(out, c["absent"], c["note"])
 
 
@@ -133,7 +138,8 @@ def _markets_table(out, v):
             level = ("partie 1", " ") if r["core"] else (r["level"], r["observed"] or " ")
             rows.append((label,) + level + tuple(r["cells"][key]["text"] for key, _h in COLUMNS))
     out.table(("Marché", "Niveau", "Séance") + tuple(h for _k, h in COLUMNS), rows)
-    _note(out, m["note"], "Non calculés : " + " ; ".join(m["reasons"]) + "." if m["reasons"] else None, m["block_note"])
+    _note(out, m["note"], "Non calculés : " + " ; ".join(m["reasons"]) + "." if m["reasons"] else None,
+          m["block_note"])
 
 
 def _rotation(out, v):
@@ -151,14 +157,17 @@ def _rotation(out, v):
 
 def _styles(out, v):
     out.h("### Styles (écart de performance)")
-    out.table(("Comparaison", "Séries", "1 j", "5 j", "1 mois"), [(r["label"], r["codes"]) + _cells(r["cells"]) for r in v["styles"]])
+    out.table(("Comparaison", "Séries", "1 j", "5 j", "1 mois"),
+              [(r["label"], r["codes"]) + _cells(r["cells"]) for r in v["styles"]])
     _note(out, v["block_notes"]["styles"])
 
 
 def _breadth(out, v):
     out.h("### Largeur de marché")
-    out.table(("Indice", "Hausses / baisses", "> MM 50", "> MM 200", "Hauts / bas 52 s.", "Équipondéré", "Médiane", "Valeurs"), [
-        (r["index"], r["counts"], r["ma50"], r["ma200"], r["extremes"], r["equal"]["text"], r["median"]["text"], r["coverage"])
+    out.table(("Indice", "Hausses / baisses", "> MM 50", "> MM 200", "Hauts / bas 52 s.", "Équipondéré", "Médiane",
+               "Valeurs"), [
+        (r["index"], r["counts"], r["ma50"], r["ma200"], r["extremes"], r["equal"]["text"], r["median"]["text"],
+         r["coverage"])
         for r in v["breadth"]])
     _note(out, "> MM 50, > MM 200 : part des valeurs au-dessus de la moyenne mobile. Valeurs : suivies / membres.",
           v["block_notes"]["breadth"])
@@ -178,8 +187,10 @@ def _technicals(out, v):
     tech = v["technicals"]
     out.h("### Indicateurs techniques")
     if tech["rows"]:
-        out.table(("Instrument", "MM 20", "MM 50", "MM 200", "RSI 14", "MACD", "Vol. 20 j", "Mom. 20 j", "Bas – haut 20 j"), [
-            (r["label"],) + tuple(TREND[d] for d in r["trend"]) + (r["rsi"], TREND[r["macd"]], r["hv20"], r["momentum"]["text"], r["band"])
+        out.table(("Instrument", "MM 20", "MM 50", "MM 200", "RSI 14", "MACD", "Vol. 20 j", "Mom. 20 j",
+                   "Bas – haut 20 j"), [
+            (r["label"],) + tuple(TREND[d] for d in r["trend"])
+            + (r["rsi"], TREND[r["macd"]], r["hv20"], r["momentum"]["text"], r["band"])
             for r in tech["rows"]])
         _note(out, TECHNICAL_NOTE)
     _note(out, tech["short"], tech["note"])
@@ -192,12 +203,14 @@ def _volatility(out, v):
         for line in vol["lines"]:
             out.li(line)
         if vol["realised"]:
-            out.table(("Volatilité réalisée", "20 j", "60 j"), [(r["label"], r["vol20"], r["vol60"]) for r in vol["realised"]])
+            out.table(("Volatilité réalisée", "20 j", "60 j"),
+                      [(r["label"], r["vol20"], r["vol60"]) for r in vol["realised"]])
         _note(out, vol["note"])
     if corr:
         n = " (n = %d)" % corr["n"] if corr["n"] is not None else ""
         out.p("Corrélation des variations quotidiennes sur %d séances%s :" % (corr["window"], n))
-        rows = [(label,) + tuple(correlation_text(x) or " " for x in corr["matrix"][i][:-1]) for i, label in enumerate(corr["labels"]) if i]
+        rows = [(label,) + tuple(correlation_text(x) or " " for x in corr["matrix"][i][:-1]) for i,
+                label in enumerate(corr["labels"]) if i]
         out.table(("",) + tuple(corr["labels"][:-1]), rows)
         _note(out, "Corrélation observée, pas une causalité.", corr["changes"], corr["note"])
 
@@ -205,7 +218,8 @@ def _volatility(out, v):
 def _comovements(out, v):
     out.h("### Co-mouvements")
     for c in v["comovements"]:
-        parts = ["concordance " + c["match_text"], "observé : " + c["observed_text"], "concomitance " + c["concomitance_text"], c["statistics_text"]]
+        parts = ["concordance " + c["match_text"], "observé : " + c["observed_text"],
+                 "concomitance " + c["concomitance_text"], c["statistics_text"]]
         others = " _Autres explications possibles : " + " ; ".join(c["alternatives"]) + "._" if c["alternatives"] else ""
         out.li("**" + c["name"] + "** : " + " · ".join(parts) + ". " + (c["substitutes"] or "") + others)
     if v["comovements_blind"]:
@@ -230,7 +244,8 @@ def _scenarios(out, v):
                 out.li(head + " : " + text)
         texts = [dict(s["fields"]) for s in risk["scenarios"]]
         rows = [("Probabilité",) + tuple(s["probability_text"] or "non estimée" for s in risk["scenarios"])]
-        rows += [("**" + head + "**",) + tuple(t.get(head) for t in texts) for head in SCENARIO_HEADS if any(head in t for t in texts)]
+        rows += [("**" + head + "**",) + tuple(t.get(head) for t in texts) for head in SCENARIO_HEADS
+                 if any(head in t for t in texts)]
         out.table(("",) + tuple(s["label"] for s in risk["scenarios"]), rows)
         _note(out, risk["note"])
         if risk["links"]:
@@ -255,7 +270,8 @@ def _opportunities(out, v):
     if not opp["items"]:
         out.p("**Hypothèses de marché : aucune.** " + (opp["statement"] or ""))
     for o in opp["items"]:
-        pairs = (("Hypothèse", o["thesis"]), ("Référence", o["reference"]), ("Conditions", o["conditions"]), ("Risques", o["risks"]),
+        pairs = (("Hypothèse", o["thesis"]), ("Référence", o["reference"]), ("Conditions", o["conditions"]),
+                 ("Risques", o["risks"]),
                  ("Invalidation", o["invalidation"]), ("Horizon", o["horizon_text"]))
         text = " ".join(head + " : " + value.rstrip(".") + "." for head, value in pairs if value)
         out.li("**" + _dotted(o["asset"], o["move_label"], sep=" — ") + ".** " + text + _links(o["links"]))
@@ -267,20 +283,24 @@ def _opportunities(out, v):
 def _agenda(out, v):
     out.h("### Agenda")
     out.table(("Date", "Heure (Paris)", "Rendez-vous", "Source"), [
-        (r["day"], r["hour"] or "heure à vérifier", ("**" + r["title"] + "** (rendez-vous clé)" if r["key"] else r["title"])
-         + (" " + r["impact"] if r["impact"] else ""), ", ".join(_anchor(x) for x in r["links"])) for r in v["agenda_rows"]])
+        (r["day"], r["hour"] or "heure à vérifier", ("**" + r["title"] + "** (rendez-vous clé)" if r["key"]
+                                                     else r["title"])
+         + (" " + r["impact"] if r["impact"] else ""), ", ".join(_anchor(x) for x in r["links"]))
+        for r in v["agenda_rows"]])
 
 
 def _earnings(out, v):
     out.h("### Résultats d'entreprises attendus")
     out.table(("Date", "Sociétés (par capitalisation)"), [
-        (r["day"], " · ".join(r["names"]) + (" · et " + _others(r["more"]) if r["more"] else "")) for r in v["earnings"]])
+        (r["day"], " · ".join(r["names"]) + (" · et " + _others(r["more"]) if r["more"] else ""))
+        for r in v["earnings"]])
 
 
 def _provenance(out, v):
     out.h("### Provenance des marchés et des calculs")
     out.table(("Source", "Instruments", "Type de donnée", "Observation (Paris)", "Vérification", "Confiance"), [
-        (_anchor(r["source"]) + (" (" + r["kind"] + ")" if r["kind"] else ""), _dotted(r["instruments"], r["computed"], sep=" — "),
+        (_anchor(r["source"]) + (" (" + r["kind"] + ")" if r["kind"] else ""),
+         _dotted(r["instruments"], r["computed"], sep=" — "),
          r["types"], r["observed"], r["verification"], r["confidence"]) for r in v["provenance_families"]])
     for line in v["contradicted"]:
         out.li(line)
@@ -304,7 +324,8 @@ def _collection(out, v):
     out.h("### Journal de collecte")
     out.p(c["line"])
     if c["failure_groups"]:
-        out.li(" · ".join(g["status"] + " (" + str(g["count"]) + ") : " + (", ".join(g["sites"]) or DASH) for g in c["failure_groups"]))
+        out.li(" · ".join(g["status"] + " (" + str(g["count"]) + ") : " + (", ".join(g["sites"]) or DASH)
+                          for g in c["failure_groups"]))
 
 
 def _production(out, v):
@@ -316,14 +337,16 @@ def _production(out, v):
 def _warnings(out, v):
     out.h("### Contrôles automatiques")
     for g in v["warning_groups"]:
-        about = " : " + ", ".join(g["subjects"]) + (" et " + _others(g["more"]) if g["more"] else "") if g["subjects"] else ""
+        about = " : " + ", ".join(g["subjects"]) + (" et " + _others(g["more"]) if g["more"]
+                                                    else "") if g["subjects"] else ""
         out.li(g["text"] + (" (%d)" % g["count"] if g["count"] > 1 else "") + about)
 
 
 # The other blocks are rendered by ``markdown.RENDER``.
 RENDER_FINAL = {
     "weather": _weather, "tile_rows": _tile_rows, "sectors_watch": _sectors_watch, "releases": _releases,
-    "headlines": _headlines, "upcoming": _upcoming, "curves": _curves, "derived": _derived, "markets_table": _markets_table,
+    "headlines": _headlines, "upcoming": _upcoming, "curves": _curves, "derived": _derived,
+    "markets_table": _markets_table,
     "rotation": _rotation, "styles": _styles, "breadth": _breadth, "movers": _movers, "technicals": _technicals,
     "volatility": _volatility, "correlations": _volatility, "comovements": _comovements, "scenarios": _scenarios,
     "learning": _learning, "sectors": _sectors, "opportunities": _opportunities,

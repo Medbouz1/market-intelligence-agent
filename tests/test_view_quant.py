@@ -34,7 +34,8 @@ class TestFigures(unittest.TestCase):
     def test_heat_is_decided_on_the_displayed_figure(self):
         self.assertEqual(vq.cell(0.2496, "%", "1d"), {"text": "+0,25" + NB + "%", "heat": 1})
         self.assertEqual(vq.cell(0.2444, "%", "1d")["heat"], 0)
-        self.assertEqual(vq.cell(0.245, "%", "1d"), {"text": "+0,25" + NB + "%", "heat": 1})        # half-up, as displayed
+        self.assertEqual(vq.cell(0.245, "%", "1d"), {"text": "+0,25" + NB + "%",
+                                                     "heat": 1})        # half-up, as displayed
         self.assertEqual(vq.cell(-12, "pb", "5d")["heat"], -2)
         self.assertEqual(vq.cell(None, "%", "1d"), {"text": None, "heat": 0})
 
@@ -57,7 +58,8 @@ class TestMarketsTable(unittest.TestCase):
 
     def test_extended_markets_show_level_session_and_change(self):
         row = rows_of(table())["DAX"]
-        self.assertEqual((row["level"], row["observed"], row["cells"]["1d"]["text"]), ("2" + NB + "050,30", "02/12", "+0,34" + NB + "%"))
+        self.assertEqual((row["level"], row["observed"], row["cells"]["1d"]["text"]),
+                         ("2" + NB + "050,30", "02/12", "+0,34" + NB + "%"))
 
     def test_groups_in_order_with_titles(self):
         self.assertEqual([g["title"] for g in table()["groups"]],
@@ -93,13 +95,17 @@ class TestMarketsTable(unittest.TestCase):
 
 class TestCurves(unittest.TestCase):
     def test_two_countries_only_in_maturity_order(self):
-        quant = {"curves": {"points": [{"country": c, "tenor": t, "value": v, "prev_1m": p, "asof": "2026-12-02"} for c, t, v, p in (
-            ("US", "10Y", 4.0, 3.9), ("US", "3M", 3.5, None), ("US", "2Y", 3.6, 3.8), ("JP", "2Y", 1.0, 0.9), ("JP", "10Y", 1.5, 1.4))]}}
+        quant = {"curves": {"points": [{"country": c, "tenor": t, "value": v, "prev_1m": p, "asof": "2026-12-02"}
+                                       for c, t, v, p in (
+            ("US", "10Y", 4.0, 3.9), ("US", "3M", 3.5, None), ("US", "2Y", 3.6, 3.8), ("JP", "2Y", 1.0, 0.9),
+            ("JP", "10Y", 1.5, 1.4))]}}
         panels = vq.curves(quant)["panels"]
         self.assertEqual([p["title"] for p in panels], ["États-Unis"])
-        self.assertEqual([t for _y, t, _v in panels[0]["latest"]], ["3" + NB + "mois", "2" + NB + "ans", "10" + NB + "ans"])
+        self.assertEqual([t for _y, t, _v in panels[0]["latest"]],
+                         ["3" + NB + "mois", "2" + NB + "ans", "10" + NB + "ans"])
         self.assertEqual([v for _y, _t, v in panels[0]["before"]], [3.8, 3.9])
-        self.assertEqual(panels[0]["changes"], [("2" + NB + "ans", "−20" + NB + "pb"), ("10" + NB + "ans", "+10" + NB + "pb")])
+        self.assertEqual(panels[0]["changes"], [("2" + NB + "ans", "−20" + NB + "pb"),
+                                                ("10" + NB + "ans", "+10" + NB + "pb")])
 
     def test_one_month_before_needs_two_points(self):
         points = [{"country": "DE", "tenor": t, "value": 2.0, "prev_1m": p} for t, p in (("2Y", 1.9), ("10Y", None))]
@@ -147,10 +153,12 @@ class TestRotationStylesBreadth(unittest.TestCase):
 
     def test_breadth(self):
         row = vq.breadth(QUANT)[0]
-        self.assertEqual((row["counts"], row["ma50"], row["extremes"], row["coverage"]), ("221 / 268", "54" + NB + "%", "18 / 11", "498 / 500"))
+        self.assertEqual((row["counts"], row["ma50"], row["extremes"], row["coverage"]),
+                         ("221 / 268", "54" + NB + "%", "18 / 11", "498 / 500"))
         self.assertAlmostEqual(sum(row["shares"]), 1)
         empty = vq.breadth({"breadth": [{"index": "X"}]})[0]
-        self.assertEqual((empty["shares"], empty["counts"], empty["ma50"], empty["coverage"]), (None, None, None, None))
+        self.assertEqual((empty["shares"], empty["counts"], empty["ma50"], empty["coverage"]),
+                         (None, None, None, None))
 
     def test_movers(self):
         group = copy.deepcopy(QUANT["movers"][0])
@@ -166,7 +174,8 @@ class TestRotationStylesBreadth(unittest.TestCase):
 class TestVolatilityCorrelationsTechnicals(unittest.TestCase):
     def test_volatility(self):
         block = vq.volatility(QUANT, CFG, vix_in_table=True)
-        self.assertEqual(block["lines"][0], "VIX / VIX 3 mois : 0,89, structure normale (échéances courtes moins chères).")
+        self.assertEqual(block["lines"][0],
+                         "VIX / VIX 3 mois : 0,89, structure normale (échéances courtes moins chères).")
         self.assertEqual(block["note"], "DAX : série absente de la collecte.")
         self.assertFalse(any(line.startswith("VIX : 15") for line in block["lines"]))
         self.assertTrue(vq.volatility(QUANT, CFG, vix_in_table=False)["lines"][0].startswith("VIX : 15,20 (veille : 15,84)"))
@@ -174,7 +183,8 @@ class TestVolatilityCorrelationsTechnicals(unittest.TestCase):
 
     def test_realised_volatility_keeps_its_unit(self):
         block = {"volatility": {"realised": [{"instrument": "UST 10Y", "vol20": 88.2, "vol60": None, "unit": "pb"}]}}
-        self.assertEqual(vq.volatility(block, CFG, True)["realised"], [{"label": "Treasury 10 ans", "vol20": "88,2" + NB + "pb", "vol60": None}])
+        self.assertEqual(vq.volatility(block, CFG, True)["realised"],
+                         [{"label": "Treasury 10 ans", "vol20": "88,2" + NB + "pb", "vol60": None}])
 
     def test_correlations(self):
         block = vq.correlations(QUANT, CFG)
@@ -187,25 +197,30 @@ class TestVolatilityCorrelationsTechnicals(unittest.TestCase):
 
     def test_changes_of_the_correlations(self):
         pairs = [{"a": "S&P 500", "b": code, "value": v, "value_prev": p, "n": 60}
-                 for code, v, p in (("Gold", 0.5, 0.1), ("Brent", 0.1, 0.05), ("VIX", -0.8, -0.2), ("WTI", 0.3, None))]
+                 for code, v, p in (("Gold", 0.5, 0.1), ("Brent", 0.1, 0.05), ("VIX", -0.8, -0.2),
+                                    ("WTI", 0.3, None))]
         text = vq.correlations({"correlations": {"window": 60, "pairs": pairs}}, CFG)["changes"]
         self.assertEqual(text, "Plus forts changements depuis la fenêtre précédente : S&P 500 / VIX : −0,20 → −0,80 ; S&P 500 / Or : +0,10 → +0,50.")
 
     def test_technicals_with_enough_history_only(self):
         block = vq.technicals(REPORT, CFG)
         self.assertEqual(len(block["rows"]), 15)
-        self.assertEqual(block["short"], "Historique insuffisant (nombre de séances) : Gilt 10 ans (6), JGB 10 ans (6), Hang Seng (11), "
+        self.assertEqual(block["short"],
+                         "Historique insuffisant (nombre de séances) : Gilt 10 ans (6), JGB 10 ans (6), Hang Seng (11), "
                                          "Kospi (11), Cuivre (14), Gaz naturel (Henry Hub) (14).")
         self.assertIn(block["rows"][0]["trend"][0], (1, -1))
 
     def test_technicals_without_dates_nor_counts(self):
         """The rows of the engine need neither ``n`` nor ``last_date`` to be shown."""
         report = {"analytics": {}, "quant": {"technicals": [
-            {"instrument": "S&P 500", "rsi14": 51.0, "price_vs_sma": {"20": "au-dessus", "50": "au-dessous", "200": "au niveau"},
-             "macd": {"hist": -0.2}, "hv20": 12.0, "momentum20": 1.2, "support": 90.0, "resistance": 110.0, "change_unit": "%"},
+            {"instrument": "S&P 500", "rsi14": 51.0, "price_vs_sma": {"20": "au-dessus", "50": "au-dessous",
+                                                                      "200": "au niveau"},
+             "macd": {"hist": -0.2}, "hv20": 12.0, "momentum20": 1.2, "support": 90.0, "resistance": 110.0,
+             "change_unit": "%"},
             {"instrument": "X9", "label": "Série X9 (fictive)", "rsi14": None}]}}
         block = vq.technicals(report, CFG)
-        self.assertEqual((block["rows"][0]["trend"], block["rows"][0]["macd"], block["rows"][0]["band"]), ([1, -1, 0], -1, "90,00 – 110,00"))
+        self.assertEqual((block["rows"][0]["trend"], block["rows"][0]["macd"], block["rows"][0]["band"]),
+                         ([1, -1, 0], -1, "90,00 – 110,00"))
         self.assertEqual(block["short"], "Historique insuffisant (nombre de séances) : Série X9 (fictive).")
 
     def test_technicals_of_the_engine_without_quant(self):
@@ -218,16 +233,19 @@ class TestEarningsAndNotes(unittest.TestCase):
     def test_earnings_by_day_largest_first(self):
         days = vq.earnings(QUANT)
         self.assertEqual([d["day"] for d in days], ["jeu. 3", "ven. 4", "lun. 7", "mar. 8", "mer. 9", "jeu. 10"])
-        self.assertEqual(days[0]["names"][:2], ["Société A (fictive) (avant ouverture)", "Société B (fictive) (après clôture)"])
+        self.assertEqual(days[0]["names"][:2], ["Société A (fictive) (avant ouverture)",
+                                                "Société B (fictive) (après clôture)"])
         self.assertEqual(days[0]["more"], 0)
         many = {"earnings": [{"ticker": "T" + str(n), "date": "2026-12-03", "marketcap_usd": n} for n in range(9)]}
         self.assertEqual((vq.earnings(many)[0]["names"][0], vq.earnings(many)[0]["more"]), ("T8", 3))
 
     def test_absent_blocks_are_said_once_with_their_reason(self):
-        quant = {"styles": QUANT["styles"], "meta": {"breadth": {"source_ids": [], "note": "panel absent de la collecte"},
+        quant = {"styles": QUANT["styles"], "meta": {"breadth": {"source_ids": [],
+                                                                 "note": "panel absent de la collecte"},
                                                      "movers": {"source_ids": [], "note": "panel absent."},
                                                      "styles": {"source_ids": [], "note": "x"}}}
-        self.assertEqual(vq.absent_line(quant), "Calculs absents : largeur (panel absent de la collecte) ; plus fortes variations (panel absent).")
+        self.assertEqual(vq.absent_line(quant),
+                         "Calculs absents : largeur (panel absent de la collecte) ; plus fortes variations (panel absent).")
         self.assertIsNone(vq.absent_line(QUANT))
         self.assertIsNone(vq.absent_line(None))
 

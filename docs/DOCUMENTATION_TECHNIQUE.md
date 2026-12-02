@@ -117,7 +117,7 @@ Contenu des calculs :
 | `markdown_final.py` | texte de l'édition finale (0.6), mêmes blocs et même ordre que le PDF | `markdown_final.RENDER_FINAL` (complète `markdown.RENDER`) |
 | `pdf.py` | PDF A4 en six parties | `pdf.render_pdf(report, output, fonts=None, cfg=None)` → `{pages, sections}` (première page de chaque partie), `pdf.dashboard_overflows(layout)` ; `pdf.SECTIONS` (titres des parties), `pdf.RENDER` (bloc → méthode de rendu) |
 | `pdf_production.py` | blocs PDF de 0.4 et 0.5 (mixin de `pdf._Builder`) | `pdf_production.ProductionBlocks` |
-| `pdf_final.py` | PDF de l'édition finale (0.6) | `pdf_final.FinalBuilder`, `pdf_final.fitted(view, fonts, part_break)`, `pdf_final.density(view, fonts)` ; `pdf_final.SCALES`, `pdf_final.PAGES`, `pdf_final.MIN_FILL` |
+| `pdf_final.py`, `pdf_quant.py` | PDF de l'édition finale (0.6) : mise en page et blocs écrits ; blocs calculés de la partie 3 | `pdf_final.FinalBuilder`, `pdf_final.fitted(view, fonts, part_break)`, `pdf_final.density(view, fonts)` ; `pdf_final.SCALES`, `pdf_final.PAGES`, `pdf_final.MIN_FILL` |
 | `pdf_charts.py` | graphiques vectoriels : mini-courbes, courbes de taux, matrice de corrélations, barre hausses / baisses | `draw_sparkline`, `Sparkline`, `CurvePanel`, `Heatmap`, `SplitBar` |
 | `pdf_base.py` | palette et ajustement des textes | `fit_text`, `heat_color(step)`, `mix(color, amount)` |
 | `pdf_widgets.py` | éléments vectoriels du PDF | tuiles avec pastille de confiance, pastilles de la météo, barres, frise (`Tiles`, `Chips`, `Bars`, `Timeline`) |

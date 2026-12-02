@@ -52,8 +52,10 @@ class TestTexts(unittest.TestCase):
         report["macro"][0]["text"] = "EXEMPLE FICTIF : hausse, selon " + sid + "."
         report["risks"][0]["trigger"] = "EXEMPLE FICTIF : publication de FIC-PMI."
         clean = vf.clean(report)
-        self.assertEqual(clean["macro"][0]["text"], "EXEMPLE FICTIF : hausse, selon Institut fictif des directeurs d'achat.")
-        self.assertEqual(clean["risks"][0]["trigger"], "EXEMPLE FICTIF : publication de Institut fictif des directeurs d'achat.")
+        self.assertEqual(clean["macro"][0]["text"],
+                         "EXEMPLE FICTIF : hausse, selon Institut fictif des directeurs d'achat.")
+        self.assertEqual(clean["risks"][0]["trigger"],
+                         "EXEMPLE FICTIF : publication de Institut fictif des directeurs d'achat.")
         self.assertIn(sid, report["macro"][0]["text"])                       # the report itself is left as it is
 
     def test_a_claim_left_empty_is_dropped(self):
@@ -80,13 +82,16 @@ class TestLayout(unittest.TestCase):
 
     def test_blocks_in_order(self):
         self.assertEqual([p["blocks"] for p in VIEW["parts"]], [
-            ["stamp", "diagnostic", "regime", "weather", "tile_rows", "morning", "key_event", "watchlist", "sectors_watch"],
+            ["stamp", "diagnostic", "regime", "weather", "tile_rows", "morning", "key_event", "watchlist",
+             "sectors_watch"],
             ["releases", "headlines", "macro", "upcoming"],
-            ["summary", "curves", "markets_table", "rotation", "styles", "breadth", "movers", "technicals", "volatility",
+            ["summary", "curves", "markets_table", "rotation", "styles", "breadth", "movers", "technicals",
+             "volatility",
              "correlations", "comovements", "readings"],
             ["scenarios", "cross_signal"],
             ["sectors", "opportunities", "registers"],
-            ["agenda_rows", "earnings", "provenance_families", "sources", "collection", "limits", "production", "warning_groups"]])
+            ["agenda_rows", "earnings", "provenance_families", "sources", "collection", "limits", "production",
+             "warning_groups"]])
 
     def test_stamp_of_another_day(self):
         view = build_view(finished(DEMO_V6, day="2026-12-04"))
@@ -106,7 +111,8 @@ class TestDashboard(unittest.TestCase):
     def test_an_absent_market_has_no_sparkline(self):
         report = copy.deepcopy(REPORT)
         item = next(m for m in report["markets"] if m["instrument"] == "WTI")
-        item.update(value=None, status="unavailable", change_value=None, asof=None, source_id=None, notes="non collecté")
+        item.update(value=None, status="unavailable", change_value=None, asof=None, source_id=None,
+                    notes="non collecté")
         tiles = {t["code"]: t for t in build_view(report)["tiles"]}
         self.assertIsNone(tiles["WTI"]["spark"])
 
@@ -123,7 +129,8 @@ class TestMacro(unittest.TestCase):
     def test_long_units_are_not_repeated(self):
         rows = {r["label"]: r for r in VIEW["releases"]}
         pmi = rows["Indice manufacturier des directeurs d'achat"]
-        self.assertEqual((pmi["surprise"], pmi["delta"], pmi["unit_text"]), ("−0,5", "+0,6", "en indice (50 = seuil)"))
+        self.assertEqual((pmi["surprise"], pmi["delta"], pmi["unit_text"]),
+                         ("−0,5", "+0,6", "en indice (50 = seuil)"))
         self.assertTrue(rows["Inflation (IPCH, estimation rapide)"]["surprise"].endswith("pt"))
         self.assertNotIn("calculé", str([(r["surprise"], r["delta"]) for r in VIEW["releases"]]))
 
@@ -133,7 +140,8 @@ class TestMacro(unittest.TestCase):
             self.assertLessEqual(len((n["reading"] or "") + (n["text"] or "")), 480)
 
     def test_upcoming_by_date_with_one_source(self):
-        self.assertEqual([r["short_when"][:10].strip() for r in VIEW["upcoming"]], ["jeu. 3/12", "ven. 4/12", "lun. 7/12", "jeu. 10/12"])
+        self.assertEqual([r["short_when"][:10].strip() for r in VIEW["upcoming"]],
+                         ["jeu. 3/12", "ven. 4/12", "lun. 7/12", "jeu. 10/12"])
         self.assertTrue(all(len(r["links"]) <= 1 for r in VIEW["upcoming"]))
         self.assertIsNone(VIEW["upcoming"][2]["consensus"])
 
@@ -165,14 +173,16 @@ class TestRisksAndSectors(unittest.TestCase):
         for key in ("sectors",):
             report[key] = report[key] + [dict(copy.deepcopy(report[key][0]), name="Secteur %d" % n) for n in range(3)]
             extra = report["analytics"]["sectors"]
-            report["analytics"]["sectors"] = extra + [dict(copy.deepcopy(extra[0]), name="Secteur %d" % n) for n in range(3)]
+            report["analytics"]["sectors"] = extra + [dict(copy.deepcopy(extra[0]), name="Secteur %d" % n)
+                                                      for n in range(3)]
         view = build_view(report)
         self.assertEqual(len(view["sectors"]), 6)
         self.assertEqual(view["sectors_more"], ["Secteur 0", "Secteur 1", "Secteur 2"])
         self.assertTrue(all(len(s["lines"]) <= 5 for s in view["sectors"]))
 
     def test_market_hypotheses_name_instruments_by_their_label(self):
-        self.assertEqual(VIEW["opportunities"]["items"][0]["reference"], "niveau de Treasury 2 ans publié dans ce rapport.")
+        self.assertEqual(VIEW["opportunities"]["items"][0]["reference"],
+                         "niveau de Treasury 2 ans publié dans ce rapport.")
 
     def test_statistics_with_labels_and_signs(self):
         view = {"comovements": [{"statistics_text": "corrélation des variations quotidiennes sur n = 260 : r(UST 2Y / EUR/USD) = −0,38 ; "
@@ -203,10 +213,12 @@ class TestAnnexes(unittest.TestCase):
 
     def test_a_family_that_only_feeds_calculations(self):
         report = copy.deepcopy(REPORT)
-        new = dict(copy.deepcopy(report["sources"][0]), id="FIC-AUTRE-1", title="Autre fournisseur fictif - Panel", origin="Autre fournisseur fictif")
+        new = dict(copy.deepcopy(report["sources"][0]), id="FIC-AUTRE-1", title="Autre fournisseur fictif - Panel",
+                   origin="Autre fournisseur fictif")
         report["sources"].append(new)
         report["quant"]["meta"]["breadth"]["source_ids"] = ["FIC-AUTRE-1"]
-        row = next(r for r in build_view(report)["provenance_families"] if r["source"]["label"] == "Autre fournisseur fictif")
+        row = next(r for r in build_view(report)["provenance_families"]
+                   if r["source"]["label"] == "Autre fournisseur fictif")
         self.assertEqual((row["instruments"], row["computed"], row["observed"]), ("", "Calculs : largeur.", None))
 
     def test_sources_grouped_with_ranges(self):
@@ -229,7 +241,8 @@ class TestAnnexes(unittest.TestCase):
     def test_kinds_of_sources_in_french(self):
         report = copy.deepcopy(REPORT)
         sid = next(s["id"] for s in report["sources"] if s["id"].startswith("FIC-PMI"))
-        report["quality_warnings"] = ["Publication US-PMI-2026-11 : valeur réalisée non officielle (source " + sid + ", type aggregator)"]
+        report["quality_warnings"] = ["Publication US-PMI-2026-11 : valeur réalisée non officielle (source " + sid
+                                      + ", type aggregator)"]
         self.assertIn("type agrégateur", vf.warning_groups(report, CFG)[0]["text"])
 
     def test_instruments_not_collected_with_their_cause(self):
@@ -241,9 +254,11 @@ class TestAnnexes(unittest.TestCase):
     def test_critical_sources_by_name_or_counted(self):
         sources = {s["id"]: s for s in REPORT["sources"]}
         sid = next(s for s in sources if s.startswith("FIC-PMI"))
-        for items, expected in (("FIC-ENERGIE", "(1)"), (sid, "(Institut fictif des directeurs d'achat)"), ("Eurostat", "(Eurostat)"),
+        for items, expected in (("FIC-ENERGIE", "(1)"), (sid, "(Institut fictif des directeurs d'achat)"),
+                                ("Eurostat", "(Eurostat)"),
                                 ("Eurostat, bank_of_england, FIC-X", "(Eurostat et 2 autres)")):
-            self.assertEqual(vf._critical_sources("Source critique indisponible : sources critiques (" + items + ").", sources),
+            self.assertEqual(vf._critical_sources("Source critique indisponible : sources critiques (" + items + ").",
+                                                  sources),
                              "Source critique indisponible : sources critiques " + expected + ".")
 
     def test_absent_ledger_and_calculations_are_limits(self):
@@ -268,7 +283,8 @@ class TestDataOnly(unittest.TestCase):
         self.assertEqual(part(BARE, 6).index("registers") + 1, part(BARE, 6).index("limits"))
 
     def test_calculated_blocks_are_all_there(self):
-        self.assertEqual(part(BARE, 3), ["curves", "markets_table", "rotation", "styles", "breadth", "movers", "technicals",
+        self.assertEqual(part(BARE, 3), ["curves", "markets_table", "rotation", "styles", "breadth", "movers",
+                                         "technicals",
                                          "volatility", "correlations", "comovements"])
 
     def test_complete_edition_keeps_part_5(self):

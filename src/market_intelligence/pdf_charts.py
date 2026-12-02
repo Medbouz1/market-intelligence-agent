@@ -158,7 +158,8 @@ class CurvePanel(Flowable):
             c.setStrokeColor(AXIS if n == 0 else GRID)
             c.setLineWidth(0.5)
             c.line(self.LEFT, ypos(tick), self.w - self.RIGHT, ypos(tick))
-            label(c, f, self.LEFT - 1.5 * mm, ypos(tick) - 2, number(tick, decimals), f.regular, 6.4, MUTED, align="right")
+            label(c, f, self.LEFT - 1.5 * mm, ypos(tick) - 2, number(tick, decimals), f.regular, 6.4, MUTED,
+                  align="right")
 
     def _axis(self, xs):
         """Maturities under the axis; the first and the last ones always, the others where there is room."""
@@ -196,7 +197,8 @@ class CurvePanel(Flowable):
     def _labels(self, ends):
         """Name of each line at its right end; two close ends are set apart, the order kept."""
         c, f, p = self.canv, self.fonts, self.panel
-        names = ([(p["before_label"], f.regular, MUTED)] if p["before"] else []) + [(p["latest_label"], f.semibold, INK)]
+        names = ([(p["before_label"], f.regular, MUTED)] if p["before"]
+                 else []) + [(p["latest_label"], f.semibold, INK)]
         placed = sorted(zip(ends, names), key=lambda e: e[0][1])
         ys = [point[1] for point, _name in placed]
         for n in range(1, len(ys)):
@@ -223,7 +225,8 @@ class Heatmap(Flowable):
         height = self.wrap()[1]
         for i in range(1, n):
             y = height - i * self.ROW
-            label(c, f, self.lw - 1.5 * mm, y + 1.7 * mm, self.labels[i], f.regular, 6.6, INK2, self.lw - 2 * mm, "right")
+            label(c, f, self.lw - 1.5 * mm, y + 1.7 * mm, self.labels[i], f.regular, 6.6, INK2, self.lw - 2 * mm,
+                  "right")
             for j in range(i):
                 self._cell(self.matrix[i][j], self.lw + j * cell, y, cell)
         for j in range(n - 1):
@@ -246,5 +249,6 @@ class Heatmap(Flowable):
         tone = mix(TOGETHER if value > 0 else OPPOSITE, min(abs(value), 1) * 0.55)
         c.setFillColor(tone)
         c.rect(x + 0.6, y + 0.6, width - 1.2, self.ROW - 1.2, stroke=0, fill=1)
-        label(c, f, x + width / 2, y + 1.7 * mm, number(value, 2, sign=True), f.regular, 6.8, INK, width - 2, "centre")
+        label(c, f, x + width / 2, y + 1.7 * mm, number(value, 2, sign=True), f.regular, 6.8, INK, width - 2,
+              "centre")
 

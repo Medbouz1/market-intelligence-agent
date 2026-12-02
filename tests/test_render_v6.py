@@ -28,7 +28,8 @@ F, WIDE, HELVETICA = register_fonts(), wide_fonts(), register_fonts(candidates=[
 FONTS = (F, WIDE, HELVETICA)
 PART_BREAK = 70 * mm
 HEADINGS = ("h1", "h1s", "h2", "h2t", "h3", "label")
-SUB_BLOCKS = ("horizons", "sparklines", "curves", "rotation", "styles", "breadth", "movers", "volatility", "correlations",
+SUB_BLOCKS = ("horizons", "sparklines", "curves", "rotation", "styles", "breadth", "movers", "volatility",
+              "correlations",
               "technicals", "earnings")
 
 
@@ -94,7 +95,8 @@ def orphans(doc):
     for page, fl in doc.trace:
         if not isinstance(fl, (Spacer, CondPageBreak, HRFlowable)) and type(fl).__name__ != "PageBreak":
             last[page] = fl
-    return [(page, fl.getPlainText()) for page, fl in last.items() if isinstance(fl, Paragraph) and fl.style.name in HEADINGS]
+    return [(page, fl.getPlainText()) for page, fl in last.items() if isinstance(fl, Paragraph)
+            and fl.style.name in HEADINGS]
 
 
 REPORT, BARE = finished(DEMO_V6), finished(data_only())
@@ -120,12 +122,15 @@ class TestDemo(unittest.TestCase):
 class TestMarkdown(unittest.TestCase):
     def test_parts_and_blocks_in_order(self):
         self.assertEqual(re.findall(r"^## (.+)$", TEXT, re.M), [
-            "1. Tableau de bord", "2. Intelligence macroéconomique", "3. Analyse cross-asset", "4. Risques et scénarios",
+            "1. Tableau de bord", "2. Intelligence macroéconomique", "3. Analyse cross-asset",
+            "4. Risques et scénarios",
             "5. Secteurs, valeurs et portefeuille", "6. Agenda, sources et limites"])
         part3 = TEXT[TEXT.index("## 3."):TEXT.index("## 4.")]
         self.assertEqual(re.findall(r"^### (.+)$", part3, re.M), [
-            "Mouvements du jour", "Courbes de taux, pentes et écarts", "Marchés", "Rotation sectorielle", "Styles (écart de performance)",
-            "Largeur de marché", "Plus fortes variations", "Indicateurs techniques", "Volatilité et corrélations", "Co-mouvements",
+            "Mouvements du jour", "Courbes de taux, pentes et écarts", "Marchés", "Rotation sectorielle",
+            "Styles (écart de performance)",
+            "Largeur de marché", "Plus fortes variations", "Indicateurs techniques", "Volatilité et corrélations",
+            "Co-mouvements",
             "Lectures cross-asset"])
 
     def test_same_blocks_as_the_pdf(self):
@@ -145,7 +150,8 @@ class TestMarkdown(unittest.TestCase):
     def test_one_figure_one_place(self):
         """The level of a market of the twelve is printed once, in the tiles."""
         for tile in VIEW["tiles"]:
-            self.assertEqual(len(re.findall(r"(?<![\d,])" + re.escape(tile["value_text"]) + r"(?![\d,])", TEXT)), 1, tile["label"])
+            self.assertEqual(len(re.findall(r"(?<![\d,])" + re.escape(tile["value_text"]) + r"(?![\d,])", TEXT)), 1,
+                             tile["label"])
 
     def test_no_internal_id_nor_placeholder(self):
         for text in (TEXT, BARE_TEXT):
@@ -225,7 +231,8 @@ class TestPdfPages(unittest.TestCase):
                 builder, doc = traced("data only", fonts)
                 self.assertLessEqual(doc.page, 9)
                 self.assertGreaterEqual(doc.fills[doc.page], MIN_FILL)
-                self.assertEqual(list(doc.sections), ["Tableau de bord", "Intelligence macroéconomique", "Analyse cross-asset",
+                self.assertEqual(list(doc.sections), ["Tableau de bord", "Intelligence macroéconomique",
+                                                      "Analyse cross-asset",
                                                       "Agenda, sources et limites"])
                 self.assertEqual(doc.sections["Intelligence macroéconomique"], 1)     # it follows on page 1
                 texts = " ".join(_texts(builder.story(PART_BREAK)))
@@ -296,8 +303,10 @@ class TestPdfBlocks(unittest.TestCase):
         builder = FinalBuilder(VIEW, F)
         heads = _headings(builder.blocks(VIEW["parts"][2]))
         self.assertEqual([h for h in heads if not h.startswith(("Secteurs", "S&P", "CAC"))], [
-            "Mouvements du jour", "Courbes de taux, pentes et écarts", "Marchés", "Rotation sectorielle", "Styles (écart de performance)",
-            "Largeur de marché", "Plus fortes variations", "Indicateurs techniques", "Volatilité et corrélations", "Co-mouvements",
+            "Mouvements du jour", "Courbes de taux, pentes et écarts", "Marchés", "Rotation sectorielle",
+            "Styles (écart de performance)",
+            "Largeur de marché", "Plus fortes variations", "Indicateurs techniques", "Volatilité et corrélations",
+            "Co-mouvements",
             "Lectures cross-asset"])
 
     def test_core_levels_only_in_the_tiles(self):
@@ -363,7 +372,8 @@ class TestPdfBlocks(unittest.TestCase):
         part6 = builder.blocks(VIEW["parts"][5])
         texts = _texts(part6)
         self.assertEqual(sum(t.startswith("échec (1)") or "échec (1)" in t for t in texts), 1)
-        self.assertTrue(any(t.startswith("Agrégateurs, pour recoupement — Fournisseur de cotations fictif" + NB + "[24]") for t in texts))
+        self.assertTrue(any(t.startswith("Agrégateurs, pour recoupement — Fournisseur de cotations fictif" + NB
+                                         + "[24]") for t in texts))
         self.assertTrue(any("Consensus non daté (3)" in t for t in texts))
 
     def test_french_spacing(self):
@@ -411,7 +421,8 @@ class TestPdfBlocks(unittest.TestCase):
         report["diagnostic"]["text"] += " La phrase fictive de plus allonge le diagnostic d'une ligne entière, pour la mesure."
         for fonts in FONTS:
             view = build_view(copy.deepcopy(report))
-            self.assertLessEqual(FinalBuilder(view, fonts, density(view, fonts)).dashboard_height(), ROOM, fonts.family)
+            self.assertLessEqual(FinalBuilder(view, fonts, density(view, fonts)).dashboard_height(), ROOM,
+                                 fonts.family)
 
     def test_the_densest_part_1_keeps_every_figure(self):
         """The line of the sectors, repeated in part 5, is the only block the tightest setting leaves out."""

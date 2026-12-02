@@ -18,18 +18,15 @@ from reportlab.platypus import CondPageBreak, HRFlowable, KeepTogether, Paragrap
 
 from .fmt import NB
 from .pdf import (
-    CARD, DASH, FRAME_H, H, HEADINGS, NATURE_TONES, PAGE, ROOM, SCENARIO_TONES, W, _Builder, _dotted, _height, _widths, make_doc,
+    CARD, DASH, FRAME_H, H, HEADINGS, NATURE_TONES, PAGE, ROOM, SCENARIO_TONES, W, _Builder, _dotted, _height,
+    _widths, make_doc,
 )
-from .pdf_base import ACCENT, AMB, AMB_T, FALL, INK2, LINE, MUTED, NAVY, RISE, TEAL, TONES, VIOLET, heat_color
-from .pdf_charts import CurvePanel, Heatmap, Sparkline, SplitBar
+from .pdf_base import ACCENT, AMB, AMB_T, INK2, LINE, MUTED, NAVY, TEAL, VIOLET, heat_color
+from .pdf_quant import QuantBlocks
 from .pdf_widgets import Chips, Tiles
 from .view_final import CALCULATED_NOTE, SCENARIO_HEADS
 from .view_production import CATEGORY_NOTE, HEADLINES_NOTE, NO_CONSENSUS_NOTE
-from .view_quant import COLUMNS, MOVERS_NOTE, QUADRANT_NOTE, ROTATION_COLUMNS, TECHNICAL_NOTE
 
-QUADRANT_TONES = {"up": RISE, "good": TEAL, "warn": AMB, "down": FALL}
-TREND = {1: "▲", -1: "▼", 0: "=", None: "–"}
-GROUP_BG = H("#eef2f7")
 KEEP_HEIGHT = 34 * mm                   # a table up to this height stays in one piece
 FIRST_ROWS = 3                          # header excluded: rows never alone at the bottom, or at the top, of a page
 PART_BREAK = 40 * mm                    # room a part asks for at most, when its title and first lines need less
@@ -77,7 +74,7 @@ def _first_chunk(flowables, width=W):
     return total
 
 
-class FinalBuilder(_Builder):
+class FinalBuilder(QuantBlocks, _Builder):
     """Blocks of the final edition; the dashboard and the claims are those of ``_Builder``. ``dense`` (0 to 2)
     tightens part 1, ``scale`` sets the size of the texts of parts 2 to 6 (``fitted`` chooses both)."""
 
@@ -90,7 +87,8 @@ class FinalBuilder(_Builder):
 
     def _final_styles(self):
         def style(name, parent, size, lead, **kw):
-            self.st[name] = ParagraphStyle(name, parent=self.st[parent], fontSize=size * self.scale, leading=lead * self.scale, **kw)
+            self.st[name] = ParagraphStyle(name, parent=self.st[parent], fontSize=size * self.scale,
+                                           leading=lead * self.scale, **kw)
         style("body", "body", 9.1, 12.2, spaceAfter=4)
         style("bodyi", "bodyi", 9.1, 12.2, spaceAfter=4)
         style("h1", "h1", 14, 17.5)
@@ -136,7 +134,8 @@ class FinalBuilder(_Builder):
         texts, extra = self.note(*notes), list(extra)
         if texts:
             data.append([texts] + [""] * (len(head) - 1))
-            extra += [("SPAN", (0, -1), (-1, -1)), ("BACKGROUND", (0, -1), (-1, -1), colors.white), ("TOPPADDING", (0, -1), (-1, -1), 0.5),
+            extra += [("SPAN", (0, -1), (-1, -1)), ("BACKGROUND", (0, -1), (-1, -1), colors.white),
+                      ("TOPPADDING", (0, -1), (-1, -1), 0.5),
                       ("LINEBELOW", (0, -1), (-1, -1), 1, colors.white), ("LEFTPADDING", (0, -1), (-1, -1), 0),
                       ("RIGHTPADDING", (0, -1), (-1, -1), 0), ("BOTTOMPADDING", (0, -1), (-1, -1), 0)]
         last = len(data) - 1
@@ -208,12 +207,14 @@ class FinalBuilder(_Builder):
         rows, bare = [], self.v["no_consensus"]
         for r in self.v["releases"]:
             cells = [self.P("<b>%s</b> %s" % (self.esc(r["label"]), self.context(r)), "tcell"),
-                     self.P("<b>%s</b>" % self.esc(r["actual"]), "num"), self.num(r["consensus"]), self.num(r["previous"]),
+                     self.P("<b>%s</b>" % self.esc(r["actual"]), "num"), self.num(r["consensus"]),
+                     self.num(r["previous"]),
                      self.P(self.surprise(r), "num"), self.num(r["delta"])]
             rows.append([cells[k] for k in (0, 1, 3, 5)] if bare else cells)
         head = ("Indicateur", "Réalisé", "Consensus", "Précédent", "Surprise", "Variation")
         if bare:
-            table = self.table([head[k] for k in (0, 1, 3, 5)], rows, (98, 22, 36, 26), (1, 2, 3), notes=(NO_CONSENSUS_NOTE,))
+            table = self.table([head[k] for k in (0, 1, 3, 5)], rows, (98, 22, 36, 26), (1, 2, 3),
+                               notes=(NO_CONSENSUS_NOTE,))
         else:
             table = self.table(head, rows, (80, 17, 26, 25, 17, 17), (1, 2, 3, 4, 5), notes=(CALCULATED_NOTE,))
         out = [table] + [self.release_note(n) for n in self.v["release_notes"]]
@@ -231,13 +232,15 @@ class FinalBuilder(_Builder):
         for h in self.v["headlines"]:
             lang = NB + self.font(self.esc("(" + h["lang"] + ")"), MUTED, size=6.2) if h["lang"] else ""
             number = self.esc("[%d]" % h["number"]) if h["number"] else DASH
-            rows.append([self.P(self.font(self.esc(h["when_text"]), INK2), "tcell"), self.P("<b>%s</b>" % self.esc(h["publisher"]), "tcell"),
+            rows.append([self.P(self.font(self.esc(h["when_text"]), INK2), "tcell"),
+                         self.P("<b>%s</b>" % self.esc(h["publisher"]), "tcell"),
                          self.P(self.badge(h["category"]) + self.esc(h["title"]) + lang, "tcell"),
                          self.P(self.link(h["url"], number) if h["url"] else number, "num")])
         more = self.v["headlines_more"]
         notes = ("Et %s dans market_intelligence.json (headlines)." % _others(more) if more else None, HEADLINES_NOTE,
                  CATEGORY_NOTE if self.v["category_legend"] == "headlines" else None)
-        return self.titled("Communiqués officiels", [self.table(("Publié (Paris)", "Organisme", "Communiqué", "Source"), rows,
+        return self.titled("Communiqués officiels", [self.table(("Publié (Paris)", "Organisme", "Communiqué",
+                                                                 "Source"), rows,
                                                                 (25, 40, 104, 13), (3,), notes=notes)])
 
     def macro(self):
@@ -262,212 +265,6 @@ class FinalBuilder(_Builder):
             table = self.table(head, rows, (32, 74, 20, 22, 34), (2, 3))
         return self.titled("Publications à venir", [table])
 
-    # ---------------------------------------------------------------- part 3
-    def summary(self):
-        return self.titled("Mouvements du jour", self.legend("summary") + [self.claim(b) for b in self.v["summary"]])
-
-    def curves(self):
-        c, body = self.v["curves"], []
-        if c["panels"]:
-            width = (W - 4 * mm) / 2
-            panels = [CurvePanel(p, width, self.f) for p in c["panels"]] + [""] * (2 - len(c["panels"]))
-            body.append(KeepTogether([self.columns(panels, [width + 2 * mm, width + 2 * mm])] + self.note(
-                "Rendements souverains par échéance, en % (échelle des échéances logarithmique) ; niveaux des marchés suivis : tuiles "
-                "de la partie 1.")))
-        if c["rows"]:
-            half = (len(c["rows"]) + 1) // 2
-            body.append(KeepTogether([self.columns([self.curve_rows(c["rows"][:half]), "", self.curve_rows(c["rows"][half:])],
-                                                   [89.5 * mm, 3 * mm, 89.5 * mm])] + self.note(c["absent"], c["note"])))
-        else:
-            body += self.note(c["absent"], c["note"])
-        return self.titled("Courbes de taux, pentes et écarts", body)
-
-    def curve_rows(self, rows):
-        if not rows:
-            return ""
-        data, extra = [], [("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3)]
-        for n, r in enumerate(rows, 1):
-            cells, commands = self.heat_cells(r["cells"], n, 2)
-            data.append([self.P(self.esc(r["label"]), "pcell"), self.P("<b>%s</b>" % self.esc(r["value"]), "num")] + cells)
-            extra += commands
-        return self.table(("Pente ou écart", "Niveau", "1 j", "1 sem.", "1 mois"), data, (36, 13.5, 12.5, 13.5, 14), (1, 2, 3, 4), extra)
-
-    def columns(self, cells, widths):
-        t = Table([cells], colWidths=widths)
-        t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                               ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 1),
-                               ("BOTTOMPADDING", (0, 0), (-1, -1), 1)]))
-        return t
-
-    def markets_table(self):
-        m, rows, extra = self.v["markets_table"], [], []
-        for group in m["groups"]:
-            n = len(rows) + 1
-            rows.append([self.P(self.esc(group["title"].upper()), "group")] + [""] * 7)
-            extra += [("SPAN", (0, n), (-1, n)), ("BACKGROUND", (0, n), (-1, n), GROUP_BG), ("TOPPADDING", (0, n), (-1, n), 0.8),
-                      ("BOTTOMPADDING", (0, n), (-1, n), 0.8), ("NOSPLIT", (0, n), (-1, n + min(3, len(group["rows"]))))]
-            for r in group["rows"]:
-                cells, commands = self.heat_cells([r["cells"][key] for key, _h in COLUMNS], len(rows) + 1, 3)
-                extra += commands
-                rows.append(self.market_row(r) + cells)
-        head = ("Marché", "Niveau", "Séance") + tuple(h for _k, h in COLUMNS)
-        reasons = "Non calculés : " + " ; ".join(m["reasons"]) + "." if m["reasons"] else None
-        return self.titled("Marchés", [self.table(
-            head, rows, (45, 26, 15, 19, 18, 18, 18, 23), (1, 2, 3, 4, 5, 6, 7),
-            [("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white])] + extra, pad=1.25, first_rows=8,
-            notes=(m["note"], reasons, m["block_note"]))])
-
-    def market_row(self, r):
-        label = "<b>%s</b>" % self.esc(r["label"]) if r["core"] else self.esc(r["label"])
-        if r["contract"]:
-            label += " " + self.font(self.esc(r["contract"]), MUTED, size=6.2)
-        level = self.font(self.esc("page 1"), MUTED, size=6.4) if r["core"] else self.esc(r["level"] or DASH)
-        return [self.P(label, "tcell"), self.P(level, "num"), self.P(self.font(self.esc(r["observed"] or ""), MUTED, size=6.4), "num")]
-
-    def rotation(self):
-        out, last = [], self.v["rotation"][-1]
-        for group in self.v["rotation"]:
-            rows, extra = [], []
-            for n, r in enumerate(group["rows"], 1):
-                cells, commands = self.heat_cells(r["cells"], n, 2)
-                extra += commands
-                rows.append(self.sector_row(r, "<b>%s</b>", cells) + [self.quadrant(r)])
-            if group["index"]:
-                cells, commands = self.heat_cells(group["index"]["cells"], len(rows) + 1, 2)
-                extra += commands + [("LINEABOVE", (0, len(rows) + 1), (-1, len(rows) + 1), 0.8, LINE)]
-                rows.append(self.sector_row(group["index"], "<i>%s</i>", cells) + [self.P(self.font(self.esc("référence"), MUTED), "tcell")])
-            head = ("Secteur", "60 séances") + tuple(h for _k, h, _z, _d in ROTATION_COLUMNS) + ("Quadrant",)
-            named = None if group["index"] or not group["benchmark"] else "référence " + group["benchmark"]
-            title = _dotted(group["title"], group["asof"] and "au " + group["asof"], named)
-            notes = (group["note"],) + ((QUADRANT_NOTE, self.v["block_notes"]["rotation"]) if group is last else ())
-            out += self.titled(title, [self.table(head, rows, (36, 20, 15, 14, 15, 16, 15, 16, 16, 19), tuple(range(2, 9)), extra, pad=1.3,
-                                                  notes=notes)], "h3")
-        return self.titled("Rotation sectorielle", out)
-
-    def sector_row(self, r, shape, cells):
-        return [self.P(shape % self.esc(r["label"]), "tcell"), Sparkline(r["spark"], 17 * mm) if r["spark"] else ""] + cells
-
-    def quadrant(self, r):
-        if not r["quadrant"]:
-            return self.P(self.font(DASH, MUTED), "tcell")
-        return self.P(self.font(self.esc("●"), QUADRANT_TONES[r["tone"]]) + NB + self.esc(r["quadrant"]), "tcell")
-
-    def styles(self):
-        rows, extra = [], []
-        for n, r in enumerate(self.v["styles"], 1):
-            cells, commands = self.heat_cells(r["cells"], n, 2)
-            extra += commands
-            rows.append([self.P("<b>%s</b>" % self.esc(r["label"]), "tcell"), self.P(self.font(self.esc(r["codes"]), MUTED), "tcell")] + cells)
-        return self.titled("Styles (écart de performance)", [self.table(("Comparaison", "Séries", "1 j", "5 j", "1 mois"), rows,
-                                                                        (72, 38, 24, 24, 24), (2, 3, 4), extra,
-                                                                        notes=(self.v["block_notes"]["styles"],))])
-
-    def breadth(self):
-        rows, extra = [], []
-        for n, r in enumerate(self.v["breadth"], 1):
-            cells, commands = self.heat_cells([r["equal"], r["median"]], n, 6)
-            extra += commands
-            rows.append([self.P("<b>%s</b>" % self.esc(r["index"]), "tcell"), self.num(r["counts"]),
-                         SplitBar(r["shares"], 20.5 * mm) if r["shares"] else "", self.num(r["ma50"]), self.num(r["ma200"]),
-                         self.num(r["extremes"])] + cells + [self.num(r["coverage"])])
-        head = ("Indice", "Hausses / baisses", "", "> MM 50", "> MM 200", "Hauts / bas 52" + NB + "s.", "Équip.", "Médiane", "Valeurs")
-        return self.titled("Largeur de marché", [self.table(
-            head, rows, (25, 28, 24, 17, 19, 21, 15, 16, 17), (1, 3, 4, 5, 6, 7, 8), extra,
-            notes=("Barre : part des valeurs en hausse (vert), stables (gris), en baisse (rouge). > MM 50, > MM 200 : part au-dessus de la "
-                   "moyenne mobile. Équip., médiane : variation du jour équipondérée, médiane. Valeurs : suivies / membres.",
-                   self.v["block_notes"]["breadth"]))])
-
-    def movers(self):
-        out, last = [], self.v["movers"][-1]
-        for group in self.v["movers"]:
-            size = max(len(group["up"]), len(group["down"]))
-            rows = []
-            for n in range(size):
-                rows.append(self.mover(group["up"], n) + self.mover(group["down"], n))
-            head = ("Plus fortes hausses", "1 j", "Volume", "Plus fortes baisses", "1 j", "Volume")
-            title = _dotted(group["universe"], group["asof"] and "séance du " + group["asof"])
-            notes = (MOVERS_NOTE, self.v["block_notes"]["movers"]) if group is last else ()
-            out += self.titled(title, [self.table(head, rows, (58, 17, 16, 58, 17, 16), (1, 2, 4, 5), pad=1.3, notes=notes)], "h3")
-        return self.titled("Plus fortes variations", out)
-
-    def mover(self, rows, n):
-        if n >= len(rows):
-            return ["", "", ""]
-        r = rows[n]
-        text = "<b>%s</b>" % self.esc(r["name"])
-        rest = _dotted(r["sector"], r["reason"])
-        text += " " + self.font(self.esc(rest), INK2, size=6.4) if rest else ""
-        text += " " + self.font(self.refs(r["links"]), MUTED, size=6.2) if r["reason"] and r["links"] else ""
-        return [self.P(text, "tcell"), self.P(self.font(self.esc(r["change"]["text"]), name=self.f.semibold), "num"), self.num(r["volume"])]
-
-    def technicals(self):
-        tech, body = self.v["technicals"], []
-        if tech["rows"]:
-            rows, extra = [], []
-            for n, r in enumerate(tech["rows"], 1):
-                cells, commands = self.heat_cells([r["momentum"]], n, 7)
-                extra += commands
-                rows.append([self.P("<b>%s</b>" % self.esc(r["label"]), "tcell")] + [self.trend(d) for d in r["trend"]]
-                            + [self.num(r["rsi"]), self.trend(r["macd"]), self.num(r["hv20"])] + cells + [self.num(r["band"])])
-            head = ("Instrument", "MM 20", "MM 50", "MM 200", "RSI 14", "MACD", "Vol. 20 j", "Mom. 20 j", "Bas – haut 20 j")
-            body.append(self.table(head, rows, (38, 15, 15, 16, 15, 14, 18, 18, 33), (1, 2, 3, 4, 5, 6, 7, 8), extra, pad=1.2,
-                                   notes=(TECHNICAL_NOTE, tech["short"], tech["note"])))
-        else:
-            body += self.note(tech["short"], tech["note"])
-        return self.titled("Indicateurs techniques", body)
-
-    def trend(self, direction):
-        return self.P(self.font(self.esc(TREND[direction]), TONES[direction][0] if direction is not None else MUTED), "num")
-
-    def volatility(self):
-        """Volatility on the left, correlations on the right (either alone takes the width)."""
-        vol, corr = self.v["volatility"], self.v["correlations"]
-        left, right = self.volatility_cell(vol) if vol else [], self.correlation_cell(corr) if corr else []
-        if left and right:
-            body = [self.columns([left, "", right], [65 * mm, 3 * mm, 114 * mm])]
-        else:
-            body = left or right
-        title = "Volatilité et corrélations" if left and right else "Volatilité" if left else "Corrélations"
-        return self.titled(title, body)
-
-    def volatility_cell(self, vol):
-        out = [self.item(self.esc(line), MUTED, "line") for line in vol["lines"]]
-        if vol["realised"]:
-            rows = [[self.P(self.esc(r["label"]), "tcell"), self.num(r["vol20"]), self.num(r["vol60"])] for r in vol["realised"]]
-            out += [Spacer(1, 3), self.table(("Volatilité réalisée", "20 j", "60 j"), rows, (32, 15, 15), (1, 2))]
-        return out + self.note(vol["note"])
-
-    def correlation_cell(self, corr):
-        n = " (n = %d)" % corr["n"] if corr["n"] is not None else ""
-        out = [self.P(self.esc("Corrélation des variations quotidiennes sur %d séances%s" % (corr["window"], n)), "tcellb"),
-               Heatmap(corr["labels"], corr["matrix"], 112 * mm, self.f)]
-        return out + self.note("Bleu : évoluent ensemble ; orange : en sens opposé. Corrélation observée, pas une causalité.", corr["changes"],
-                               corr["note"])
-
-    def comovements(self):
-        out = []
-        for c in self.v["comovements"]:
-            parts = ["concordance " + c["match_text"], "observé : " + c["observed_text"], "concomitance " + c["concomitance_text"], c["statistics_text"]]
-            others = " Autres explications possibles : " + " ; ".join(c["alternatives"]) + "." if c["alternatives"] else ""
-            out.append(self.item("<b>%s</b> : %s. <i>%s</i>" % (self.esc(c["name"]), self.esc(" · ".join(parts)),
-                                                               self.esc((c["substitutes"] + " " if c["substitutes"] else "") + others.strip())), NAVY, "line"))
-        out += [self.item(self.esc(self.v["comovements_blind"]), MUTED, "line")] if self.v["comovements_blind"] else []
-        tail = self.note(self.v["comovements"][0]["note"]) if self.v["comovements"] else []
-        return self.titled("Co-mouvements", out[:-1] + [KeepTogether(out[-1:] + tail)])
-
-    def readings(self):
-        out = []
-        for r in self.v["readings"]:
-            others = " Autres explications possibles : " + " ; ".join(r["alternatives"]) + "." if r["alternatives"] else ""
-            style = "bodyi" if r["kind"] == "hypothesis" else "body"
-            out.append(self.P(self.kind_tag(r["kind"]) + self.rich(r["text"]) + self.esc(others) + self.links(r["links"]), style))
-        return self.titled("Lectures cross-asset", out)
-
-    def derived(self):
-        rows = [[self.P("<b>%s</b>" % self.esc(d["label"]), "tcell"), self.P("<b>%s</b>" % self.esc(d["value_text"]), "num"),
-                 self.P(self.esc(d["text"]), "tcell")] for d in self.v["derived"]]
-        return self.titled("Écarts calculés", [self.table(("Écart", "Niveau", "Calcul"), rows, (70, 22, 90), (1,))])
-
     # ---------------------------------------------------------------- part 4
     def scenarios(self):
         n, out = self.number_of("scenarios"), []
@@ -485,19 +282,25 @@ class FinalBuilder(_Builder):
         top = self.risk_head(n, i, risk)
         top.style = self.st["riskh"]
         rows = [[top] + [""] * len(paths), [""] + [self.scenario_top(s) for s in paths]]
-        rows += [[self.P(self.esc(head), "fieldh")] + [self.P(self.rich(t.get(head)) if t.get(head) else DASH, "field") for t in texts]
+        rows += [[self.P(self.esc(head), "fieldh")] + [self.P(self.rich(t.get(head)) if t.get(head) else DASH,
+                                                              "field") for t in texts]
                  for head in heads]
-        style = [("SPAN", (0, 0), (-1, 0)), ("BACKGROUND", (0, 0), (-1, 0), CARD), ("BACKGROUND", (0, 1), (0, -1), CARD),
+        style = [("SPAN", (0, 0), (-1, 0)), ("BACKGROUND", (0, 0), (-1, 0), CARD),
+                 ("BACKGROUND", (0, 1), (0, -1), CARD),
                  ("BOTTOMPADDING", (0, 0), (-1, 0), 5),
-                 ("BOX", (0, 0), (-1, -1), 0.6, LINE), ("LINEBELOW", (0, 1), (-1, -1), 0.35, LINE), ("LINEBEFORE", (1, 1), (-1, -1), 0.6, LINE),
-                 ("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 2.2), ("BOTTOMPADDING", (0, 1), (-1, -1), 2.4),
+                 ("BOX", (0, 0), (-1, -1), 0.6, LINE), ("LINEBELOW", (0, 1), (-1, -1), 0.35, LINE),
+                 ("LINEBEFORE", (1, 1), (-1, -1), 0.6, LINE),
+                 ("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 2.2),
+                 ("BOTTOMPADDING", (0, 1), (-1, -1), 2.4),
                  ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5)]
-        style += [("BACKGROUND", (k, 1), (k, 1), SCENARIO_TONES.get(s["key"], (NAVY, CARD))[1]) for k, s in enumerate(paths, 1)]
+        style += [("BACKGROUND", (k, 1), (k, 1), SCENARIO_TONES.get(s["key"], (NAVY, CARD))[1]) for k,
+                  s in enumerate(paths, 1)]
         tail = [x for x in ("<i>%s</i>" % self.esc(risk["note"]) if risk["note"] else "",
                             self.links(risk["links"], prefix="Sources : ")) if x]
         if tail:
             rows.append([self.P("  ".join(tail), "annex")] + [""] * len(paths))
-            style += [("SPAN", (0, -1), (-1, -1)), ("BACKGROUND", (0, -1), (-1, -1), colors.white), ("LINEBEFORE", (1, -1), (-1, -1), 0.6, colors.white)]
+            style += [("SPAN", (0, -1), (-1, -1)), ("BACKGROUND", (0, -1), (-1, -1), colors.white),
+                      ("LINEBEFORE", (1, -1), (-1, -1), 0.6, colors.white)]
         card = Table(rows, colWidths=[HEAD_W] + [(W - HEAD_W) / len(paths)] * len(paths), repeatRows=2)
         last = len(rows) - 1
         ties = [(0, min(3, last)), (max(0, last - 2), last)]
@@ -513,7 +316,8 @@ class FinalBuilder(_Builder):
             out = [self.P(self.esc(text[:1].upper() + text[1:]), "line")]
         else:
             count = len(ln["due"])
-            out = [self.P(self.esc("Anticipations échues à résoudre : %d%s" % (count, "." if count else " (aucune).")), "line")]
+            out = [self.P(self.esc("Anticipations échues à résoudre : %d%s"
+                                   % (count, "." if count else " (aucune).")), "line")]
             out += [self.item(self.esc(text), style="line") for text in ln["due"]]
             out += [self.P(self.esc(text), "line") for text in ln["score_lines"] + ln["hypotheses_lines"]]
         for n, r in enumerate(ln["resolutions"]):
@@ -532,13 +336,17 @@ class FinalBuilder(_Builder):
 
     def sector(self, s):
         tone = NATURE_TONES.get(s["nature_label"], MUTED)
-        rest = _dotted(self.font(self.esc(s["nature_label"]), tone, self.f.semibold, 6.8) if s["nature_label"] else "",
+        rest = _dotted(self.font(self.esc(s["nature_label"]), tone, self.f.semibold, 6.8) if s["nature_label"]
+                       else "",
                        self.font(self.refs(s["links"]), MUTED, size=6.4) if s["links"] else "")
         left = self.P("<b>%s</b><br/>%s" % (self.esc(s["name"]), rest), "cell")
-        lines = [self.one_line(self.font(self.esc(head + " :"), name=self.f.semibold) + " ", text, 140 * mm) for head, text in s["lines"]]
+        lines = [self.one_line(self.font(self.esc(head + " :"), name=self.f.semibold) + " ", text, 140 * mm) for head,
+                 text in s["lines"]]
         t = Table([[left, lines]], colWidths=_widths(38, 144))
-        t.setStyle(TableStyle([("BACKGROUND", (0, 0), (0, 0), CARD), ("BOX", (0, 0), (-1, -1), 0.5, LINE), ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                               ("TOPPADDING", (0, 0), (-1, -1), 2.6), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.2), ("LEFTPADDING", (0, 0), (-1, -1), 5)]))
+        t.setStyle(TableStyle([("BACKGROUND", (0, 0), (0, 0), CARD), ("BOX", (0, 0), (-1, -1), 0.5, LINE),
+                               ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                               ("TOPPADDING", (0, 0), (-1, -1), 2.6), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.2),
+                               ("LEFTPADDING", (0, 0), (-1, -1), 5)]))
         return t
 
     def one_line(self, head, text, width, style="line"):
@@ -559,14 +367,18 @@ class FinalBuilder(_Builder):
         return self.titled("Hypothèses de marché", body + self.note(opp["label"]))
 
     def opportunity(self, o):
-        pairs = (("Hypothèse", o["thesis"]), ("Référence", o["reference"]), ("Conditions", o["conditions"]), ("Risques", o["risks"]),
+        pairs = (("Hypothèse", o["thesis"]), ("Référence", o["reference"]), ("Conditions", o["conditions"]),
+                 ("Risques", o["risks"]),
                  ("Invalidation", o["invalidation"]), ("Horizon", o["horizon_text"]))
         text = "<b>%s.</b> " % self.esc(_dotted(o["asset"], o["move_label"], sep=" — "))
-        text += " ".join(self.font(self.esc(head + " :"), name=self.f.semibold) + " " + self.rich(value) for head, value in pairs if value)
-        return KeepTogether([self.stripe_box([self.P(text + self.links(o["links"]), "line")], VIOLET, CARD, W, pad=3.5), Spacer(1, 3)])
+        text += " ".join(self.font(self.esc(head + " :"), name=self.f.semibold) + " " + self.rich(value) for head,
+                         value in pairs if value)
+        return KeepTogether([self.stripe_box([self.P(text + self.links(o["links"]), "line")], VIOLET, CARD, W,
+                                             pad=3.5), Spacer(1, 3)])
 
     def registers(self):
-        text = " ".join("<b>%s</b> : %s" % (self.esc(r["name"]), self.esc(r["text"].rstrip(".") + ".")) for r in self.v["registers"])
+        text = " ".join("<b>%s</b> : %s" % (self.esc(r["name"]), self.esc(r["text"].rstrip(".") + "."))
+                        for r in self.v["registers"])
         return self.titled("Registres", [self.P(text, "line")])
 
     # ---------------------------------------------------------------- part 6
@@ -577,22 +389,29 @@ class FinalBuilder(_Builder):
             title = "<b>%s</b>" % self.esc(r["title"]) if r["key"] else self.esc(r["title"])
             title += " " + self.font(self.esc("rendez-vous clé"), AMB_T, self.f.semibold, 6.2) if r["key"] else ""
             title += " " + self.font(self.esc(r["impact"]), INK2, size=6.4) if r["impact"] else ""
-            rows.append([self.P(self.font(self.esc(r["day"]), NAVY, self.f.semibold), "tcell"), self.P(hour, "tcell"), self.P(title, "tcell"),
+            rows.append([self.P(self.font(self.esc(r["day"]), NAVY, self.f.semibold), "tcell"), self.P(hour, "tcell"),
+                         self.P(title, "tcell"),
                          self.P(self.links(r["links"], prefix=""), "tcell")])
             extra += [("BACKGROUND", (0, n), (-1, n), H("#fff9ec"))] if r["key"] else []
-        return self.titled("Agenda", [self.table(("Date", "Heure (Paris)", "Rendez-vous", "Source"), rows, (22, 26, 96, 38), (), extra)])
+        return self.titled("Agenda", [self.table(("Date", "Heure (Paris)", "Rendez-vous", "Source"), rows,
+                                                 (22, 26, 96, 38), (), extra)])
 
     def earnings(self):
         rows = [[self.P(self.font(self.esc(r["day"]), NAVY, self.f.semibold), "tcell"),
-                 self.P(self.esc(" · ".join(r["names"]) + (" · et " + _others(r["more"]) if r["more"] else "")), "tcell")]
+                 self.P(self.esc(" · ".join(r["names"]) + (" · et " + _others(r["more"]) if r["more"] else "")),
+                        "tcell")]
                 for r in self.v["earnings"]]
-        return self.titled("Résultats d'entreprises attendus", [self.table(("Date", "Sociétés (par capitalisation)"), rows, (22, 160))])
+        return self.titled("Résultats d'entreprises attendus",
+                           [self.table(("Date", "Sociétés (par capitalisation)"), rows, (22, 160))])
 
     def provenance_families(self):
-        rows = [[self.P(self.link(r["source"]["url"], self.esc(r["source"]["label"])) + ("<br/>" + self.small(r["kind"]) if r["kind"] else ""), "pcell"),
-                 self.P(_dotted(self.esc(r["instruments"]), self.small(r["computed"]) if r["computed"] else "", sep="<br/>"), "pcell"),
+        rows = [[self.P(self.link(r["source"]["url"], self.esc(r["source"]["label"]))
+                        + ("<br/>" + self.small(r["kind"]) if r["kind"] else ""), "pcell"),
+                 self.P(_dotted(self.esc(r["instruments"]), self.small(r["computed"]) if r["computed"] else "",
+                                sep="<br/>"), "pcell"),
                  self.P(self.esc(r["types"] or DASH), "pcell"), self.P(self.esc(r["observed"] or DASH), "pcell"),
-                 self.P(self.esc(r["verification"] or DASH), "pcell"), self.P(self.esc(r["confidence"] or DASH), "pcell")]
+                 self.P(self.esc(r["verification"] or DASH), "pcell"),
+                 self.P(self.esc(r["confidence"] or DASH), "pcell")]
                 for r in self.v["provenance_families"]]
         head = ("Source", "Instruments", "Type de donnée", "Observation (Paris)", "Vérification", "Confiance")
         notes = [self.item(self.esc(line), AMB, "annex") for line in self.v["contradicted"]]
@@ -600,15 +419,18 @@ class FinalBuilder(_Builder):
             notes.append(self.P(self.esc(self.v["provenance_absent"]), "annex"))
         return self.titled("Provenance des marchés et des calculs", [self.table(
             head, rows, (32, 58, 26, 26, 21, 19), pad=1.4, first_rows=1,
-            notes=("Une ligne par famille de sources ; le détail par instrument est dans market_intelligence.json.",))] + notes)
+            notes=("Une ligne par famille de sources ; le détail par instrument est dans market_intelligence.json.",
+                   ))] + notes)
 
     def sources(self):
         out = []
         for group in self.v["source_groups"]:
             orgs = []
             for org in group["orgs"]:
-                pages = (NB + "à" + NB if org["count"] else NB).join(self.link(p["url"], self.esc("[%d]" % p["n"])) for p in org["pages"])
-                orgs.append(self.esc(org["org"]) + NB + pages + (self.esc(" (%d pages)" % org["count"]) if org["count"] else ""))
+                pages = (NB + "à" + NB if org["count"] else NB).join(self.link(p["url"], self.esc("[%d]" % p["n"]))
+                                                                     for p in org["pages"])
+                orgs.append(self.esc(org["org"]) + NB + pages
+                            + (self.esc(" (%d pages)" % org["count"]) if org["count"] else ""))
             out.append(self.P("<b>%s</b> — %s" % (self.esc(group["group"]), " · ".join(orgs)), "annex"))
         return self.titled("Sources consultées", out)
 
@@ -620,7 +442,8 @@ class FinalBuilder(_Builder):
         return self.titled(title, out + ([self.item(" · ".join(groups), AMB, "annex")] if groups else []))
 
     def limits(self):
-        return self.titled("Limites des données", [self.item(self.esc(line), AMB, "annex") for line in self.v["limits"]])
+        return self.titled("Limites des données", [self.item(self.esc(line), AMB, "annex")
+                                                   for line in self.v["limits"]])
 
     def production(self):
         lines = self.v["production"] + [self.v["calendar_line"]]
@@ -629,7 +452,8 @@ class FinalBuilder(_Builder):
     def warnings(self):
         out = []
         for g in self.v["warning_groups"]:
-            about = " : " + ", ".join(g["subjects"]) + (" et " + _others(g["more"]) if g["more"] else "") if g["subjects"] else ""
+            about = " : " + ", ".join(g["subjects"]) + (" et " + _others(g["more"]) if g["more"]
+                                                        else "") if g["subjects"] else ""
             count = " (%d)" % g["count"] if g["count"] > 1 else ""
             out.append(self.item(self.esc(g["text"] + count + about), AMB, "annex"))
         return self.titled("Contrôles automatiques", out)
@@ -654,7 +478,7 @@ def fitted(view, fonts, part_break):
     low, trials = 1 if view["degraded"] else PAGES[0], []
     for n, scale in enumerate(SCALES):
         if any(v[0] and scale > b.scale or v[1] and scale < b.scale for v, _n, b in trials):
-            continue                                         # larger than a size too large, or smaller than one too small
+            continue                              # larger than a size too large, or smaller than one too small
         builder = FinalBuilder(view, fonts, dense, scale)
         pages, fill = measured(builder, part_break)
         verdict = (pages > PAGES[1], pages < low, fill < MIN_FILL)
@@ -665,7 +489,9 @@ def fitted(view, fonts, part_break):
 
 
 FINAL_METHODS = {
-    "curves": "curves", "markets_table": "markets_table", "rotation": "rotation", "styles": "styles", "breadth": "breadth",
-    "movers": "movers", "volatility": "volatility", "correlations": "volatility", "agenda_rows": "agenda_rows", "earnings": "earnings",
+    "curves": "curves", "markets_table": "markets_table", "rotation": "rotation", "styles": "styles",
+    "breadth": "breadth",
+    "movers": "movers", "volatility": "volatility", "correlations": "volatility", "agenda_rows": "agenda_rows",
+    "earnings": "earnings",
     "provenance_families": "provenance_families", "warning_groups": "warnings",
 }

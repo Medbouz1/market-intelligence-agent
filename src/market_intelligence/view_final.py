@@ -31,7 +31,8 @@ PART_BLOCKS = (
 )
 MAX_SECTORS, MAX_SECTOR_LINES, MAX_PAGES = 6, 5, 6
 UNKNOWN_PERIODS = ("non précisée", "période non précisée")
-_MONTH_WORDS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
+_MONTH_WORDS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
+                "novembre", "décembre")
 SCENARIO_HEADS = ("Hypothèse", "Justification", "Déclencheurs", "Impacts", "Horizon", "Invalidation")
 SCENARIO_LIMITS = (190, 150, 120, 130, 70, 130)         # characters
 SHORT_UNIT = 4                         # longer units are written once, under the indicator
@@ -127,7 +128,8 @@ def _tiles(view, report):
     for tile in view["tiles"]:
         contract = vq.contract_text(items.get(tile["code"], {}))
         tile["label"] += " · " + contract if contract else ""
-        tile["spark"] = sparks.get(tile["code"]) if tile["value_text"] not in ("Indisponible", "Non collecté") else None
+        tile["spark"] = sparks.get(tile["code"]) if tile["value_text"] not in ("Indisponible",
+                                                                               "Non collecté") else None
         tile["changes_text"] = None
 
 
@@ -222,14 +224,16 @@ def _statistics(view, cfg):
         return _label(match.group(1), cfg) + " / " + _label(match.group(2), cfg) + " " + sign + value
     for move in view["comovements"]:
         text = re.sub(r"r\((.+?) / (.+?)\) = (\S+)", pair, move["statistics_text"])
-        move["statistics_text"] = re.sub(r"^corrélation des variations quotidiennes sur n = (\d+)", r"corrélation des variations (n = \1)", text)
+        move["statistics_text"] = re.sub(r"^corrélation des variations quotidiennes sur n = (\d+)",
+                                         r"corrélation des variations (n = \1)", text)
 
 
 # --- part 4 -----------------------------------------------------------------------------------------
 
 def _scenario_fields(s):
     """At most six short fields; a probability is always given with its justification."""
-    texts = (s["hypothesis"], s["rationale"] if s["probability_text"] else None, " ; ".join(s["triggers"]), s["impacts"],
+    texts = (s["hypothesis"], s["rationale"] if s["probability_text"] else None, " ; ".join(s["triggers"]),
+             s["impacts"],
              s["horizon_text"], s["invalidation"])
     return [(head, clamp(text, limit)) for head, text, limit in zip(SCENARIO_HEADS, texts, SCENARIO_LIMITS) if text]
 
@@ -257,7 +261,8 @@ def _sectors(view):
     """At most six sectors of at most five lines; the others are named."""
     for sector in view["sectors"]:
         sector["lines"] = [(head, clamp(text, 170)) for head, text in
-                           ((head, _sector_text(sector, key)) for head, key in SECTOR_HEADS) if text][:MAX_SECTOR_LINES]
+                           ((head, _sector_text(sector, key)) for head, key in SECTOR_HEADS)
+                           if text][:MAX_SECTOR_LINES]
         links = {x["id"]: x for x in sector["links"]}
         for block in (sector["relative_performance"], sector["flows"]):
             links.update({x["id"]: x for x in (block or {}).get("links", [])})
@@ -274,10 +279,12 @@ def _agenda(view, report, events, links):
     for n, (event, shown) in enumerate(zip(report["events"], events)):
         day = event.get("date") or (to_paris(event["asof"]).date().isoformat() if event.get("asof") else "")
         hour = (shown["when"] or "").partition(" ")[0] or None
-        out.append({"date": day, "hour": hour, "title": shown["title"], "impact": shown["impact"], "key": n == key_index,
+        out.append({"date": day, "hour": hour, "title": shown["title"], "impact": shown["impact"],
+                    "key": n == key_index,
                     "links": shown["links"]})
     for item in report.get("agenda") or []:
-        out.append({"date": item["date"], "hour": item["when"] if item.get("time_verified") and item.get("when") else None,
+        out.append({"date": item["date"], "hour": item["when"] if item.get("time_verified") and item.get("when")
+                    else None,
                     "title": item["title"], "impact": "", "key": False, "links": links(item.get("source_ids"))})
     out.sort(key=lambda r: (r["date"], r["hour"] is None, _minutes(r["hour"])))
     for row in out:
@@ -306,8 +313,10 @@ def _span(moments):
 
 
 def _family(source):
-    return {"source": {"label": organisation(source), "url": source["url"]}, "kind": CLASS_WORDS.get(source.get("kind")),
-            "instruments": [], "computed": [], "types": Counter(), "moments": [], "verification": Counter(), "confidence": Counter()}
+    return {"source": {"label": organisation(source), "url": source["url"]},
+            "kind": CLASS_WORDS.get(source.get("kind")),
+            "instruments": [], "computed": [], "types": Counter(), "moments": [], "verification": Counter(),
+            "confidence": Counter()}
 
 
 def families(report, cfg, words):
@@ -332,7 +341,8 @@ def families(report, cfg, words):
             row = out.setdefault(organisation(sources[ref]), _family(sources[ref]))
             row["computed"] += [name for name in names if name not in row["computed"]]
     return [{"source": r["source"], "kind": r["kind"], "instruments": ", ".join(r["instruments"]),
-             "computed": "Calculs : " + ", ".join(r["computed"]) + "." if r["computed"] else None, "types": ", ".join(t for t in r["types"] if t), "observed": _span(r["moments"]),
+             "computed": "Calculs : " + ", ".join(r["computed"]) + "." if r["computed"] else None,
+             "types": ", ".join(t for t in r["types"] if t), "observed": _span(r["moments"]),
              "verification": _counted(r["verification"]), "confidence": _counted(r["confidence"], CONFIDENCE_ORDER)}
             for r in out.values()]
 
@@ -389,7 +399,8 @@ def warning_groups(report, cfg):
     out = []
     for plain, found in groups.items():
         subjects = list(dict.fromkeys(s for _kind, s in found if s))
-        text = _KIND.sub(lambda m: "type " + CLASS_WORDS.get(m.group(1), m.group(1)), change(found[0][0] if len(found) == 1 else plain))
+        text = _KIND.sub(lambda m: "type " + CLASS_WORDS.get(m.group(1), m.group(1)),
+                         change(found[0][0] if len(found) == 1 else plain))
         out.append({"text": text[:1].upper() + text[1:], "count": len(found), "subjects": subjects[:6],
                     "more": max(0, len(subjects) - 6)})
     return sorted(out, key=lambda g: -g["count"])
@@ -405,7 +416,8 @@ def _unavailable(report, cfg):
         if item.get("value") is None:
             cause = vq.sentence(_CAUSE.sub("", (item.get("notes") or "").partition(" ; ")[0])) or ""
             by_cause.setdefault(cause.rstrip("."), []).append(_label(item["instrument"], cfg))
-    texts = [", ".join(names) + (" (" + cause[:1].lower() + cause[1:] + ")" if cause else "") for cause, names in by_cause.items()]
+    texts = [", ".join(names) + (" (" + cause[:1].lower() + cause[1:] + ")" if cause else "") for cause,
+             names in by_cause.items()]
     return "Non collectés : " + " ; ".join(texts) + "." if texts else None
 
 
@@ -413,7 +425,7 @@ _IDENTIFIER = re.compile(r"[A-Z0-9]+(?:[-_][A-Z0-9]+)+|[a-z0-9]+(?:_[a-z0-9]+)+"
 
 
 def _critical_sources(text, sources):
-    """« sources critiques (Eurostat, et 1 autre) »: their names; a source known by its internal id only is counted."""
+    """« sources critiques (Eurostat et 1 autre) »: names; a source known by its internal id only is counted."""
     def change(match):
         items = match.group(1).split(", ")
         names = [organisation(sources[item]) if item in sources else item for item in items]
@@ -421,7 +433,8 @@ def _critical_sources(text, sources):
         rest = len(names) - len(shown)
         if not shown:
             return "sources critiques (" + str(rest) + ")"
-        return "sources critiques (" + ", ".join(shown) + (" et " + str(rest) + " autre" + "s" * (rest > 1) if rest else "") + ")"
+        return "sources critiques (" + ", ".join(shown) + (" et " + str(rest) + " autre" + "s" * (rest > 1) if rest
+                                                           else "") + ")"
     return re.sub(r"sources critiques \(([^()]*)\)", change, text)
 
 
@@ -437,7 +450,8 @@ def _limits(view, report, cfg):
         lines.append(_critical_sources(line, {s["id"]: s for s in report["sources"]}))
     coverage = view["coverage"]
     if coverage and coverage["missing"]:
-        lines = [line for line in lines if not line.startswith(("Univers étendu :", "Non collectés (univers étendu)"))]
+        lines = [line for line in lines if not line.startswith(("Univers étendu :",
+                                                                "Non collectés (univers étendu)"))]
         absent = [name for name in coverage["missing"] if name not in " ".join(lines)]
         others = "hors collecte : " + ", ".join(absent) + "."
         if absent and absent_line in lines:
@@ -454,7 +468,8 @@ def _limits(view, report, cfg):
 
 def _calendar_line(view):
     """Moments of the edition; the pages opened are in the collection log."""
-    return " · ".join(r["label"] + " : " + (r["value"].partition(" · ")[0] if r["label"] == "Collecte" else r["value"])
+    return " · ".join(r["label"] + " : " + (r["value"].partition(" · ")[0] if r["label"] == "Collecte"
+                                            else r["value"])
                       for r in view["calendar"])
 
 
@@ -463,12 +478,14 @@ def _collection(view):
     block = view["collection"]
     if block:
         failed = tuple(g["status"] + " :" for g in block["failure_groups"])
-        read = [part for part in block["counts_text"].split(" · ") if not part.startswith(failed)] if failed else [block["counts_text"]]
+        read = [part for part in block["counts_text"].split(" · ")
+                if not part.startswith(failed)] if failed else [block["counts_text"]]
         block["line"] = " · ".join(x for x in [block["pages_text"], *read] if x)
 
 
 def _plural(text):
-    return re.sub(r"\b(\d+) (\w+)\(s\)", lambda m: m.group(1) + " " + m.group(2) + ("s" if int(m.group(1)) > 1 else ""), text)
+    return re.sub(r"\b(\d+) (\w+)\(s\)", lambda m: m.group(1) + " " + m.group(2)
+                  + ("s" if int(m.group(1)) > 1 else ""), text)
 
 
 def _opportunities(view, cfg):

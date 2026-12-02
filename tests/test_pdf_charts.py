@@ -56,7 +56,8 @@ def drawn(flowable):
 
 
 def panel(**extra):
-    years = ((0.25, "3" + NB + "mois"), (2, "2" + NB + "ans"), (5, "5" + NB + "ans"), (10, "10" + NB + "ans"), (20, "20" + NB + "ans"),
+    years = ((0.25, "3" + NB + "mois"), (2, "2" + NB + "ans"), (5, "5" + NB + "ans"), (10, "10" + NB + "ans"),
+             (20, "20" + NB + "ans"),
              (30, "30" + NB + "ans"))
     return {"title": "États-Unis", "latest": [(y, t, 3.0 + n / 10) for n, (y, t) in enumerate(years)],
             "before": [(y, t, 2.9 + n / 10) for n, (y, t) in enumerate(years)], "latest_label": "02/12",
