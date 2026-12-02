@@ -19,7 +19,7 @@ from .universe import KIND_LABELS, settings
 REPORT_VERSION = "equity-report-1"
 YEARS = (1, 3, 5, 10)
 _IDENTITY = ("fullExchangeName", "sector", "industry", "country", "financialCurrency", "website", "longBusinessSummary")
-_NOT_METHOD = ("output_dir", "raw_dir", "history_dir", "ledger_dir", "ai_calls_dir", "max_minutes", "yahoo")
+_NOT_METHOD = ("output_dir", "raw_dir", "history_dir", "ledger_dir", "ai_calls_dir", "yahoo")
 _PEER = ("market_value", "pe_forward", "pe_trailing", "ev_ebitda", "ev_sales", "price_book", "operating_margin", "roe",
          "revenue_growth")
 

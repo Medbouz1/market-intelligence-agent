@@ -1703,7 +1703,6 @@ raw_dir = "raw"
 history_dir = "history"                # taux officiels déjà enregistrés par la newsletter
 ledger_dir = "ledger"                  # registre des notes : equity_ratings.jsonl
 ai_calls_dir = "ai_calls"
-max_minutes = 45                       # verrou d'une étude, au-delà périmé
 price_period = "10y"
 min_sessions = 260                     # en dessous, les mesures sur un an ne sont pas calculées
 max_peers = 5

@@ -212,7 +212,7 @@ def main(argv=None):
                  peers=[p.strip() for p in args.peers.split(",")] if args.peers else None, env=os.environ,
                  resume_command="python -m market_intelligence.equity.run " + " ".join(again))
     try:
-        with EditionLock(item.dir, now, timedelta(minutes=settings(cfg)["max_minutes"])):
+        with EditionLock(folders.runs):                 # one study at a time: ledger and raw store are shared
             outcome = item.run(args.force)
     except EditionLocked as exc:
         cli._say(["ARRÊT : " + str(exc)])
