@@ -2,7 +2,8 @@
 and spreads computed by ``curves``.
 
 A point is the yield of the snapshot; its earlier values are rows of the same type before it, from the local
-history and the bundle. Levels are in %, as collected: nothing is interpolated.
+history and the bundle. Levels are in %, as collected: nothing is interpolated. A yield not collected is no
+point: the note names it; a slope or a spread without any collected leg is left out.
 """
 from __future__ import annotations
 
@@ -73,6 +74,6 @@ def curves(inputs):
     absent = [inputs.spec(code)["label"] for _country, _tenor, code in codes if code not in found]
     note = "points absents : " + listed(absent) if absent else None
     computed = curves_block(inputs.snapshot, _history(inputs, sorted(found)), inputs.cfg)
-    ids = {sid for row in points + computed["slopes"] + computed["spreads"] for sid in row["source_ids"]}
-    return {"points": points, "slopes": computed["slopes"], "spreads": computed["spreads"],
-            "source_ids": sorted(ids), "note": note}, note
+    slopes, spreads = ([row for row in computed[name] if any(row["dates"].values())] for name in ("slopes", "spreads"))
+    ids = {sid for row in points + slopes + spreads for sid in row["source_ids"]}
+    return {"points": points, "slopes": slopes, "spreads": spreads, "source_ids": sorted(ids), "note": note}, note

@@ -236,6 +236,7 @@ class Inputs:
         self._loaders = {"ohlcv": load_ohlcv, "panel": load_panel}
         self._sources = {item["id"]: item for item in snapshot.get("sources") or []}
         self._read, self._tracks, self._cited, self._observations = {}, {}, {}, None
+        self.boards = {}                             # index -> board or Missing (``panels``)
 
     def spec(self, code):
         return instrument_spec(code, self.cfg)
@@ -293,8 +294,9 @@ class Inputs:
 
     # --- citations -----------------------------------------------------------------------
 
-    def cite(self, entry, day):
-        """Snapshot source id of the document of a series whose session ``day`` founds a figure."""
+    def cite(self, entry, day=None):
+        """Snapshot source id of the document of an entry; ``day``: the session of the series that founds a
+        figure, which dates an undated document (None for a calendar, whose dates are those of the events)."""
         found = self.document(entry)
         sid = source_id(found)
         known = self._sources.get(sid)
@@ -302,12 +304,12 @@ class Inputs:
             if known.get("document") not in (None, found["sha256"]):
                 raise Missing("deux documents ont le même identifiant de source : " + sid)
             return sid
-        close = session_close(entry, day)
-        paris = close.astimezone(PARIS).date().isoformat() if close else day
         source, days = self._cited.setdefault(sid, (source_entry(found), []))
         if source["document"] != found["sha256"]:
             raise Missing("deux documents ont le même identifiant de source : " + sid)
-        days.append(paris)
+        if day is not None:
+            close = session_close(entry, day)
+            days.append(close.astimezone(PARIS).date().isoformat() if close else day)
         return sid
 
     def new_sources(self):
@@ -315,7 +317,7 @@ class Inputs:
         publication date takes the Paris day of the last session it founds (precision ``date``)."""
         out = []
         for source, days in self._cited.values():
-            dated = source["published_precision"] != "unknown"
+            dated = source["published_precision"] != "unknown" or not days
             out.append(source if dated else source | {"published_at": max(days), "published_precision": "date"})
         return out
 
@@ -364,18 +366,22 @@ class Inputs:
                 note = ("saut de cours suspect le " + french_date(rows[start]["date"])
                         + " : série reprise à cette date")
                 rows = rows[start:]
-        self._check_fresh(rows[-1]["date"], code, entry.get("data_type"))
+        self.check_fresh(rows[-1]["date"], code, entry.get("data_type"))
         spec = self.spec(code)
         close = session_close(entry, rows[-1]["date"])
         return Track(code, spec["label"] if spec else entry.get("name") or code, spec or TICKER_SPEC, rows,
                      (source_id(self.document(entry)),), close.isoformat() if close else rows[-1]["date"],
                      entry.get("data_type"), contract, note, entry, _clock(entry))
 
-    def _check_fresh(self, day, code, data_type):
+    def max_age(self, code=None, data_type=None):
+        """Largest age of a last session, in business days (``[instruments.staleness]``)."""
         conf = self.cfg["instruments"].get("staleness", {})
         default = conf.get("default_business_days", MAX_AGE)
-        limit = conf.get("instrument", {}).get(code, conf.get("data_type", {}).get(data_type, default))
-        if business_age(day, self.day) > limit:
+        return conf.get("instrument", {}).get(code, conf.get("data_type", {}).get(data_type, default))
+
+    def check_fresh(self, day, code=None, data_type=None):
+        """``Missing`` when the last session is too old for the edition."""
+        if business_age(day, self.day) > self.max_age(code, data_type):
             raise Missing("dernière séance trop ancienne (" + french_date(day) + ")")
 
     def _history_track(self, code):
@@ -385,7 +391,7 @@ class Inputs:
         rows, data_type, contract = self._history_rows(code, spec, item)
         if not rows:
             raise Missing((item or {}).get("notes") or NO_SERIES)
-        self._check_fresh(rows[-1]["date"], code, data_type)
+        self.check_fresh(rows[-1]["date"], code, data_type)
         valued = self.valued(code)
         moment = parse_time(valued["asof"]) if valued else None
         closed = valued is not None and rows[-1]["date"] == moment.date().isoformat()
@@ -422,25 +428,29 @@ class Inputs:
     def _observed(self, code, spec, data_type, contract, before):
         """{day: value} of the usable observations of the bundle; a contradicted day is left out."""
         days = {}
-        for n, obs in enumerate(self._by_instrument().get(code, [])):
-            day = observed_day(obs["observed_at"]).isoformat()
+        for day, n, obs, document in self._usable().get(code, []):
             if day < before and (obs.get("data_type"), obs.get("unit") or "", contract_month(obs)) == (
-                    data_type, spec["unit"] or "", contract) and self._usable(obs):
-                days.setdefault(day, []).append((n, obs, self.documents[obs["document"]]))
+                    data_type, spec["unit"] or "", contract):
+                days.setdefault(day, []).append((n, obs, document))
         chosen = {day: _chosen(found, spec["unit"], self.cfg) for day, found in days.items()}
         return {day: value for day, value in chosen.items() if value is not None}
 
-    def _by_instrument(self):
+    def _usable(self):
+        """{instrument: [(day, rank, observation, document)]} of the observations known at the cutoff, read once."""
         if self._observations is None:
-            self._observations = {}
-            for obs in self.bundle.get("observations") or []:
-                self._observations.setdefault(obs.get("instrument"), []).append(obs)
+            self._observations, late = {}, {}
+            for n, obs in enumerate(self.bundle.get("observations") or []):
+                document = self.documents.get(obs.get("document"))
+                if (document is None or not is_finite(obs.get("value")) or obs.get("asof_precision") == "estimated"
+                        or item_late(obs, self.cutoff)):
+                    continue
+                sha = document["sha256"]
+                if sha not in late:
+                    late[sha] = published_late(document, self.cutoff)
+                if not late[sha]:
+                    day = observed_day(obs["observed_at"]).isoformat()
+                    self._observations.setdefault(obs.get("instrument"), []).append((day, n, obs, document))
         return self._observations
-
-    def _usable(self, obs):
-        document = self.documents.get(obs.get("document"))
-        return (document is not None and is_finite(obs.get("value")) and obs.get("asof_precision") != "estimated"
-                and item_late(obs, self.cutoff) is None and not published_late(document, self.cutoff))
 
 
 def _name(entry):

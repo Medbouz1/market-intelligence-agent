@@ -103,20 +103,37 @@ def _universe_codes(inputs, conf):
     """Configured sectors, then those of the bundle with the role of the universe."""
     found = [e["ticker"] for e in inputs.series
              if e.get("kind") == "ohlcv" and e.get("role") == conf["role"] and e.get("ticker")]
-    return [code for code in dict.fromkeys(list(conf["sectors"]) + found) if code != conf["benchmark"]]
+    return [code for code in dict.fromkeys(list(conf["sectors"]) + found) if code not in conf["benchmarks"]]
+
+
+def _benchmark(inputs, conf):
+    """Track of the first benchmark that can be read."""
+    refused = None
+    for code in conf["benchmarks"]:
+        try:
+            return inputs.track(code)
+        except Missing as exc:
+            refused = refused or "référence " + code + " : " + str(exc)
+    raise Missing(refused or "aucune référence configurée")
 
 
 def rotation_codes(inputs):
-    """Every code of the rotation tables, each benchmark before its sectors."""
-    return [code for _name, conf in _universes(inputs)
-            for code in [conf["benchmark"]] + _universe_codes(inputs, conf)]
+    """Every code of the rotation tables, the benchmark of each universe before its sectors."""
+    out = []
+    for _name, conf in _universes(inputs):
+        try:
+            benchmark = _benchmark(inputs, conf).code
+        except Missing:
+            benchmark = conf["benchmarks"][0]
+        out += [benchmark] + _universe_codes(inputs, conf)
+    return out
 
 
 def _label(inputs, code, conf, track=None):
     if code in conf["sectors"]:
         return conf["sectors"][code]
     entry = track.entry if track is not None and track.entry else {}
-    return entry.get("sector") or entry.get("name") or code
+    return entry.get("name") or entry.get("sector") or code
 
 
 def _tracks(inputs, conf):
@@ -189,18 +206,11 @@ def _universe(inputs, name, conf):
     own = compare(benchmark, benchmark, skipped)
     names = {_label(inputs, code, conf, tracks.get(code)): reason for code, reason in absent.items()}
     notes = [text for text in (benchmark.note, by_reason(names)) if text]
-    return {"universe": name, "benchmark": conf["benchmark"], "label": conf["label"], "asof": benchmark.asof,
+    return {"universe": name, "benchmark": benchmark.code, "label": conf["label"], "asof": benchmark.asof,
             "date": benchmark.rows[-1]["date"], "refs": own.refs,
-            "benchmark_row": {"code": conf["benchmark"], "label": benchmark.label} | own.own, "rows": rows,
+            "benchmark_row": {"code": benchmark.code, "label": benchmark.label} | own.own, "rows": rows,
             "source_ids": sorted({sid for row in rows for sid in row["source_ids"]}),
             "note": " ; ".join(notes) or None}
-
-
-def _benchmark(inputs, conf):
-    try:
-        return inputs.track(conf["benchmark"])
-    except Missing as exc:
-        raise Missing("référence " + conf["benchmark"] + " : " + str(exc)) from None
 
 
 def rotation(inputs):

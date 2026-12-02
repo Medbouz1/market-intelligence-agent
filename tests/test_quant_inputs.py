@@ -369,6 +369,14 @@ class TestCitations(unittest.TestCase):
         self.assertEqual((source["published_at"], source["published_precision"]),
                          ("2030-01-09T23:10:00+01:00", "exact"))
 
+    def test_a_calendar_is_never_dated_by_its_events(self):
+        world = World()
+        world.documents.append(document(sha("cal"), "YF-CAL"))
+        inputs = world.inputs()
+        inputs.cite({"document": sha("cal"), "date": "2030-01-15"})
+        source = inputs.new_sources()[0]
+        self.assertEqual((source["published_at"], source["published_precision"]), (None, "unknown"))
+
     def test_a_source_already_in_the_snapshot_is_not_added(self):
         world = World()
         entry = world.ohlcv("XLK", bars([1.0]))

@@ -198,12 +198,23 @@ class TestShort(unittest.TestCase):
 class TestCodes(unittest.TestCase):
     def test_configured_codes_then_those_of_the_bundle(self):
         out = world()
-        out.ohlcv("XNEW", LINES["XLU"], sector="Nouveau secteur", **US)
+        out.ohlcv("XNEW", LINES["XLU"], name="Nouveau secteur", **US)
         codes = rotation_codes(out.inputs())
         self.assertEqual(codes[:2], ["SPY", "XLK"])
         self.assertIn("XNEW", codes)
         self.assertIn("EXV1.DE", codes)
         self.assertEqual(rows_of(rotation(out.inputs()))["XNEW"]["label"], "Nouveau secteur")
+
+    def test_the_first_benchmark_with_a_series_is_used(self):
+        self.assertEqual(CFG["quant"]["rotation"]["universes"]["EU"]["benchmarks"], ["^STOXX", "EXSA.DE"])
+        out = World()
+        out.ohlcv("EXSA.DE", SPY, **EU)
+        out.ohlcv("EXV1.DE", LINES["XLK"], **EU)
+        inputs = out.inputs()
+        found, _note = rotation(inputs)
+        self.assertEqual((found[0]["benchmark"], [r["code"] for r in found[0]["rows"]]), ("EXSA.DE", ["EXV1.DE"]))
+        self.assertIn("EXSA.DE", rotation_codes(inputs))
+        self.assertNotIn("^STOXX", rotation_codes(inputs))
 
     def test_eleven_american_sectors_are_configured(self):
         self.assertEqual(len(CFG["quant"]["rotation"]["universes"]["US"]["sectors"]), 11)
@@ -225,8 +236,8 @@ class TestStyles(unittest.TestCase):
                          (LAST, "2030-01-02", 2))
 
     def test_the_first_available_pair_is_used(self):
-        found, note = styles(self.world(IWF=LINES["XLF"], IWD=LINES["XLU"]).inputs())
-        self.assertEqual(found[0]["codes"], ["IWF", "IWD"])
+        found, note = styles(self.world(IVW=LINES["XLF"], IVE=LINES["XLU"]).inputs())
+        self.assertEqual(found[0]["codes"], ["IVW", "IVE"])
         self.assertAlmostEqual(found[0]["rel_1m"], 20.0)
         self.assertIn("Équipondéré / pondéré", note)
 
@@ -234,6 +245,7 @@ class TestStyles(unittest.TestCase):
         labels = [s["label"] for s in CFG["quant"]["styles"]]
         self.assertEqual(len(labels), 3)
         self.assertEqual(CFG["quant"]["styles"][1]["pairs"], [["IWM", "SPY"]])
+        self.assertEqual(CFG["quant"]["styles"][2]["pairs"][0], ["IWF", "IWD"])
 
     def test_short_history(self):
         found, _note = styles(self.world(RSP=bars(ramp(3)), SPY=bars([100.0] * 3)).inputs())

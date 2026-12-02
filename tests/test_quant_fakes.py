@@ -152,7 +152,7 @@ class World:
         found = self.rows[entry["document"]]
         if isinstance(found, Exception):
             raise found
-        return copy.deepcopy(found)
+        return copy.copy(found)
 
     def options(self):
         return {"store": object(), "history": self.history, "load_ohlcv": self.load_ohlcv,

@@ -613,7 +613,8 @@ tenors = ["2Y", "5Y", "10Y", "30Y"]
 
 # Rotation sectorielle. Performance relative = différence des performances (points), dates communes.
 # Quadrant : signe de la performance relative à 3 mois, puis à 1 mois. neutral_band (points) : un écart
-# de cette taille ou moins n'a pas de signe, et le secteur pas de quadrant.
+# de cette taille ou moins n'a pas de signe, et le secteur pas de quadrant. benchmarks : la première
+# référence dont la série existe est utilisée.
 [quant.rotation]
 neutral_band = 0.0
 
@@ -626,7 +627,7 @@ lagging = ["-", "-"]
 [quant.rotation.universes.US]
 label = "Secteurs américains (ETF Select Sector SPDR)"
 role = "sector_us"
-benchmark = "SPY"
+benchmarks = ["SPY"]
 
 [quant.rotation.universes.US.sectors]
 XLK = "Technologie"
@@ -644,7 +645,7 @@ XLU = "Services aux collectivités"
 [quant.rotation.universes.EU]
 label = "Secteurs européens (ETF iShares STOXX Europe 600)"
 role = "sector_eu"
-benchmark = "^STOXX"
+benchmarks = ["^STOXX", "EXSA.DE"]
 
 [quant.rotation.universes.EU.sectors]
 "EXV1.DE" = "Banques"
@@ -656,7 +657,7 @@ benchmark = "^STOXX"
 "EXV7.DE" = "Chimie"
 "EXV8.DE" = "Construction et matériaux"
 "EXV9.DE" = "Voyages et loisirs"
-"EXH1.DE" = "Énergie"
+"EXH1.DE" = "Pétrole et gaz"
 "EXH2.DE" = "Services financiers"
 "EXH3.DE" = "Alimentation et boissons"
 "EXH4.DE" = "Biens et services industriels"
@@ -678,4 +679,62 @@ pairs = [["IWM", "SPY"]]
 
 [[quant.styles]]
 label = "Croissance / valeur"
-pairs = [["IVW", "IVE"], ["IWF", "IWD"], ["VUG", "VTV"]]
+pairs = [["IWF", "IWD"], ["IVW", "IVE"]]
+
+# Panneaux de constituants (largeur, mouvements). Une date est une séance d'une place si au moins
+# session_share_pct % de ses titres ont une clôture ; une statistique exige min_coverage_pct % des titres ;
+# une fenêtre (MM50, MM200, 52 semaines) tolère max_missing_pct % de séances manquantes.
+[quant.panel]
+session_share_pct = 50
+min_coverage_pct = 80
+max_missing_pct = 10
+
+# Plus fortes variations : filtres de liquidité (devise de cotation). Sans volume, aucune ligne.
+[quant.movers]
+top = 5
+min_price = 1.0
+min_avg_volume = 10000
+min_avg_turnover = 5000000
+volume_window = 20
+min_volume_points = 15
+
+# Volatilité : indices du Cboe, centile sur un an (minimum de clôtures), volatilité réalisée 20 et 60 séances
+# (en % : le bloc n'a pas d'unité, un taux serait en points de base).
+[quant.volatility]
+vix = "VIX"
+vix3m = "^VIX3M"
+percentile_min_points = 200
+realised = [
+  "S&P 500", "Nasdaq 100", "Euro Stoxx 50", "CAC 40", "DAX", "Nikkei 225", "EUR/USD", "Gold", "Brent", "WTI",
+]
+
+# Corrélations des variations entre dates communes, sur window variations, et sur les window précédentes.
+# « pairs » d'abord, puis les autres couples de « matrix ». L'échantillon minimal est celui de
+# [history.min_points] correlation : window ne peut pas être plus courte.
+[quant.correlations]
+window = 60
+pairs = [
+  ["S&P 500", "UST 10Y"],
+  ["S&P 500", "EUR/USD"],
+  ["Gold", "UST 10Y"],
+  ["Brent", "Euro Stoxx 50"],
+  ["VIX", "S&P 500"],
+  ["S&P 500", "Euro Stoxx 50"],
+  ["UST 10Y", "Bund 10Y"],
+  ["EUR/USD", "UST 10Y"],
+  ["Gold", "EUR/USD"],
+  ["Brent", "UST 10Y"],
+]
+matrix = ["S&P 500", "Euro Stoxx 50", "VIX", "UST 10Y", "Bund 10Y", "EUR/USD", "Gold", "Brent"]
+
+# Indicateurs techniques compacts (technicals.py), dans cet ordre.
+[quant.technicals]
+instruments = [
+  "S&P 500", "Nasdaq 100", "Russell 2000", "Euro Stoxx 50", "CAC 40", "DAX", "Nikkei 225",
+  "UST 10Y", "Bund 10Y", "EUR/USD", "DXY", "Gold", "Brent", "WTI",
+]
+
+# Résultats de sociétés à venir (agenda du bundle) : fenêtre en jours, nombre maximal de lignes.
+[quant.earnings]
+days_ahead = 10
+max_items = 40

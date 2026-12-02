@@ -74,8 +74,8 @@ class TestSlopes(unittest.TestCase):
         found = curves(w.inputs())[0]
         rows = {code: [dict(r) for r in history] for code, history in w.history.items()}
         expected = cv.curves_block(w.snapshot(), rows, w.cfg)
-        self.assertEqual(found["slopes"], expected["slopes"])
-        self.assertEqual(found["spreads"], expected["spreads"])
+        self.assertEqual(found["slopes"], expected["slopes"][:3])
+        self.assertEqual(found["spreads"], [r for r in expected["spreads"] if r["code"] != "Gilt-Bund 10Y"])
         slope = next(r for r in found["slopes"] if r["code"] == "US 2s10s")
         self.assertEqual((slope["value"], slope["changes"]["1d"]["value"]), (49.0, 7.0))
 
@@ -86,6 +86,12 @@ class TestSlopes(unittest.TestCase):
                           for code, v in (("UST 2Y", 3.64), ("UST 10Y", 4.06))]
         slope = next(r for r in curves(w.inputs())[0]["slopes"] if r["code"] == "US 2s10s")
         self.assertEqual(slope["changes"]["1d"]["value"], 7.0)
+
+
+    def test_a_row_without_any_leg_is_left_out_a_row_with_one_leg_says_why(self):
+        found = curves(World().market(rate("UST 2Y", 3.63), rate("Bund 10Y", 2.5)).inputs())[0]
+        self.assertEqual({r["code"] for r in found["slopes"]}, {"US 2s10s", "US 2s30s", "DE 2s10s", "DE 10s30s"})
+        self.assertTrue(all(r["value"] is None and "non collecté" in r["reason"] for r in found["slopes"]))
 
 
 class TestBlock(unittest.TestCase):
