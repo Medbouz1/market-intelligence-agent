@@ -982,9 +982,18 @@ def _source_item(s, cfg, day):
             "read_mode_text": READ_MODE_WORDS.get(s.get("read_mode"))}
 
 
-def _sources(items, cfg, day, numbered=False):
+def _by_org(members):
+    """The sources, those of one organisation together (its first one gives the place)."""
+    order = {}
+    for s in members:
+        order.setdefault(_org(s), len(order))
+    return sorted(members, key=lambda s: order[_org(s)])
+
+
+def _sources(items, cfg, day, numbered=False, by_org=False):
     """Sources by class, each source id once, with its publication, consultation, read mode and origin;
-    ``numbered`` (0.4 editions with headlines) numbers them in reading order."""
+    ``numbered`` (0.4 editions with headlines) numbers them in reading order, ``by_org`` (0.6) keeps the
+    pages of one organisation together."""
     unique, seen = [], set()
     for s in items:
         if s["id"] not in seen:
@@ -993,6 +1002,7 @@ def _sources(items, cfg, day, numbered=False):
     groups = []
     for kind, name in SOURCE_GROUPS:
         members = [s for s in unique if (s.get("kind") if s.get("kind") in KNOWN_KINDS else None) == kind]
+        members = _by_org(members) if by_org else members
         if members:
             groups.append({"group": name, "items": [_source_item(s, cfg, day) for s in members]})
     for n, item in enumerate([item for group in groups for item in group["items"]], 1):
@@ -1220,7 +1230,7 @@ def build_view(report, cfg=None):
            "sources": {s["id"]: s for s in report["sources"]}, "prov": report.get("provenance") or {},
            "analytics": report.get("analytics") if at_least(version, "0.3") else None,
            "causes": prod_view.missing_instruments(report),
-           "source_groups": _sources(report["sources"], cfg, day, numbered=final or (
+           "source_groups": _sources(report["sources"], cfg, day, by_org=final, numbered=final or (
                at_least(version, "0.4") and bool(report.get("headlines"))))}
     cross = _cross_part(report, ctx)
     view = (_header(report, asof, day) | _dashboard(report, ctx) | _macro_part(report, ctx) | cross
@@ -1230,4 +1240,4 @@ def build_view(report, cfg=None):
         words = {row["code"]: row for row in view["provenance"]}
         view = view_final.overlay(view, report, ctx, lambda ids: _links(ids, ctx["sources"]), words)
     view["parts"] = _parts(view, view_final.PART_BLOCKS if final else PART_BLOCKS)
-    return view
+    return view_final.arrange(view) if final else view

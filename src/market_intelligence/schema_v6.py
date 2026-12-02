@@ -3,7 +3,8 @@
 Called by ``engine.validate`` after the 0.1 to 0.5 rules. Raises ``ValueError`` on a blocking problem,
 returns quality warnings otherwise. The figures of ``quant`` are computed elsewhere from archived series:
 here their structure, their types, their sources and their dates are checked (nothing after the cutoff).
-A list may be given as such, or wrapped with its sources and its note: {"rows", "source_ids", "note"}.
+A list may be given as such, or wrapped with its sources and its note: {"rows", "source_ids", "note"}; the
+engine gives them in ``quant["meta"][<sub-block>]``, also for a sub-block it could not compute.
 """
 from __future__ import annotations
 
@@ -47,11 +48,33 @@ def rows(quant, name):
     return block if isinstance(block, list) else []
 
 
+def _meta(quant, name):
+    meta = (quant or {}).get("meta")
+    entry = meta.get(name) if isinstance(meta, dict) else None
+    return entry if isinstance(entry, dict) else {}
+
+
 def note(quant, name):
-    """Note of a sub-block (why something is missing), or None."""
+    """Note of a sub-block (why something is missing): its own, else that of ``meta``; or None."""
     block = (quant or {}).get(name)
-    text = block.get("note") if isinstance(block, dict) else None
-    return text if _text(text) else None
+    own = block.get("note") if isinstance(block, dict) else None
+    return next((text for text in (own, _meta(quant, name).get("note")) if _text(text)), None)
+
+
+def _cited(value):
+    """Source ids cited at any depth, in order."""
+    if isinstance(value, list):
+        return [ref for inner in value for ref in _cited(inner)]
+    if not isinstance(value, dict):
+        return []
+    inner = [ref for key, item in value.items() if key != "source_ids" for ref in _cited(item)]
+    return list(value.get("source_ids") or []) + inner
+
+
+def source_ids(quant, name):
+    """Sources of a sub-block: those of ``meta``, else those it cites itself; each once."""
+    ids = _meta(quant, name).get("source_ids") or _cited((quant or {}).get(name))
+    return list(dict.fromkeys(ids))
 
 
 # --- types -------------------------------------------------------------------------------------
@@ -186,6 +209,8 @@ def _movers(block, where):
                 _numbers(row, ("volume_ratio",), inner)
                 if row.get("reason") is not None and not isinstance(row["reason"], str):
                     raise ValueError(inner + " : reason : texte attendu")
+                if row.get("reason") and not row.get("source_ids"):
+                    raise ValueError(inner + " : raison sans source (source_ids)")
 
 
 def _volatility(block, where):
@@ -228,9 +253,19 @@ def _earnings(block, where):
         _numbers(row, ("eps_estimate", "marketcap_usd"), path)
 
 
+def _check_meta(block, where):
+    if not isinstance(block, dict):
+        raise ValueError(where + " : objet attendu")
+    for name, entry in block.items():
+        if not isinstance(entry, dict):
+            raise ValueError(where + "." + str(name) + " : objet attendu")
+        if entry.get("note") is not None and not isinstance(entry["note"], str):
+            raise ValueError(where + "." + str(name) + " : note : texte attendu")
+
+
 CHECKS = {"horizons": _horizons, "sparklines": _sparklines, "curves": _curves, "rotation": _rotation,
           "styles": _styles, "breadth": _breadth, "movers": _movers, "volatility": _volatility,
-          "correlations": _correlations, "technicals": _technicals, "earnings": _earnings}
+          "correlations": _correlations, "technicals": _technicals, "earnings": _earnings, "meta": _check_meta}
 
 
 # --- sources, dates, texts ----------------------------------------------------------------------------

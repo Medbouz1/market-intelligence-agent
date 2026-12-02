@@ -12,7 +12,7 @@ from datetime import date
 from .config import instrument_spec
 from .engine import MARKETS
 from .fmt import NB, _round, date_words, day_label, number, to_paris, typo
-from .schema_v6 import note, rows
+from .schema_v6 import note, rows, source_ids
 from .view_production import table_markets
 
 ARROWS = {1: "▲", -1: "▼", 0: "="}
@@ -33,6 +33,9 @@ QUADRANT_NOTE = ("Rel. : performance relative à l'indice, sur 1 mois et sur 3 m
 MARKETS_NOTE = ("12 marchés suivis : niveau et variation du jour dans les tuiles de la partie 1 (ici ▲ hausse, ▼ baisse, "
                 "= sous le seuil). Mois et année : depuis la dernière clôture de la période précédente ; haut 52 s. : écart au "
                 "plus haut de 52 semaines. Taux : points de base. Teinte : ampleur ; le signe donne le sens.")
+MOVERS_NOTE = "Volume : rapport à la moyenne de 20 séances. Raison citée seulement quand une source la donne."
+TECHNICAL_NOTE = ("▲ cours au-dessus de la moyenne mobile (ou MACD au-dessus de son signal), ▼ au-dessous, = au niveau. "
+                  "Indicateurs descriptifs, sans valeur prédictive.")
 COUNTRIES = {"US": "États-Unis", "DE": "Allemagne", "UK": "Royaume-Uni", "JP": "Japon", "FR": "France", "IT": "Italie"}
 CHART_COUNTRIES = ("US", "DE")
 GROUP_TITLES = {"actions": "Actions", "taux": "Taux", "devises": "Devises", "matieres_premieres": "Matières premières",
@@ -40,7 +43,7 @@ GROUP_TITLES = {"actions": "Actions", "taux": "Taux", "devises": "Devises", "mat
 MAX_MOVERS = 5
 MAX_EARNINGS_DAY = 6
 ENOUGH_SMA = "50"                        # an instrument without its 50-day average has not enough history
-_MONTHS = ("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
+MONTHS = ("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
 _TENOR = re.compile(r"(\d+)([MY])")
 
 
@@ -102,12 +105,47 @@ def contract_text(item):
     """« févr. 27 » for a future, None otherwise."""
     contract = item.get("contract") if isinstance(item.get("contract"), dict) else {}
     match = re.fullmatch(r"(\d{4})-(\d{2})", contract.get("month") or "")
-    return _MONTHS[int(match.group(2)) - 1] + " " + match.group(1)[2:] if match else None
+    return MONTHS[int(match.group(2)) - 1] + " " + match.group(1)[2:] if match else None
 
 
-def _label(code, cfg):
+def _label(code, cfg, given=None):
+    """Label of the configuration, else the one the block gives."""
     spec = instrument_spec(code, cfg)
-    return spec["label"] if spec else code
+    return spec["label"] if spec else _t(given) or code
+
+
+BLOCK_NAMES = {"horizons": "horizons", "sparklines": "courbes de 60 séances", "curves": "courbes de taux", "rotation": "rotation",
+               "styles": "styles", "breadth": "largeur", "movers": "plus fortes variations", "volatility": "volatilité",
+               "correlations": "corrélations", "technicals": "indicateurs techniques", "earnings": "résultats attendus"}
+
+
+def sentence(text):
+    """A note as a sentence: capital letter, full stop; None without text."""
+    text = _t(text)
+    return text[:1].upper() + text[1:].rstrip(" .") + "." if text else None
+
+
+def block_note(quant, name):
+    """Note of a computed block, as a sentence."""
+    return sentence(note(quant, name))
+
+
+def absent_line(quant):
+    """« Calculs absents : largeur (raison) ; … » of the sub-blocks the engine could not compute; None without any."""
+    missing = [(name, note(quant, name)) for name in BLOCK_NAMES if not (quant or {}).get(name)]
+    texts = [BLOCK_NAMES[name] + " (" + _t(why).rstrip(" .") + ")" for name, why in missing if why]
+    return "Calculs absents : " + " ; ".join(texts) + "." if texts else None
+
+
+def computed_from(quant):
+    """{source id: [names of the computed blocks it feeds]} (the sparklines go with the horizons)."""
+    out = {}
+    for name in BLOCK_NAMES:
+        if name == "sparklines" or not (quant or {}).get(name):
+            continue
+        for ref in source_ids(quant, name):
+            out.setdefault(ref, []).append(BLOCK_NAMES[name])
+    return out
 
 
 # --- tiles ---------------------------------------------------------------------------------------
@@ -173,7 +211,7 @@ def markets_table(report, tiles, cfg):
     titles = sorted(groups, key=lambda t: order.index(t) if t in order else len(order))
     reasons = list(dict.fromkeys(r["label"] + " : " + r["reason"] for t in titles for r in groups[t] if r["reason"]))
     return {"groups": [{"title": t, "rows": groups[t]} for t in titles], "note": MARKETS_NOTE,
-            "reasons": reasons, "block_note": _t(note(report.get("quant"), "horizons"))}
+            "reasons": reasons, "block_note": block_note(report.get("quant"), "horizons")}
 
 
 # --- curves ---------------------------------------------------------------------------------------
@@ -190,7 +228,8 @@ def _panel(country, points):
     latest = [(*_tenor(p["tenor"]), p["value"]) for p in points]
     before = [(*_tenor(p["tenor"]), p["prev_1m"]) for p in points if _finite(p.get("prev_1m"))]
     days = [d for d in (day_text(p.get("asof")) for p in points) if d]
-    return {"title": COUNTRIES.get(country, country), "latest": latest, "before": before if len(before) > 1 else [],
+    changes = [(_tenor(p["tenor"])[1], signed((p["value"] - p["prev_1m"]) * 100, "pb")) for p in points if _finite(p.get("prev_1m"))]
+    return {"title": COUNTRIES.get(country, country), "latest": latest, "before": before if len(before) > 1 else [], "changes": changes,
             "latest_label": days[-1] if days else "dernier", "before_label": "un mois plus tôt"}
 
 
@@ -217,7 +256,7 @@ def curves(quant):
     if not (panels or table):
         return None
     return {"panels": panels, "rows": table, "absent": "Non calculés : " + " ; ".join(absent) + "." if absent else None,
-            "note": _t(block.get("note"))}
+            "note": block_note(quant, "curves")}
 
 
 # --- rotation, styles, breadth ---------------------------------------------------------------------
@@ -232,15 +271,25 @@ def _rotation_row(row, sparks):
             "cells": [cell(row.get(key), "%", horizon, decimals) for key, _h, horizon, decimals in ROTATION_COLUMNS]}
 
 
+def _benchmark(group, sparks):
+    """(name of the reference index, its row or None)."""
+    row = group.get("benchmark_row")
+    if not isinstance(row, dict):
+        return group.get("benchmark"), None
+    shown = _rotation_row(dict(row, label=_t(row.get("label")) or group.get("benchmark"), code=row.get("code")), sparks)
+    return shown["label"], shown
+
+
 def rotation(quant):
     """One table per universe, ordered by the rank over one month."""
     sparks, out = sparklines(quant), []
     for group in rows(quant, "rotation"):
         found = sorted(group.get("rows") or [], key=lambda r: (r.get("rank_1m") is None, r.get("rank_1m") or 0))
         if found:
-            out.append({"title": _t(group.get("label")) or group["universe"], "benchmark": group.get("benchmark"),
+            name, index = _benchmark(group, sparks)
+            out.append({"title": _t(group.get("label")) or group["universe"], "benchmark": name, "index": index,
                         "asof": day_text(group.get("asof")), "rows": [_rotation_row(r, sparks) for r in found],
-                        "note": _t(group.get("note"))})
+                        "note": sentence(group.get("note"))})
     return out
 
 
@@ -315,14 +364,15 @@ def volatility(quant, cfg, vix_in_table):
     lines.append(_term_text(block.get("term_ratio")))
     if _finite(block.get("vix_pctile_1y")):
         lines.append("VIX : " + number(block["vix_pctile_1y"], 0) + "e centile sur un an (0 : plus bas, 100 : plus haut).")
-    realised = [{"label": _label(r["instrument"], cfg), "vol20": _share1(r.get("vol20")), "vol60": _share1(r.get("vol60"))}
+    realised = [{"label": _label(r["instrument"], cfg, r.get("label")), "vol20": _share1(r.get("vol20"), r.get("unit")),
+                 "vol60": _share1(r.get("vol60"), r.get("unit"))}
                 for r in block.get("realised") or [] if _finite(r.get("vol20")) or _finite(r.get("vol60"))]
     lines = [line for line in lines if line]
-    return {"lines": lines, "realised": realised, "note": _t(block.get("note"))} if lines or realised else None
+    return {"lines": lines, "realised": realised, "note": block_note(quant, "volatility")} if lines or realised else None
 
 
-def _share1(value):
-    return number(value, 1) + NB + "%" if _finite(value) else None
+def _share1(value, unit):
+    return number(value, 1) + NB + _unit(unit or "%") if _finite(value) else None
 
 
 def _moved(pair):
@@ -338,16 +388,17 @@ def correlations(quant, cfg):
     if not pairs:
         return None
     names = list(dict.fromkeys(code for p in pairs for code in (p["a"], p["b"])))
+    given = {p[side]: p.get("label_" + side) for p in pairs for side in ("a", "b")}
     values = {frozenset((p["a"], p["b"])): p["value"] for p in pairs}
     matrix = [[None if j >= i else values.get(frozenset((a, b))) for j, b in enumerate(names)] for i, a in enumerate(names)]
     changed = sorted((p for p in pairs if _moved(p) >= 0.2), key=_moved, reverse=True)[:3]
-    texts = [_label(p["a"], cfg) + " / " + _label(p["b"], cfg) + " : " + number(p["value_prev"], 2, sign=True) + " → "
-             + number(p["value"], 2, sign=True) for p in changed]
+    texts = [_label(p["a"], cfg, p.get("label_a")) + " / " + _label(p["b"], cfg, p.get("label_b")) + " : "
+             + number(p["value_prev"], 2, sign=True) + " → " + number(p["value"], 2, sign=True) for p in changed]
     counts = [p["n"] for p in pairs if isinstance(p.get("n"), int)]
-    return {"labels": [_label(code, cfg) for code in names], "matrix": matrix, "window": block["window"],
+    return {"labels": [_label(code, cfg, given[code]) for code in names], "matrix": matrix, "window": block["window"],
             "n": min(counts) if counts else None,
             "changes": "Plus forts changements depuis la fenêtre précédente : " + " ; ".join(texts) + "." if texts else None,
-            "note": _t(block.get("note"))}
+            "note": block_note(quant, "correlations")}
 
 
 def correlation_text(value):
@@ -378,7 +429,7 @@ def _technical_row(code, s, cfg):
     level = (lambda x: number(x, decimals) if _finite(x) else None)
     macd = (s.get("macd") or {}).get("hist") if isinstance(s.get("macd"), dict) else None
     band = " – ".join(x for x in (level(s.get("support")), level(s.get("resistance"))) if x)
-    return {"code": code, "label": spec.get("label") or code, "trend": [_sma(s, n) for n in (20, 50, 200)],
+    return {"code": code, "label": spec.get("label") or _t(s.get("label")) or code, "trend": [_sma(s, n) for n in (20, 50, 200)],
             "rsi": number(s["rsi14"], 0) if _finite(s.get("rsi14")) else None,
             "macd": None if not _finite(macd) else 1 if macd > 0 else -1 if macd < 0 else 0,
             "hv20": number(s["hv20"], 1) + NB + unit if _finite(s.get("hv20")) else None,
@@ -395,8 +446,8 @@ def technicals(report, cfg):
         (full if enough else short).append((code, s))
     if not (full or short):
         return None
-    names = [_label(code, cfg) + " (" + str(s["n"]) + ")" if isinstance(s.get("n"), int) else _label(code, cfg) for code, s in short]
-    return {"rows": [_technical_row(code, s, cfg) for code, s in full],
+    names = [_label(code, cfg, s.get("label")) + (" (" + str(s["n"]) + ")" if isinstance(s.get("n"), int) else "") for code, s in short]
+    return {"rows": [_technical_row(code, s, cfg) for code, s in full], "note": block_note(report.get("quant"), "technicals"),
             "short": "Historique insuffisant (nombre de séances) : " + ", ".join(names) + "." if names else None}
 
 

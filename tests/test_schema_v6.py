@@ -133,6 +133,38 @@ class TestQuant(Base):
         self.assertEqual(schema_v6.rows(QUANT, "breadth"), QUANT["breadth"])
         self.assertEqual(schema_v6.rows({}, "breadth"), [])
 
+    def test_meta_gives_the_notes_and_the_sources(self):
+        """The engine writes them beside the sub-blocks: {"meta": {<sub-block>: {"source_ids", "note"}}}."""
+        quant = {"breadth": QUANT["breadth"], "volatility": dict(QUANT["volatility"], note="EXEMPLE FICTIF : la sienne"),
+                 "meta": {"breadth": {"source_ids": [SID], "note": "EXEMPLE FICTIF : trois valeurs sans cours"},
+                          "volatility": {"source_ids": [], "note": "EXEMPLE FICTIF : celle de meta"},
+                          "movers": {"source_ids": [], "note": "EXEMPLE FICTIF : série absente"}}}
+        snapshot = edition()
+        snapshot["quant"] = quant
+        self.assertEqual(validate(snapshot, CFG), [])
+        self.assertEqual(schema_v6.note(quant, "breadth"), "EXEMPLE FICTIF : trois valeurs sans cours")
+        self.assertEqual(schema_v6.note(quant, "volatility"), "EXEMPLE FICTIF : la sienne")
+        self.assertEqual(schema_v6.note(quant, "movers"), "EXEMPLE FICTIF : série absente")
+        self.assertIsNone(schema_v6.note(quant, "styles"))
+        self.assertEqual(schema_v6.source_ids(quant, "breadth"), [SID])
+        self.assertEqual(schema_v6.source_ids({"curves": {"source_ids": [SID]}}, "curves"), [SID])
+        self.assertEqual(schema_v6.source_ids({"rotation": QUANT["rotation"]}, "rotation"), [SID])
+        self.assertEqual(schema_v6.source_ids({}, "curves"), [])
+
+    def test_meta_is_checked(self):
+        self.assertBlocked("quant.meta", edition(meta=[]))
+        self.assertBlocked("quant.meta.breadth", edition(meta={"breadth": "texte"}))
+        self.assertBlocked("quant.meta.breadth.*note", edition(meta={"breadth": {"source_ids": [], "note": 3}}))
+        self.assertBlocked("quant.meta.*source inconnue", edition(meta={"breadth": {"source_ids": ["NOPE"], "note": None}}))
+        self.assertBlocked("Recommandation interdite", edition(meta={"breadth": {"source_ids": [], "note": "il faut acheter"}}))
+
+    def test_a_reason_needs_its_source(self):
+        movers = copy.deepcopy(QUANT["movers"])
+        movers[0]["up"][0]["reason"] = "EXEMPLE FICTIF : prévisions relevées"
+        self.assertBlocked("quant.movers.*raison sans source", edition(movers=movers))
+        movers[0]["up"][0]["source_ids"] = [SID]
+        self.assertEqual(validate(edition(movers=movers), CFG), [])
+
     def test_structure(self):
         cases = (("horizons", "texte"), ("horizons", [{"label": "x"}]), ("horizons", [dict(QUANT["horizons"][0], unit="€")]),
                  ("horizons", [dict(QUANT["horizons"][0], **{"1d": "0,6"})]),
@@ -197,7 +229,7 @@ class TestQuant(Base):
     def test_advice_guard_on_free_texts_only(self):
         self.assertBlocked("Recommandation interdite", edition(volatility=dict(QUANT["volatility"], note="il faut acheter")))
         movers = copy.deepcopy(QUANT["movers"])
-        movers[0]["up"][0].update(name="Best Buy (fictive)", reason="EXEMPLE FICTIF : résultats trimestriels")
+        movers[0]["up"][0].update(name="Best Buy (fictive)", reason="EXEMPLE FICTIF : résultats trimestriels", source_ids=[SID])
         self.assertEqual(validate(edition(movers=movers), CFG), [])
         movers[0]["up"][0]["reason"] = "EXEMPLE FICTIF : conseil d'acheter"
         self.assertBlocked("Recommandation interdite", edition(movers=movers))
