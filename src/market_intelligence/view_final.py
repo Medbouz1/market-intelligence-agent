@@ -29,7 +29,7 @@ PART_BLOCKS = (
     ("agenda_rows", "earnings", "provenance_families", "sources", "collection", "limits", "production",
      "warning_groups"),
 )
-MAX_SECTORS, MAX_SECTOR_LINES, MAX_PAGES = 6, 5, 6
+MAX_SECTORS, MAX_SECTOR_LINES, MAX_PAGES, MAX_SITES = 6, 5, 6, 8
 UNKNOWN_PERIODS = ("non précisée", "période non précisée")
 _MONTH_WORDS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
                 "novembre", "décembre")
@@ -283,7 +283,8 @@ def _agenda(view, report, events, links):
                     "key": n == key_index,
                     "links": shown["links"]})
     for item in report.get("agenda") or []:
-        out.append({"date": item["date"], "hour": item["when"] if item.get("time_verified") and item.get("when")
+        out.append({"date": item["date"], "hour": _hour(item["when"]) if item.get("time_verified")
+                    and item.get("when")
                     else None,
                     "title": item["title"], "impact": "", "key": False, "links": links(item.get("source_ids"))})
     out.sort(key=lambda r: (r["date"], r["hour"] is None, _minutes(r["hour"])))
@@ -291,6 +292,11 @@ def _agenda(view, report, events, links):
         day = date.fromisoformat(row["date"]) if row["date"] else None
         row["day"] = day_label(day) + day.strftime("/%m") if day else "–"
     return out
+
+
+def _hour(text):
+    """« 16h00 » of « 16:00 »."""
+    return re.sub(r"\b(\d{1,2}):(\d{2})\b", r"\1h\2", text)
 
 
 def _minutes(hour):
@@ -481,6 +487,11 @@ def _collection(view):
         read = [part for part in block["counts_text"].split(" · ")
                 if not part.startswith(failed)] if failed else [block["counts_text"]]
         block["line"] = " · ".join(x for x in [block["pages_text"], *read] if x)
+        for group in block["failure_groups"]:
+            rest = len(group["sites"]) - MAX_SITES
+            if rest > 0:
+                group["sites"] = group["sites"][:MAX_SITES]
+                group["sites"][-1] += " et " + str(rest) + " autre" + "s" * (rest > 1)
 
 
 def _plural(text):

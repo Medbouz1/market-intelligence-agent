@@ -201,6 +201,14 @@ class TestAnnexes(unittest.TestCase):
         self.assertEqual([r["title"] for r in rows if r["key"]], ["Emploi américain de novembre (EXEMPLE FICTIF)"])
         self.assertIsNone(next(r for r in rows if r["title"].startswith("Discours"))["hour"])
 
+    def test_agenda_hours_in_one_format(self):
+        report = copy.deepcopy(REPORT)
+        report["agenda"] = [dict(report["agenda"][0], date="2026-12-03", when=when, time_verified=True, title=when)
+                            for when in ("16:00", "9:30", "8h15")]
+        hours = [r["hour"] for r in build_view(report)["agenda_rows"] if r["date"] == "2026-12-03" and r["hour"]]
+        self.assertEqual([h for h in hours if h in ("8h15", "9h30", "16h00")], ["8h15", "9h30", "16h00"])
+        self.assertNotIn("16:00", hours)
+
     def test_one_line_per_source_family(self):
         rows = VIEW["provenance_families"]
         names = [r["source"]["label"] for r in rows]
@@ -267,6 +275,15 @@ class TestAnnexes(unittest.TestCase):
         report["quant"]["breadth"] = None
         report["quant"]["meta"]["breadth"] = {"source_ids": [], "note": "panel absent"}
         self.assertIn("Calculs absents : largeur (panel absent).", build_view(report)["limits"])
+
+    def test_failed_sites_are_capped(self):
+        report = copy.deepcopy(REPORT)
+        report["edition"]["collection"]["log"] += [
+            {"url": "https://site%02d.example.org/x" % n, "at": "2026-12-03T08:01:00+01:00", "status": "failed"}
+            for n in range(20)]
+        group = next(g for g in build_view(report)["collection"]["failure_groups"] if g["status"] == "échec")
+        self.assertEqual((group["count"], len(group["sites"])), (21, vf.MAX_SITES))
+        self.assertTrue(group["sites"][-1].endswith(" et 13 autres"), group["sites"][-1])
 
     def test_collection_on_one_line(self):
         self.assertEqual(VIEW["collection"]["line"], "38 pages ouvertes sur 120 prévues · consultée : 32")

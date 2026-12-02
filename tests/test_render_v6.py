@@ -376,11 +376,37 @@ class TestPdfBlocks(unittest.TestCase):
                                          + "[24]") for t in texts))
         self.assertTrue(any("Consensus non daté (3)" in t for t in texts))
 
+    def test_links_name_each_organisation_once(self):
+        """Two pages of one organisation: its name once, then the numbers of the pages in part 6."""
+        builder = FinalBuilder(VIEW, F)
+        ids = [s["id"] for s in DEMO_V6["sources"]]
+        one, two, other = (next(i for i in ids if i.startswith(p)) for p in ("PRESSE-03", "PRESSE-04", "PRESSE-01"))
+        links = [{"id": i, "label": i, "org": org, "url": "https://example.org/" + i}
+                 for i, org in ((one, "Agence Bêta"), (other, "Agence Alpha"), (two, "Agence Bêta"))]
+        text = Paragraph(builder.links(links, prefix="Sources : "), builder.st["annex"]).getPlainText()
+        numbers = " ".join("[%d]" % VIEW["numbers"][i] for i in (one, two))
+        self.assertEqual(text, "Sources" + NB + ": Agence Bêta" + NB + numbers + " · Agence Alpha")
+        self.assertEqual(builder.links([]), "")
+
+    def test_references_wrap_between_numbers_and_are_capped(self):
+        builder = FinalBuilder(VIEW, F)
+        links = [{"id": s["id"], "url": s["url"]} for s in DEMO_V6["sources"][:9]]
+        text = Paragraph(builder.refs(links), builder.st["annex"]).getPlainText()
+        self.assertEqual(text.count("["), pdf_final.MAX_REFS)
+        self.assertTrue(text.endswith("…"))
+        self.assertNotIn("]" + NB + "[", text)
+
+    def test_sector_notes_stay_with_the_last_card(self):
+        last = [fl for fl in FinalBuilder(VIEW, F).sectors() if not isinstance(fl, Spacer)][-1]
+        self.assertTrue(any(t.startswith("[n]") for t in _texts([last])))
+        self.assertTrue(any(t.startswith("Industrie") for t in _texts([last])))
+
     def test_french_spacing(self):
         tight = pdf_final._tight
         self.assertEqual(tight("étape : terminée"), "étape" + NB + ": terminée")
         self.assertEqual(tight("dit « oui » ; puis"), "dit «" + NB + "oui" + NB + "»" + NB + "; puis")
         self.assertEqual(tight("S&P 500"), "S&P 500")
+        self.assertEqual(tight("(6 connues sur 6)"), "(6 connues sur 6)".replace(" ", NB))
 
     def test_rows_that_stay_together(self):
         self.assertEqual(pdf_final._tied_rows([(0, 3), (5, 7)]), 4)

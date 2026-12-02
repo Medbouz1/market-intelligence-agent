@@ -31,6 +31,7 @@ KEEP_HEIGHT = 34 * mm                   # a table up to this height stays in one
 FIRST_ROWS = 3                          # header excluded: rows never alone at the bottom, or at the top, of a page
 PART_BREAK = 40 * mm                    # room a part asks for at most, when its title and first lines need less
 HEAD_W = 24 * mm                        # column of the field names in a scenario card
+MAX_REFS = 6                            # numbers of sources written side by side
 # Sizes tried for the texts of parts 2 to 6, until the edition has 10 to 12 pages and no near-empty last page.
 SCALES = (1.0, 1.02, 0.98, 1.04, 0.96, 1.06, 0.94, 1.08, 0.92, 1.1, 1.12)
 PAGES, MIN_FILL = (10, 12), 0.4
@@ -38,6 +39,7 @@ PAGES, MIN_FILL = (10, 12), 0.4
 
 def _tight(text):
     """French spacing: no line starts with « : », « ; », « ? », « ! » or « » », none ends with « « »."""
+    text = re.sub(r"\(\d+ connues sur \d+\)", lambda m: m.group(0).replace(" ", NB), text)
     return re.sub(r" (?=[:;?!»](?:\s|$|[.,)]))", NB, text.replace("« ", "«" + NB))
 
 
@@ -167,9 +169,20 @@ class FinalBuilder(QuantBlocks, _Builder):
         return self.font(self.esc(_dotted(*parts, sep=NB + "· ")), MUTED, size=6.6)
 
     def refs(self, links):
-        """« [3] [12] »: numbers of the sources in part 6."""
+        """« [3] [12] »: numbers of the sources in part 6, the first ones when they are many."""
         found = [(self.v["numbers"].get(link["id"]), link["url"]) for link in links]
-        return NB.join(self.link(url, self.esc("[%d]" % n)) for n, url in found if n)
+        found = [self.link(url, self.esc("[%d]" % n)) for n, url in found if n]
+        return " ".join(found[:MAX_REFS]) + (" …" if len(found) > MAX_REFS else "")
+
+    def links(self, links, prefix="  Sources : "):
+        """Each organisation once: its name is the link, or the numbers of its pages when there are several."""
+        by_org = {}
+        for link in links or []:
+            by_org.setdefault(link["org"], []).append(link)
+        parts = [self.link(found[0]["url"], self.esc(org)) if len(found) == 1 else self.esc(org) + NB
+                 + self.refs(found)
+                 for org, found in by_org.items()]
+        return self.font(self.esc(prefix) + " · ".join(parts), MUTED, size=7.2) if parts else ""
 
     def short_links(self, links, prefix="Sources : "):
         return self.P(self.links(links, prefix=prefix), "annex") if links else None
@@ -328,11 +341,11 @@ class FinalBuilder(QuantBlocks, _Builder):
 
     # ---------------------------------------------------------------- part 5
     def sectors(self):
-        cards = [KeepTogether([self.sector(s), Spacer(1, 2.5)]) for s in self.v["sectors"]]
-        more = self.v["sectors_more"]
-        return self.titled("Secteurs", cards + self.note(
+        more, cards = self.v["sectors_more"], [[self.sector(s), Spacer(1, 2.5)] for s in self.v["sectors"]]
+        cards[-1] += self.note(
             "Autres secteurs de l'édition (détail dans le JSON) : " + ", ".join(more) + "." if more else None,
-            "[n] : numéro de la source en partie %d." % self.number_of("sources")))
+            "[n] : numéro de la source en partie %d." % self.number_of("sources"))
+        return self.titled("Secteurs", [KeepTogether(card) for card in cards])
 
     def sector(self, s):
         tone = NATURE_TONES.get(s["nature_label"], MUTED)
