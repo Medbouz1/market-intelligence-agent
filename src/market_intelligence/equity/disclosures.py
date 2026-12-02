@@ -11,7 +11,7 @@ NOT_ADVICE = ("Résultat d'une méthode écrite, le même pour tout lecteur : ni
 
 def build(report, entries, cfg):
     """{"rows": [[element, content]], "history"} of a report; ``entries``: ledger, this rating included."""
-    day, price, conf = report["price"]["date"], report["price"], settings(cfg)["rating"]
+    day, price, conf = report["produced_at"][:10], report["price"], settings(cfg)["rating"]
     spread, rate = ledger.distribution(entries, day), report["rate"]["source"] if report["rate"] else "absent"
     rows = [
         ["Nature", NOT_ADVICE],
