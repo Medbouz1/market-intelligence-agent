@@ -164,7 +164,8 @@ class TestDegradedView(unittest.TestCase):
         self.assertEqual(len(notes), 1)
         self.assertEqual(notes[0][0], "Treasury 2 ans, Treasury 10 ans, Bund 2 ans, Bund 10 ans, EUR/USD, Treasury 30 ans")
         self.assertTrue(notes[0][1].startswith("Base : EXEMPLE FICTIF : calculé depuis l'observation du 01/12/2026"))
-        self.assertIn("Univers étendu : 16 instrument(s) non collecté(s), liste en partie 3.", V4["limits"])
+        missing = len(DEGRADED["analytics"]["coverage"]["missing"])
+        self.assertIn("Univers étendu : %d instrument(s) non collecté(s), liste en partie 3." % missing, V4["limits"])
         self.assertFalse(any(line.startswith("Non collectés (univers étendu)") for line in V4["limits"]))
 
     def test_undetermined_comovements_on_one_line(self):

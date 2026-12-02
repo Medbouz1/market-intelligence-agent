@@ -16,9 +16,9 @@ from urllib.parse import urlparse
 from datetime import date, timedelta
 
 from . import view_production as prod_view
-from .config import get_config, instrument_spec
+from .config import instrument_spec
 from .crossasset import UNDETERMINED
-from .engine import MARKETS, at_least, parse_time
+from .engine import MARKETS, at_least, config_for, parse_time
 from .fmt import (
     _MONTHS, INSTRUMENTS, NB, WEATHER_GROUPS, abs_text, change_text, date_long, date_words, day_label,
     direction, edition_day, hour_text, month_abbr, morning_threshold, number, shown, status_text, to_paris, typo,
@@ -1194,7 +1194,8 @@ def build_view(report, cfg=None):
     ``cfg`` (labels, units, tolerances, origins) defaults to ``config.get_config()``. A failed edition
     has one part, its diagnosis (``failure``)."""
     asof, day = to_paris(report["edition"]["asof"]), edition_day(report["edition"]["asof"])
-    version, cfg = report.get("schema_version", "0.1"), get_config() if cfg is None else cfg
+    version = report.get("schema_version", "0.1")
+    cfg = config_for(version, cfg)
     if prod_view.is_failed(report):
         return _failed(report, asof, day, cfg)
     ctx = {"asof": asof, "day": day, "version": version, "cfg": cfg,

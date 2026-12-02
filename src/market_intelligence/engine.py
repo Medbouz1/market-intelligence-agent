@@ -28,7 +28,7 @@ def parse_time(value):
     return dt
 
 
-SCHEMA_VERSIONS = ("0.1", "0.2", "0.3", "0.4", "0.5")      # each one is a superset of the previous one
+SCHEMA_VERSIONS = ("0.1", "0.2", "0.3", "0.4", "0.5", "0.6")      # each one is a superset of the previous one
 VALIDATION_STAGES = ("full", "data")
 V02_KEYS = ("diagnostic", "key_event", "watchlist", "morning", "agenda", "cross_signal")
 V02_MARKET_KEYS = ("change_value", "change_unit", "change_abs", "change_abs_unit", "status_label")
@@ -48,6 +48,17 @@ REQUIRED_KEYS = ("edition", "synthetic", "sources", "summary", "markets",
 def at_least(version, minimum):
     """True when a known schema version is ``minimum`` or later."""
     return version in SCHEMA_VERSIONS and SCHEMA_VERSIONS.index(version) >= SCHEMA_VERSIONS.index(minimum)
+
+
+def config_for(version, cfg=None):
+    """Configuration of an edition (default ``config.get_config()``): from 0.4 on, the instruments of
+    ``[instruments.extended_v4]`` join the extended universe; before, the configuration as it is."""
+    from .config import get_config              # imported here: both import this module
+    cfg = get_config() if cfg is None else cfg
+    if not at_least(version, "0.4"):
+        return cfg
+    from .normalize_base import edition_config
+    return edition_config(cfg)
 
 
 def _check_v03_blocks(data, version):
@@ -101,7 +112,7 @@ def validate(data, cfg=None, stage="full"):
         if is_failed(data):
             check_failed(data)
             return []
-    whole = data
+    whole, cfg = data, config_for(version, cfg) if at_least(version, "0.4") else cfg
     data, relaxed = _reduced(data, cfg, stage)
     for key in REQUIRED_KEYS:
         if key not in data:
@@ -196,6 +207,9 @@ def validate(data, cfg=None, stage="full"):
     if at_least(version, "0.4"):
         from .schema_v4 import validate_v4  # imported here: schema_v4 imports this module
         warnings += validate_v4(data, sources, cutoff, cfg, stage)
+        from .schema_v6 import refuse_before_06, validate_v6        # imported here: schema_v6 imports this module
+        refuse_before_06(data)
+        warnings += validate_v6(data, sources, cutoff, stage) if at_least(version, "0.6") else []
     return warnings
 
 
@@ -316,8 +330,6 @@ def _written_analytics(data, cfg):
 
 def _analytics(data, cfg, history, ledger):
     """Computed blocks of a validated snapshot (0.3 and later), in ANALYTICS_KEYS order."""
-    from .config import get_config
-    cfg = get_config() if cfg is None else cfg
     blocks = _data_analytics(data, cfg, history, ledger) | _written_analytics(data, cfg)
     return {key: blocks[key] for key in ANALYTICS_KEYS}
 
@@ -334,22 +346,23 @@ def _data_blocks(data, warnings, cfg):
             "research_only": True, "orders_enabled": False}
 
 
-def _headlines(data):
-    """The 0.4 block; a rumour (0.5) is never published. No key before 0.4."""
-    if not at_least(data.get("schema_version"), "0.4"):
+def _later_blocks(data):
+    """The 0.4 (``headlines``: a rumour is never published) and 0.6 (``quant``) blocks. No key before them."""
+    version = data.get("schema_version")
+    if not at_least(version, "0.4"):
         return {}
     from .schema_v4 import published            # imported here: schema_v4 imports this module
-    return {"headlines": published(data.get("headlines"))}
+    quant = {"quant": data.get("quant") or {}} if at_least(version, "0.6") else {}
+    return {"headlines": published(data.get("headlines"))} | quant
 
 
 def data_report(snapshot, cfg=None, history=None, ledger=None):
     """Report of the data alone (stage ⑤, 0.3 and later): validated data blocks, provenance and their
     analytics (DATA_ANALYTICS_KEYS); no written block is read nor carried. Pure, like ``build_report``."""
+    cfg = config_for(snapshot.get("schema_version"), cfg)
     warnings = validate(snapshot, cfg, stage="data")
-    from .config import get_config
-    cfg = get_config() if cfg is None else cfg
     blocks = {key: snapshot.get(key) or [] for key in ("markets_ext", "releases", "fx_rates")}
-    return (_data_blocks(snapshot, warnings, cfg) | blocks | _headlines(snapshot)
+    return (_data_blocks(snapshot, warnings, cfg) | blocks | _later_blocks(snapshot)
             | {"analytics": _data_analytics(snapshot, cfg, history, ledger)})
 
 
@@ -364,6 +377,7 @@ def _claims(data, block):
 def _failure_report(data):
     """Report of a failed edition (0.4): its edition block only, nothing of the rejected data."""
     empty = {key: {} if key in V03_DICT_KEYS else [] for key in REPORT_KEYS + ("headlines",)}
+    empty |= {"quant": {}} if at_least(data["schema_version"], "0.6") else {}
     return empty | {"schema_version": data["schema_version"], "edition": data["edition"],
                     "synthetic": data["synthetic"], "portfolio": portfolio_analysis({"status": "inaccessible"}),
                     "diagnostic": None, "key_event": None, "cross_signal": None, "provenance": {},
@@ -376,6 +390,7 @@ def build_report(data, cfg=None, history=None, ledger=None):
     a failed one carries its edition block only. Pure: ``history`` ({code: history rows}) and ``ledger``
     (due, score, hypotheses) are read from the arguments, never from files."""
     from .schema_v4 import is_failed            # imported here: schema_v4 imports this module
+    cfg = config_for(data.get("schema_version"), cfg)
     warnings = validate(data, cfg)
     if is_failed(data):
         return _failure_report(data)
@@ -389,4 +404,4 @@ def build_report(data, cfg=None, history=None, ledger=None):
         "cross_signal": data.get("cross_signal"),
         "morning": data.get("morning") or [], "watchlist": data.get("watchlist") or [],
     } | v03
-    return {key: blocks[key] for key in REPORT_KEYS} | _headlines(data)
+    return {key: blocks[key] for key in REPORT_KEYS} | _later_blocks(data)

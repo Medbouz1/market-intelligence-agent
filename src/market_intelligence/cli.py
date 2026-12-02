@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import __version__, history, learning
 from .config import instrument_spec, load_config
-from .engine import at_least, build_report
+from .engine import at_least, build_report, config_for
 from .fmt import MINUS, NB, PARIS, edition_day
 from .markdown import render_markdown
 from .pdf import dashboard_overflows, render_pdf
@@ -157,7 +157,7 @@ def _say(lines):
 
 
 def _run(snapshot, args):
-    cfg = load_config(args.config)
+    cfg = config_for(snapshot.get("schema_version"), load_config(args.config))
     folders = _folders(cfg, args)
     report = _build(snapshot, cfg, folders)
     _say(_write(report, args.out, cfg))
