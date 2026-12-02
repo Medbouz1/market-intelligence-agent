@@ -244,6 +244,15 @@ class TestCompleteView(unittest.TestCase):
     def test_ai_line(self):
         self.assertEqual(V5["production"][-1], "IA : 46 appels · coût 0,82" + NB + "$ (budget journalier 2,50" + NB
                          + "$) · modèles : modele-fictif-rapide, modele-fictif-redaction")
+        snapshot = copy.deepcopy(DEMO_V5)
+        production(snapshot)["ai"]["calls"] = 0
+        self.assertEqual(build_view(build_report(snapshot))["production"][-1], "IA : aucun appel")
+
+    def test_ai_line_of_a_session(self):
+        snapshot = copy.deepcopy(DEMO_V5)
+        production(snapshot)["ai"] = {"mode": "session", "calls": 2, "models": ["modele-fictif"], "cost_usd": 0}
+        self.assertEqual(build_view(build_report(snapshot))["production"][-1],
+                         "IA : 2 appels · session d'abonnement, sans coût d'API · modèle : modele-fictif")
 
     def test_source_numbers_only_from_04(self):
         self.assertTrue(all(s["number"] for g in V5["sources"] for s in g["items"]))

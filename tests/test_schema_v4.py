@@ -217,6 +217,14 @@ class TestProduction(Base):
         del production(snapshot)["ai"]
         self.assertEqual(validate(snapshot, CFG), [])
 
+    def test_ai_of_a_session(self):
+        """Cloud mode: the AI layer is a subscription session, without API cost (BRIEF2)."""
+        snapshot = complete()
+        production(snapshot)["ai"] = {"mode": "session", "calls": 2, "models": ["modele-fictif"], "cost_usd": 0}
+        self.assertEqual(validate(snapshot, CFG), [])
+        production(snapshot)["ai"]["mode"] = 3
+        self.assertBlocked("ai : mode", snapshot)
+
 
 class TestDegradedRule(Base):
     def test_missing_written_block_without_entry_is_blocking(self):
@@ -324,10 +332,15 @@ class TestDocumentsAndCollectors(Base):
         del snapshot["sources"][0]["document"]
         self.assertBlocked("document", snapshot)
 
-    def test_source_id_carries_the_document(self):
+    def test_source_id_never_carries_another_document(self):
         snapshot = degraded()
         snapshot["sources"][0]["document"] = "0" * 64
-        self.assertBlocked("empreinte", snapshot)
+        self.assertBlocked("empreinte d'un autre document", snapshot)
+
+    def test_source_id_without_a_fingerprint(self):
+        """A document quoted by a session (no « -<8 hex> » in its id) only needs its own fingerprint."""
+        snapshot = json.loads(json.dumps(degraded()).replace(DEMO_V4["sources"][0]["id"], "SESSION-PRESS-1"))
+        self.assertEqual(validate(snapshot, CFG), [])
 
     def test_collector(self):
         snapshot = degraded()

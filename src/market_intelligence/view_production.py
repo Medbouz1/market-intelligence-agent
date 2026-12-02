@@ -53,6 +53,7 @@ STAGE_LABELS = {"collect": "collecte", "normalize": "normalisation", "extract": 
 STAGE_WORDS = {"ok": "terminée", "partial": "partielle", "failed": "en échec", "skipped": "non exécutée"}
 PIPELINE_WORDS = {"automated": "Chaîne automatique", "assistant": "Voie assistant"}
 MODE_WORDS = {"complete": "complète", "degraded": "dégradée", "failed": "échec"}
+SESSION_COST = "session d'abonnement, sans coût d'API"
 NO_MARKET = "aucune valeur de marché collectée"
 NOTHING_PUBLISHED = ("Aucun tableau de marché n'est publié et rien n'est enregistré : ni historique, ni registre des "
                      "anticipations.")
@@ -186,9 +187,11 @@ def _ai_line(ai):
     if not ai["calls"]:
         return "IA : aucun appel"
     budget = " (budget journalier " + _dollars(ai["budget_day_usd"]) + ")" if ai.get("budget_day_usd") else ""
+    cost = (SESSION_COST if ai.get("mode") == "session" and not ai["cost_usd"]
+            else "coût " + _dollars(ai["cost_usd"]) + budget)
     calls = str(ai["calls"]) + (" appels" if ai["calls"] > 1 else " appel")
-    models = " · modèles : " + ", ".join(ai["models"]) if ai["models"] else ""
-    return "IA : " + calls + " · coût " + _dollars(ai["cost_usd"]) + budget + models
+    models = " · modèle" + ("s" if len(ai["models"]) > 1 else "") + " : " + ", ".join(ai["models"]) if ai["models"] else ""
+    return "IA : " + calls + " · " + cost + models
 
 
 def production_lines(report):

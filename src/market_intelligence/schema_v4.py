@@ -45,6 +45,7 @@ EXTRACTION_KEYS = ("call_id", "task", "task_version")
 _MISSING = "edition.production.missing"
 _BUNDLE = re.compile(r"\d{4}-\d{2}-\d{2}_\d{4}_[0-9a-f]{8}")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
+_FINGERPRINT = re.compile(r"-([0-9a-f]{8})$")          # end of the id of a collected document's source
 _LANG = re.compile(r"[a-z]{2}")
 
 
@@ -183,6 +184,8 @@ def _check_ai(ai, version):
         raise ValueError('Blocs 0.5 présents (' + where + ') : schema_version "0.5" obligatoire')
     if not isinstance(ai, dict):
         raise ValueError(where + " : objet attendu")
+    if ai.get("mode") is not None and not _text(ai["mode"]):
+        raise ValueError(where + " : mode : texte attendu")
     if not _count(ai.get("calls")):
         raise ValueError(where + " : calls : entier positif ou nul attendu")
     if not _amount(ai.get("cost_usd")):
@@ -307,8 +310,9 @@ def _check_documents(data):
             continue
         if not isinstance(document, str) or not _SHA256.fullmatch(document):
             raise ValueError("Source " + sid + " : document : empreinte SHA-256 attendue")
-        if automated and not sid.endswith("-" + document[:8]):
-            raise ValueError("Source " + sid + " : identifiant sans l'empreinte de son document ("
+        named = _FINGERPRINT.search(sid)
+        if automated and named and named.group(1) != document[:8]:
+            raise ValueError("Source " + sid + " : identifiant portant l'empreinte d'un autre document ("
                              + document[:8] + " attendu)")
 
 
