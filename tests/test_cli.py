@@ -250,7 +250,8 @@ class TestEntryPoints(unittest.TestCase):
         scripts = pyproject["project"]["scripts"]
         self.assertEqual(scripts, {"market-intelligence": "market_intelligence.cli:main",
                                    "market-intelligence-history": "market_intelligence.history:main",
-                                   "market-intelligence-eval": "market_intelligence.learning:main"})
+                                   "market-intelligence-eval": "market_intelligence.learning:main",
+                                   "market-intelligence-collect": "market_intelligence.collect.run:main"})
         for target in scripts.values():
             module, name = target.split(":")
             self.assertTrue(callable(getattr(importlib.import_module(module), name)), target)
