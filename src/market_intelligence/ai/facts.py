@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from ..fmt import PARIS
 from ..provenance import _later, _publication, check_sources, origin_of
 from ..schema_v4 import decide_category
 from . import categories
@@ -42,6 +43,8 @@ def source_error(source, cutoff, cfg, *, dated=True):
         return str(exc)
     if published is None:
         return "document sans date de publication" if dated else None
+    if precision == "date" and published == cutoff.astimezone(PARIS).date():
+        return "document daté du jour de l'arrêt, sans heure"
     if _later(published, precision, cutoff):
         return "document publié après l'arrêt des données"
     return None

@@ -12,16 +12,15 @@ from ..sectors import _advice
 from .grounding import plain, text_problems
 from .router import ADVICE, GROUNDING, INVALID
 
-_MARKUP = re.compile(r"https?://|www\.|</?[a-zA-Z!][^>]*>|\]\(|[{}`]")
+_MARKUP = re.compile(r"https?://|www\.|</?[a-zA-Z!][^>]*>|\]\(|[{}`\ufffd]")
 _REFERENCE = re.compile(r"\b(?:F|MK|MX|RL|SP|RG|CM|QT|EV|MV|HL)\d{1,3}\b")
 # Advice forms that the shared guards let through, read on lowercase text without accents.
 _MORE_ADVICE = [re.compile(pattern) for pattern in (
     r"\bprivilegi(er|ez|ons)\b",
-    r"\b(il faut|mieux vaut|il convient de|il est temps de) (se positionner|s'exposer|eviter|reduire|augmenter|couvrir)",
+    r"\b(il faut|il convient de|il est temps de) (s'exposer|eviter|reduire|augmenter|couvrir)",
     r"\binvestisseurs? (devraient|doivent|devront|ont interet|auraient interet)\b",
     r"\b(vous|nous) (devriez|devez|devrions|devons)\b",
     r"\b(hedge|overweight|underweight|take profit)\b",
-    r"\b(releve|abaisse|maintient|initie|degrade)\w* (a|son opinion|sa recommandation|son conseil)\b",
 )]
 
 # --- direction ----------------------------------------------------------------------------------
@@ -55,9 +54,19 @@ _ALIASES = tuple(frozenset(names) for names in (
     ("eia", "energy information administration"), ("ocde", "oecd"), ("bri", "bis"),
     ("commission europeenne", "european commission"), ("bundesbank", "deutsche bundesbank"),
 ))
-_HEARSAY = re.compile(r"\b(rumeurs?|rumou?rs?|bruits? de (?:marche|couloir)|sources? (?:proches?|anonymes?|bien informees?)"
-                      r"|selon des sources|de sources? concordantes?|people familiar|sources? (?:said|say|close to)"
-                      r"|reportedly|allegedly|speculation|unconfirmed|non confirmee?s?)\b")
+_HEARSAY = re.compile(
+    r"\b(?:rumeurs?|rumou?rs?|bruits? de (?:marche|couloir)|chatter|reportedly|allegedly|speculation|unconfirmed"
+    r"|non confirmee?s?|croi(?:t|ent) savoir|selon nos informations|according to sources|couvert (?:de l'|d')anonymat"
+    r"|(?:requis|demande|exige|garder|conserver) l'anonymat|condition of anonymity|request\w* anonymity|anonymously"
+    r"|(?:is|are|was|were) said to (?:be|have)|(?:not|declin\w+)(?: to)? be(?:ing)? (?:named|identified)"
+    r"|(?:selon|d'apres) (?:(?:une|deux|trois|quatre|plusieurs|des|nos) (?:sources?|personnes?)"
+    r"|(?:deux|trois|quatre|plusieurs|des|nos) responsables)"
+    r"|de sources? concordantes?|sources? (?:bien informees?|said|say)|(?:sources?|persons?|people) close to"
+    r"|(?:sources?|persons?|people|personnes?|officials?)(?:\W+\w+){0,3}\W+"
+    r"(?:familiar|knowledge of|briefed on|au fait|au courant|proches?|anonymes?)"
+    r"|(?:sources?|persons?|people)(?:\W+\w+){0,3}\W+told"
+    r"|familiar with the (?:matter|situation|plans?|talks|deal|discussions|negotiations)"
+    r"|(?:proches?|au fait|au courant) (?:du dossier|des (?:discussions|negociations)|de l'affaire))\b")
 # Verbs only: « relève ses prévisions » or « above forecasts » tell something that happened.
 _EXPECTED = re.compile(r"\b(prevoi(?:t|ent)|projett\w+|anticipe(?:nt)?|s'attend(?:ent)?|table(?:nt)? sur"
                        r"|devrai(?:t|ent)|est attendue?|sont attendue?s|expects?|expecting|(?:is|are) expected"

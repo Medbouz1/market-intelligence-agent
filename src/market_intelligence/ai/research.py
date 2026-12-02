@@ -18,6 +18,7 @@ from ..provenance import _publication, publication_day, value_in_extract
 from ..schema_v2 import find_advice
 from .facts import Proof, check_facts, evidence_error, source_error, unproven
 from .grounding import sign_error, squash
+from .outputs import UNREADABLE
 from .prose import _MARKUP, advice_word, is_hearsay
 from .router import ADVICE, GROUNDING, INVALID, Check, Verdict
 
@@ -32,9 +33,18 @@ def settings(cfg):
     return DEFAULTS | ((cfg.get("ai") or {}).get("session") or {})
 
 
+def https_host(url):
+    """Host of an HTTPS address, '' when it is not one (malformed, without host, with credentials)."""
+    try:
+        parts = urlsplit(url)
+        return (parts.hostname or "") if parts.scheme == "https" and not parts.username else ""
+    except ValueError:
+        return ""
+
+
 def host_in(url, hosts):
     """True when the host of the URL is one of ``hosts`` or a subdomain of one of them."""
-    host = (urlsplit(url).hostname or "").lower()
+    host = https_host(url)
     return any(host == h or host.endswith("." + h) for h in (str(item).lower().lstrip(".") for item in hosts))
 
 
@@ -45,7 +55,7 @@ class Research:
     movers: list = field(default_factory=list)
     consensus: list = field(default_factory=list)
     log: list = field(default_factory=list)
-    documents: dict = field(default_factory=dict)          # {answer id: declared document}
+    documents: dict = field(default_factory=dict)          # {answer id: accepted document}
     sources: list = field(default_factory=list)            # snapshot sources, filled by ``archive``
     rejections: list = field(default_factory=list)
     mark: dict = field(default_factory=dict)               # {call_id, task, task_version} of the answer
@@ -68,11 +78,13 @@ def _source(document, conf):
 
 
 def _document_error(document, source, cutoff, now, cfg, conf):
-    parts = urlsplit(document["url"])
-    if parts.scheme != "https" or not parts.hostname or parts.username:
+    host = https_host(document["url"])
+    if not host:
         return "adresse HTTPS invalide"
+    if UNREADABLE in "".join(document.values()):
+        return "caractère illisible"
     if host_in(document["url"], conf["forbidden_hosts"]):
-        return "site interdit (" + parts.hostname + ")"
+        return "site interdit (" + host + ")"
     error = source_error(source, cutoff, cfg)
     if error:
         return error
@@ -84,9 +96,10 @@ def _document_error(document, source, cutoff, now, cfg, conf):
 def check_documents(documents, cutoff, now, cfg):
     """({id: ``Proof``}, rejections) of the declared documents."""
     proofs, rejections, conf = {}, [], settings(cfg)
+    ids = [document["id"] for document in documents]
     for document in documents:
         source = _source(document, conf)
-        error = ("identifiant en double" if document["id"] in proofs
+        error = ("identifiant en double" if ids.count(document["id"]) > 1
                  else _document_error(document, source, cutoff, now, cfg, conf))
         if error:
             rejections.append({"element": "document " + document["id"], "reason": GROUNDING, "detail": error})
@@ -182,18 +195,26 @@ def _check_mover(item, proofs, dossier, cfg):
 
 # --- log -------------------------------------------------------------------------------------------
 
+def _log_error(entry, now):
+    """French reason why an entry cannot enter the log of the edition, or None."""
+    if not https_host(entry["url"]):
+        return "adresse HTTPS invalide"
+    if UNREADABLE in entry["url"] + entry["note"]:
+        return "caractère illisible"
+    try:
+        moment = parse_time(entry["at"])
+    except ValueError:
+        return "heure invalide"
+    return "heure dans le futur" if moment > now + MARGIN else None
+
+
 def _check_log(entries, now, conf):
     """(log entries in the snapshot format, rejections); an opened forbidden site stays in the log."""
     kept, rejections = [], []
     for number, entry in enumerate(entries, 1):
-        where = "journal, entrée " + str(number)
-        try:
-            moment = parse_time(entry["at"])
-        except ValueError:
-            rejections.append({"element": where, "reason": INVALID, "detail": "heure invalide"})
-            continue
-        if moment > now + MARGIN:
-            rejections.append({"element": where, "reason": INVALID, "detail": "heure dans le futur"})
+        where, error = "journal, entrée " + str(number), _log_error(entry, now)
+        if error:
+            rejections.append({"element": where, "reason": INVALID, "detail": error})
             continue
         note = squash(entry["note"])
         if find_advice(note):
@@ -208,8 +229,9 @@ def _check_log(entries, now, conf):
 
 def read_answer(answer, *, dossier, sources, cutoff, now, cfg, extraction):
     """``Research`` kept from a schema-valid answer; every refused element is in ``rejections``."""
-    out, conf = Research(documents={d["id"]: d for d in answer["documents"]}, mark=extraction), settings(cfg)
+    out, conf = Research(mark=extraction), settings(cfg)
     proofs, out.rejections = check_documents(answer["documents"], cutoff, now, cfg)
+    out.documents = {d["id"]: d for d in answer["documents"] if d["id"] in proofs}
     out.facts, refused = check_facts(answer["facts"], proofs, sources, cfg, extraction=extraction)
     out.rejections += refused
     for number, item in enumerate(answer["consensus"], 1):
