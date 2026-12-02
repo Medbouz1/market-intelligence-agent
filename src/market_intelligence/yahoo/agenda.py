@@ -1,9 +1,10 @@
 """Economic calendar (with figures) and earnings to come, filtered by the ``[yahoo.calendar]`` section.
 
-Point in time: a figure published after the cutoff, or on the day of the cutoff at an unknown time, is taken
-out before anything is archived. Yahoo's columns, checked on real rows: « Last » is the previous figure as it
-stands at the release, « Revised » is the figure it was revised FROM. Hence ``previous`` (as first published)
-and ``revised`` (what it became, None without a revision). An absent consensus stays None.
+Point in time: what a release brings (its figure, the revision of the previous one) is taken out before anything
+is archived when it comes after the cutoff, or on the day of the cutoff at an unknown time. Yahoo's columns, checked
+on real rows before and after their release (2 December 2026): « Last » is the previous figure as first published
+and does not move, « Revised » is what it became (and not « revised from », as the name of the field says). An
+absent consensus stays None.
 """
 from __future__ import annotations
 
@@ -108,10 +109,12 @@ def _figures(row, indicator):
 
 
 def _known(row, asof):
-    """The row without the figure published after the cutoff, and True when one was taken out."""
+    """The row without what was published after the cutoff, and True when something was taken out."""
     day, moment = _when(row)
     late = moment > asof if moment else day >= asof.astimezone(PARIS).date()
-    return (dict(row, actual=None), row["actual"] is not None) if late else (row, False)
+    if not late:
+        return row, False
+    return dict(row, actual=None, revised=None), row["actual"] is not None or row["revised"] is not None
 
 
 def _cells(row, indicator, figures):
@@ -123,10 +126,8 @@ def _cells(row, indicator, figures):
 
 def _previous(figures):
     """(previous as first published, what it became or None)."""
-    last, origin = figures["last"], figures["revised"]
-    if origin is None or last is None or origin == last:
-        return last if last is not None else origin, None
-    return origin, last
+    last, revised = figures["last"], figures["revised"]
+    return last, revised if last is not None and revised != last else None
 
 
 def _economic(row, indicator, figures, zones):
@@ -175,7 +176,7 @@ def _economic_entries(rows, conf, archive, asof, now):
     figures = [_figures(row, indicator) for row, indicator in mapped]
     header = {"consulte": stamp(now), "arret": stamp(asof), "heures": "Europe/Paris (une date seule : heure inconnue)"}
     if removed:
-        header["retirees"] = str(removed) + " valeur(s) réalisée(s) postérieure(s) à l'arrêt"
+        header["retirees"] = str(removed) + " publication(s) postérieure(s) à l'arrêt, sans leurs valeurs"
     text, lines = documents.table("calendrier economique", header, _ECONOMIC,
                                   [_cells(row, i, f) for (row, i), f in zip(mapped, figures)], free_last=True)
     sha = archive.put(text, url=ECONOMIC_URL, title="calendrier économique", retrieved_at=now)

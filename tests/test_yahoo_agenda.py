@@ -49,20 +49,23 @@ class TestEconomic(unittest.TestCase):
         self.assertIn(found["title"], found["extract"])
         self.assertIn("2030-01-09", found["extract"])
 
-    def test_the_revised_column_is_the_figure_before_the_revision(self):
-        """Yahoo's « Revised » is « revised from »: ``previous`` is what had been published, ``revised`` what it
-        became (its « Last »)."""
-        found = entries(run([event("Retail Sales MM", actual=0.5, last=-0.6, revised=-0.2)])[0])[0]
+    def test_previous_is_as_first_published_and_revised_is_what_it_became(self):
+        """Checked on real rows: « Last » does not move when the release brings a figure in « Revised »."""
+        found = entries(run([event("Retail Sales MM", actual=0.5, last=-0.2, revised=-0.6)])[0])[0]
         self.assertEqual((found["previous"], found["revised"]), (-0.2, -0.6))
         found = entries(run([event("Retail Sales MM", actual=0.5, last=-0.6, revised=-0.6)])[0])[0]
         self.assertEqual((found["previous"], found["revised"]), (-0.6, None))
 
     def test_nothing_published_after_the_cutoff(self):
-        out, store, _archive = run([event("CPI YY, NSA", at=utc(2030, 1, 10, 8, 30), actual=3.1, expected=3.0, last=2.9)])
+        """The realised figure and the revision of the previous one come out together, after the cutoff."""
+        late = event("CPI YY, NSA", at=utc(2030, 1, 10, 8, 30), actual=3.1, expected=3.0, last=2.9, revised=2.7)
+        out, store, _archive = run([late])
         found = entries(out)[0]
-        self.assertEqual((found["actual"], found["expected"], found["previous"]), (None, 3.0, 2.9))
-        self.assertNotIn(";3.1;", store.text(found["document"]))
-        self.assertIn("# retirees;1 valeur(s) réalisée(s) postérieure(s) à l'arrêt\n", store.text(found["document"]))
+        self.assertEqual((found["actual"], found["expected"], found["previous"], found["revised"]), (None, 3.0, 2.9, None))
+        text = store.text(found["document"])
+        self.assertNotIn(";3.1;", text)
+        self.assertNotIn(";2.7;", text)
+        self.assertIn("# retirees;1 publication(s) postérieure(s) à l'arrêt, sans leurs valeurs\n", text)
 
     def test_an_event_at_the_cutoff_is_published(self):
         found = entries(run([event("CPI YY, NSA", at=utc(2030, 1, 10, 7, 0), actual=3.1)])[0])[0]
