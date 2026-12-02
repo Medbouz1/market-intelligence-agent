@@ -38,7 +38,6 @@ DATA_BLOCKS = ("markets", "markets_ext", "releases", "headlines", "agenda", "sou
 BLOCKS = WRITTEN_BLOCKS + DATA_BLOCKS                            # names allowed in ``missing``
 SINGLE_BLOCKS = ("diagnostic", "key_event", "cross_signal", "opportunities")      # there or not, never partial
 EMPTY_LISTS = ("summary", "macro", "risks", "events")            # read by the 0.1 to 0.3 rules as lists
-CALENDAR_LISTS = ("events", "agenda")
 CATEGORIES = ("established", "statement", "expectation", "rumour")
 CATEGORY_BLOCKS = ("summary", "macro", "headlines")
 EXTRACTION_KEYS = ("call_id", "task", "task_version")

@@ -44,9 +44,6 @@ class Budget:
     def spent_day(self):
         return spent(self._day(self._month()))
 
-    def spent_month(self):
-        return spent(self._month())
-
     def refusal(self, estimate, *, critical):
         """None when a call of this estimated cost is allowed, else the French reason."""
         if estimate is None:
