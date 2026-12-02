@@ -503,10 +503,9 @@ class CliTest(RunCase):
 
 
 class ConfigurationTest(unittest.TestCase):
-    """Rules on the packaged [collect] section: official hosts over https, never a prohibited site."""
+    """Rules on the packaged [collect] section: official hosts over https, no paid source, no page closed to robots."""
 
-    FORBIDDEN = ("stoxx.com", "nasdaq.com", "euronext.com", "cmegroup.com", "yahoo", "investing.com", "bls.gov",
-                 "_iadb", "stlouisfed", "tradingeconomics", "tradingview")
+    FORBIDDEN = ("tradingeconomics", "_iadb")
 
     def setUp(self):
         self.section = load_config()["collect"]

@@ -339,11 +339,8 @@ class ResolutionTest(unittest.TestCase):
 
 
 class PackagedHostsTest(unittest.TestCase):
-    def test_the_forbidden_sites_of_the_rules_are_packaged(self):
-        hosts = config()["ai"]["session"]["forbidden_hosts"]
-        for url in ("https://www.stoxx.com/", "https://www.nasdaq.com/", "https://live.euronext.com/", "https://www.cmegroup.com/",
-                    "https://finance.yahoo.com/", "https://www.investing.com/"):
-            self.assertTrue(research.host_in(url, hosts), url)
+    def test_no_free_site_is_excluded(self):
+        self.assertEqual(config()["ai"]["session"]["forbidden_hosts"], [])
 
     def test_official_hosts_hold_no_press_site(self):
         hosts = config()["ai"]["session"]["official_hosts"]

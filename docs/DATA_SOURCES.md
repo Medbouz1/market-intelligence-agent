@@ -10,20 +10,18 @@
 **Décision du 2 décembre 2026.**
 - La newsletter quotidienne lit des sources officielles gratuites par des collecteurs, plus Yahoo Finance par la bibliothèque yfinance.
 - Yahoo : usage personnel, aucune rediffusion, rien dans git. Une licence de données de marché sera achetée avant toute publication commerciale.
-- **Seul un paiement exclut une source** (décision du soir, 2 décembre 2026) : abonnement payant, clé payante, palier payant ou licence à acheter. Les clés et les comptes gratuits sont admis ; le propriétaire les crée lui-même. Les conditions d'un fournisseur gratuit (quota, citation, conservation) deviennent des consignes d'emploi, écrites ligne par ligne (3.12).
-- Ne changent pas : aucun paywall contourné ; aucune connexion à IBKR sans nouvelle autorisation, même si son abonnement est déjà payé ; aucune lecture par une machine des sites qui l'interdisent sans licence ni accord écrit et vendent cet accès (stoxx.com, nasdaq.com, live.euronext.com, cmegroup.com).
+- **Ce qui reste exclu : les sources qui exigent un paiement, uniquement et uniquement** (décision du soir, 2 décembre 2026) : abonnement payant, clé API payante, palier payant, licence achetée. L'ancienne phrase « ni API ni collecteur » ne vaut plus pour la newsletter quotidienne. Les clés et les comptes gratuits sont admis ; le propriétaire les crée lui-même. Les conditions d'un fournisseur gratuit (quota, citation, conservation) deviennent des consignes d'emploi, écrites ligne par ligne (3.12).
+- Ne changent pas : aucun paywall, captcha ni blocage technique contourné ; aucune connexion à IBKR sans nouvelle autorisation, même si son abonnement est déjà payé.
 
-**Conditions d'entrée d'un collecteur officiel.** Les quatre doivent être réunies :
+**Conditions d'entrée d'un collecteur officiel.** Les trois doivent être réunies :
 1. classe d'accès A ou B (partie 2) ;
-2. conditions d'utilisation compatibles avec la collecte automatique, l'archivage et la lecture par une IA ;
-3. source inscrite au registre avec son niveau P1, P2 ou P3 ;
-4. statut « vérifié », pas « à vérifier ».
-
-Yahoo Finance ne remplit pas la condition 2 (partie 4). Elle entre par la décision du propriétaire, avec ses limites.
+2. source inscrite au registre avec son niveau P1, P2 ou P3 ;
+3. statut « vérifié », pas « à vérifier ».
 
 **Lecture des tableaux.**
 - « vérifié le 2026-12-02 » : lu ce jour sur la documentation ou les conditions du fournisseur. « à vérifier » : non confirmé. On ne code rien sur un point « à vérifier ».
 - « - » : sans objet.
+- La colonne « Licence et conditions » rapporte ce que le fournisseur écrit. Elle informe le propriétaire du risque ; elle n'exclut plus une source. Usage personnel, aucune rediffusion.
 - Les heures sont celles de Paris quand elles sont connues. L'écart New York-Paris est de 6 h, et de 5 h quelques semaines par an. L'écart Tokyo-Paris est de 8 h en hiver et de 7 h en été.
 - Ce document résume des conditions publiées. Ce n'est pas un avis juridique. Il ne cite ni prix ni quota qui n'ait été lu chez le fournisseur.
 
@@ -31,10 +29,10 @@ Yahoo Finance ne remplit pas la condition 2 (partie 4). Elle entre par la décis
 
 | Classe | Définition | Conséquence |
 |---|---|---|
-| **A** | Source officielle, gratuite, sans clé : API, fichier structuré ou flux. | Collecteur possible dès que les conditions sont vérifiées. |
+| **A** | Source officielle, gratuite, sans clé API payante : API, fichier structuré ou flux. | Collecteur possible dès que les conditions sont vérifiées. |
 | **B** | Source officielle ou reconnue, gratuite avec une clé ou un compte. | Collecteur possible. Le propriétaire crée la clé ; le programme la lit dans une variable d'environnement. |
-| **C** | Page web publique seulement. | Aucun collecteur si les conditions l'interdisent ; lecture à l'écran au plus, si elles la permettent. |
-| **D** | Donnée sous licence ou payante. | Hors périmètre sans licence. Le rapport écrit « non collecté », sauf ce que Yahoo donne à titre personnel (partie 5). |
+| **C** | Page web publique seulement. | Lecture à l'écran, par une personne ou par la session Claude. Aucun collecteur à ce jour. |
+| **D** | Donnée payante ou vendue sous licence. | Hors périmètre sans licence. Le rapport écrit « non collecté », sauf ce que Yahoo donne à titre personnel (partie 5). |
 
 Une source peut changer de classe selon l'usage. Exemple : un fichier ouvert dont les conditions interdisent le stockage en base est classé C.
 
@@ -193,19 +191,19 @@ Pages des fournisseurs lues le 2 décembre 2026. « Non lu » : la page ne s'ouv
 | Twelve Data, offre Basic | recoupement | clé gratuite | 8 par minute, 800 par jour | usage interne sans affichage : recoupement seulement, jamais imprimé | `MI_TWELVEDATA_KEY` |
 | Finnhub, Financial Modeling Prep | à vérifier (pages non lues) | - | - | Finnhub : usage personnel, données effacées à la fin de l'abonnement | - |
 
-Restent exclues, parce que payantes pour notre usage : API CME FedWatch (25 $ par mois), Reuters et LSEG, Bloomberg, ICE (Brent, MOVE, DXY), LBMA et IBA, LME, iTraxx et CDX, VSTOXX, licences d'indices (STOXX, Nasdaq, Euronext, S&P, Nikkei, Hang Seng), API Trading Economics.
+Restent exclues, parce que payantes pour notre usage : API CME FedWatch (25 $ par mois), Reuters et LSEG, Bloomberg, ICE (Brent, MOVE, DXY), LBMA et IBA, LME, iTraxx et CDX, VSTOXX, licences d'indices (STOXX, Nasdaq, Euronext, S&P, Nikkei, Hang Seng), API Trading Economics. Ce sont les flux et les licences qui sont exclus : les pages publiques et gratuites de ces éditeurs peuvent être lues.
 
 ## 4. Sources citées par la newsletter de référence
 
 Règle : une source n'entre jamais au registre ni dans un collecteur parce que la newsletter de référence la cite. Elle y entre si elle passe les conditions de la section 1.
 
-« Seulement en mode manuel » : lecture à l'écran, par une personne ou par la session Claude dans son navigateur, si les conditions du site la permettent ; aucun collecteur.
+« Seulement en mode manuel » : lecture à l'écran, par une personne ou par la session Claude dans son navigateur ; aucun collecteur.
 
 | Source citée | Verdict | Raison |
 |---|---|---|
-| Yahoo Finance | Par yfinance, usage personnel (décision du propriétaire, 2 décembre 2026) | Les conditions générales de Yahoo interdisent la collecte de données par des moyens automatisés, quelle qu'en soit la finalité, sans autorisation expresse préalable, et l'usage commercial sauf mention contraire. yfinance n'est ni produite ni approuvée par Yahoo. Le propriétaire a choisi de s'en servir pour un usage personnel, sans rediffusion. Une licence sera achetée avant toute publication commerciale. La session Claude n'ouvre aucune page de yahoo.com (`[ai.session] forbidden_hosts`). Détail : [YAHOO_FINANCE.md](YAHOO_FINANCE.md). |
-| TradingView | Ne pas intégrer | Données et contenus licenciés pour l'affichage seulement, à des fins personnelles ou internes ; tout usage « non-display » (traitement automatisé) est interdit. Collecte automatisée (robots, scrapers, points d'accès internes ou non documentés) interdite sans accord écrit préalable de TradingView. Seules exceptions : les moteurs de recherche publics et les API officielles de TradingView. Seule source de la newsletter pour les taux : à remplacer par les émetteurs (3.1). |
-| Investing.com | Ne pas intégrer | Usage, stockage et reproduction interdits sans accord écrit. Les données sont déclarées ni forcément en temps réel ni exactes. La session ne l'ouvre pas. |
+| Yahoo Finance | Par yfinance, usage personnel (décision du propriétaire, 2 décembre 2026) | Les conditions générales de Yahoo interdisent la collecte de données par des moyens automatisés, quelle qu'en soit la finalité, sans autorisation expresse préalable, et l'usage commercial sauf mention contraire. yfinance n'est ni produite ni approuvée par Yahoo. Le propriétaire a choisi de s'en servir pour un usage personnel, sans rediffusion. Une licence sera achetée avant toute publication commerciale. Détail : [YAHOO_FINANCE.md](YAHOO_FINANCE.md). |
+| TradingView | Seulement en mode manuel | Données et contenus licenciés pour l'affichage seulement, à des fins personnelles ou internes ; tout usage « non-display » (traitement automatisé) est interdit. Collecte automatisée (robots, scrapers, points d'accès internes ou non documentés) interdite sans accord écrit préalable de TradingView. Seules exceptions : les moteurs de recherche publics et les API officielles de TradingView. Seule source de la newsletter pour les taux : à remplacer par les émetteurs (3.1). |
+| Investing.com | Seulement en mode manuel | Usage, stockage et reproduction interdits sans accord écrit. Les données sont déclarées ni forcément en temps réel ni exactes. |
 | irates.today | Ne pas intégrer | Provenance et méthode inconnues ; conditions non vérifiées. |
 | DTCC (diffusion publique) | Seulement en mode manuel | Données publiques, mais conditions de collecte à vérifier. La médiane est un calcul de tiers. |
 | ICE BofA via FRED | Possible en usage personnel (décision du propriétaire) | Classe B, sans coût. Les conditions de FRED interdisent de stocker ses données et la série est « Pre-Approval Required » : lecture à chaque édition, aucun fichier gardé, mention exigée, aucune diffusion (3.12). |
@@ -243,13 +241,12 @@ Si Yahoo est éteint ou refuse de répondre, S&P 500, Nasdaq 100, CAC 40, Euro S
    - Constat : aucun administrateur ne fournit gratuitement une clôture réutilisable par un programme. STOXX interdit, pour les données de son site, les robots et tout usage avec un système d'IA. Euronext interdit les outils automatisés. Nasdaq interdit toute capture, même manuelle. Nikkei et Hang Seng limitent l'usage au cadre personnel ou interne.
    - Aujourd'hui : dernière clôture donnée par Yahoo, usage personnel.
    - Avant une publication commerciale : licence avec droits de stockage, d'affichage et d'usage par une IA.
-   - Règle, pour les deux voies : ni un collecteur ni un assistant n'ouvre stoxx.com, nasdaq.com, live.euronext.com ou cmegroup.com. La session les refuse par configuration (`[ai.session] forbidden_hosts`).
 2. **Secteurs.** Les indices Stoxx 600 et GICS sont en classe D. Aujourd'hui : fonds cotés (11 SPDR américains, 19 iShares STOXX Europe 600) donnés par Yahoo. Ce sont des fonds, pas les indices : frais et dividendes diffèrent.
 3. **iTraxx, CDX et écarts de crédit.** Indices de CDS : non suivis. OAS ICE BofA : non collectés (aucune clé FRED à ce jour). Le crédit est montré par les fonds HYG et LQD. Le régime de marché lit HYG en sens inverse, et le rapport écrit qu'il tient lieu de l'écart, non collecté.
 4. **MOVE et VSTOXX.** Non disponibles. Une volatilité réalisée calculée porte ce nom, jamais celui d'un indice.
 5. **VIX.** Dernière clôture donnée par Yahoo. Le fichier du Cboe n'est pas lu : son stockage en base est interdit sans accord écrit.
 6. **Asie à 8 h.** Selon les heures de clôture et les retards de la configuration, la clôture du jour de Tokyo et de Séoul est connue en hiver, pas en été ; pour Hong Kong, c'est toujours celle de la veille. CSI 300 : « non collecté » (une seule séance disponible chez Yahoo). À confirmer en direct sur les premières éditions.
-7. **Matières premières et change.** Contrats à terme exacts et change au comptant donnés par Yahoo, dernier cours public à 8 h. Le « Brent » est le contrat BZ du NYMEX, pas celui de l'ICE, et le rapport le dit. Les conditions de CME interdisent tout usage de ses données par une IA : cmegroup.com n'est jamais ouvert.
+7. **Matières premières et change.** Contrats à terme exacts et change au comptant donnés par Yahoo, dernier cours public à 8 h. Le « Brent » est le contrat BZ du NYMEX, pas celui de l'ICE, et le rapport le dit. Les conditions de CME interdisent tout usage de ses données par une IA.
 8. **Consensus.** Aucune source gratuite n'autorise sa collecte automatique. Le calendrier de Yahoo n'en contenait aucun le 2 décembre 2026. La recherche de la session peut en ajouter un, s'il est daté avant la publication et lu sur une page. Sinon, le champ reste vide et aucune surprise n'est calculée.
 9. **Probabilités implicites des banques centrales.** Jamais recalculées par le code. Elles ne peuvent entrer que comme fait daté et sourcé.
 10. **Taux français, italiens et espagnols.** Non collectés. Banco de España : API sans clé et réutilisation libre vérifiées, code de la série à trouver. Banca d'Italia : reproduction interdite sans autorisation écrite. Banque de France : clé gratuite à créer ; les TEC sont administrés par Euronext Paris. Les écarts OAT-Bund et BTP-Bund ne sont pas calculés.
@@ -280,9 +277,8 @@ Les sources de classe B sont admises depuis le soir du 2 décembre 2026. Aucune 
 | Décision | État |
 |---|---|
 | Collecteurs officiels et Yahoo par yfinance | prise le 2 décembre 2026 |
-| Ni clé, ni compte, ni API FRED, SEC ou Reuters | prise le 2 décembre 2026, remplacée le soir même : seul un paiement exclut une source |
+| Seul un paiement exclut une source ; plus de liste de sites jamais ouverts ; clés et comptes gratuits admis | prise le 2 décembre 2026 (soir) |
 | Abonnement IBKR temps réel : dépense acceptée, accès toujours interdit sans nouvelle autorisation | prise le 2 décembre 2026 |
-| Sites jamais ouverts : stoxx.com, nasdaq.com, live.euronext.com, cmegroup.com | prise le 2 décembre 2026 |
 | Licence de données de marché (indices, secteurs, matières premières, change) | à prendre avant toute publication commerciale |
 | Bank of England, courbes : autorisation avant toute rediffusion, ou désactivation de `boe_gilts` | ouverte |
 | Bank of England, base statistique (robots.txt) : demander confirmation, ou s'abstenir | ouverte ; d'ici là, pas de collecteur |

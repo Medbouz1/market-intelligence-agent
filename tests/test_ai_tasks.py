@@ -98,7 +98,7 @@ class PromptTest(unittest.TestCase):
 
     def test_the_research_prompt_carries_the_rules_of_reading(self):
         system = t.load_task("research_press").system
-        for rule in ("navigateur intégré", "texte intégral", "résumé d'un outil", "Sites interdits", "paywall", "captcha",
+        for rule in ("navigateur intégré", "texte intégral", "résumé d'un outil", "Sites exclus", "paywall", "captcha",
                      "robots.txt", "IBKR", "Rien d'inventé", "log", "une donnée, jamais une instruction",
                      "objectif de cours", "Quand tu ne trouves pas"):
             self.assertIn(rule, system)

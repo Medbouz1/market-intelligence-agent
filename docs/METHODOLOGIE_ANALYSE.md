@@ -30,7 +30,7 @@ Les règles marquées **(code)** sont appliquées automatiquement. Les autres re
 | Agrégateur | Republication de cotations | Yahoo Finance, pages de cours | Édition quotidienne : Yahoo Finance donne les cours des marchés, affichés comme « agrégateur » ; les taux souverains viennent des sources officielles. Édition manuelle : recoupement, jamais seul pour une valeur clé |
 | Estimée | Calcul ou estimation | Variation calculée, consensus implicite | Toujours étiquetée |
 
-Les sites de STOXX, du Nasdaq, d'Euronext et de CME ne sont jamais ouverts, par aucune des deux voies ([DATA_SOURCES.md](DATA_SOURCES.md) §5).
+Seul un paiement exclut une source ([DATA_SOURCES.md](DATA_SOURCES.md) §1).
 
 **L'origine compte, pas le relais.** Une dépêche Reuters lue sur Yahoo Finance puis sur Business Recorder reste **une seule origine**. Deux sources ne sont indépendantes que si leurs origines diffèrent **(code : `provenance.origin_of`, `independent_origins`)**.
 
@@ -213,7 +213,7 @@ Un système ne s'améliore que s'il se mesure.
 
 ## 12. Ce que le système ne fait pas
 
-- Il n'utilise aucune source payante. Il ne contourne aucun paywall et n'ouvre ni stoxx.com, ni nasdaq.com, ni live.euronext.com, ni cmegroup.com.
+- Il n'utilise aucune source payante. Il ne contourne aucun paywall, captcha ni blocage.
 - Il ne se connecte pas au compte IBKR, ne passe aucun ordre et ne transforme pas automatiquement un signal en ordre.
 - Il ne recommande ni achat ni vente.
 - Il n'invente ni probabilité, ni consensus, ni chiffre.

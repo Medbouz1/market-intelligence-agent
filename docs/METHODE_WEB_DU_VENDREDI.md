@@ -29,7 +29,7 @@ Cette méthode dit comment une édition se prépare : pages ouvertes, heures vé
 - **Les prix.** Ils viennent de sources officielles (taux) et de Yahoo Finance (le reste), lus par des collecteurs, et non de pages d'administrateurs. Une valeur Yahoo porte la classe « agrégateur » et le statut « source unique ». Elle n'est pas recoupée avec une seconde page.
 - **La session ne cherche aucun prix.** Elle cherche des causes, des déclarations et du contexte : 40 pages au plus.
 - **Le calendrier** vient d'Eurostat et de Yahoo. L'heure d'un rendez-vous n'est « vérifiée » que si la source la donne.
-- **Sites jamais ouverts**, par aucune des deux voies : stoxx.com, nasdaq.com, live.euronext.com, cmegroup.com. La session n'ouvre pas non plus investing.com et yahoo.com.
+- **Accès aux sources.** Seul un paiement exclut une source (décision du propriétaire, 2 décembre 2026). Il n'y a plus de liste de sites jamais ouverts.
 - **La revue des anticipations échues** (§1 bis) fait partie de la recherche : la session propose une issue prouvée, le code la contrôle.
 
 ## Objet et périmètre de l'édition manuelle
@@ -57,7 +57,7 @@ La méthode d'analyse est dans [METHODOLOGIE_ANALYSE.md](METHODOLOGIE_ANALYSE.md
 - Distinguer clôture, fixing, référence, intraday, différé et indisponible.
 - Pour chaque chiffre : instrument/série, valeur, unité/devise, variation et base de comparaison, observation, publication si connue, collecte, fuseau, statut et URL exacte.
 - Priorité à la source primaire pour le chiffre qu'elle produit ; presse financière attribuée pour le contexte et les explications.
-- Aucune page de stoxx.com, nasdaq.com, live.euronext.com ou cmegroup.com : leurs conditions interdisent cet usage. Lire une autre page publique, ou laisser la valeur indisponible.
+- Aucun paywall, captcha ni blocage contourné : lire une autre page publique, ou laisser la valeur indisponible.
 - Deux sources ne sont comparables que si elles décrivent le même instrument, la même échéance, la même devise, la même unité et le même instant.
 - Ne jamais combler un trou par le dernier chiffre connu sans l'indiquer.
 - Séparer strictement fait observé, explication attribuée à une source et hypothèse conditionnelle.
@@ -137,7 +137,7 @@ Relever au minimum :
 - EURO STOXX 50.
 
 Méthode :
-1. Rechercher la dernière clôture officielle ou le dernier niveau disponible sur le site de l'administrateur ou de la place, sauf s'il fait partie des sites exclus.
+1. Rechercher la dernière clôture officielle ou le dernier niveau disponible sur le site de l'administrateur ou de la place.
 2. Recouper avec une page de marché accessible (par exemple Yahoo Finance, Investing.com ou Boursorama) et/ou un article Reuters si celui-ci cite explicitement le mouvement.
 3. Contrôler ticker exact, devise, variante de l'indice, date de séance, heure, statut clôture/intraday et éventuel retard.
 4. Calculer la variation uniquement à partir de deux observations comparables et vérifiées. Sinon reprendre la variation publiée avec attribution ou indiquer « non vérifiée ».
@@ -180,7 +180,7 @@ Dans la limite du budget de pages, relever les instruments facultatifs de la con
 - volatilité : VIX ;
 - crédit : écarts IG et HY US.
 
-Mêmes règles de provenance que pour les 12 marchés. Chercher d'abord l'administrateur ou la place (registre des sources, §1 à §3), hors sites exclus. Un instrument non trouvé reste absent ou `unavailable` : le rapport l'indique « non collecté ». Les écarts de taux (pentes 2-10 ans et 10-30 ans, écarts US-Allemagne), le régime de marché et les co-mouvements sont calculés par le code à partir des valeurs relevées : ne pas les saisir.
+Mêmes règles de provenance que pour les 12 marchés. Chercher d'abord l'administrateur ou la place (registre des sources, §1 à §3). Un instrument non trouvé reste absent ou `unavailable` : le rapport l'indique « non collecté ». Les écarts de taux (pentes 2-10 ans et 10-30 ans, écarts US-Allemagne), le régime de marché et les co-mouvements sont calculés par le code à partir des valeurs relevées : ne pas les saisir.
 
 ### 6. Rechercher les nouvelles macroéconomiques et financières
 
@@ -326,7 +326,7 @@ La version texte (`market_intelligence.md`) et le PDF sont rendus en six parties
 
 ## Sources de référence
 
-Le registre détaillé est dans [SOURCES_REGISTRY.md]. Utiliser notamment (hors sites exclus : pour STOXX, Nasdaq, Euronext et CME, une page publique d'un autre site) :
+Le registre détaillé est dans [SOURCES_REGISTRY.md]. Utiliser notamment :
 - indices : S&P Dow Jones Indices, Nasdaq, Euronext, STOXX ;
 - taux : U.S. Treasury, Federal Reserve, Bundesbank, BCE ;
 - change : BCE et pages de marché clairement horodatées ;

@@ -12,7 +12,7 @@ Ce prompt s'applique sans API ni collecteur : toutes les données du schéma 0.3
 
 **Interdictions :**
 - N'utilise aucune source payante ni les collecteurs du dépôt (cette voie lit des pages).
-- N'ouvre aucune page de stoxx.com, nasdaq.com, live.euronext.com ou cmegroup.com : leurs conditions interdisent cet usage. Lis une autre page publique, ou écris « unavailable ».
+- Ne contourne ni paywall, ni captcha, ni blocage : lis une autre page publique, ou écris « unavailable ».
 - Ne demande ni clé, ni token, ni compte, ni abonnement, ni connecteur supplémentaire.
 - Ne scrape pas, ne contourne aucun paywall et ne présente jamais une page non consultée comme une source consultée.
 - Ne te connecte jamais à IBKR et n'utilise aucun outil courtier sans nouvelle autorisation explicite.
@@ -37,7 +37,7 @@ Dans cette voie, le code du dépôt n'effectue pas la recherche. Il intervient a
 1. Fixer cutoff, période, dernière édition et statut des séances (ouvertes/fermées).
    - Noter l'heure réelle de début de collecte (`edition.collection.started_at`).
    - Revoir les anticipations échues des éditions précédentes (section « Revue des anticipations échues » plus bas).
-2. Rechercher les indices S&P 500, Nasdaq 100, CAC 40 et EURO STOXX 50. Chercher d'abord la place ou l'administrateur (hors sites exclus), puis recouper via une page de marché accessible (Yahoo Finance, Investing.com, Boursorama) et les articles Reuters accessibles.
+2. Rechercher les indices S&P 500, Nasdaq 100, CAC 40 et EURO STOXX 50. Chercher d'abord la place ou l'administrateur, puis recouper via une page de marché accessible (Yahoo Finance, Investing.com, Boursorama) et les articles Reuters accessibles.
 3. Rechercher Treasury 2Y/10Y et Bund 2Y/10Y. Utiliser les pages officielles Treasury/Bundesbank/BCE lorsque disponibles et recouper avec la presse financière.
 4. Rechercher EUR/USD, or, Brent et WTI. Distinguer fixing BCE, spot, future, settlement et dernier cours. Toujours indiquer unité, devise, échéance et retard connu.
    - Pour chaque valeur des étapes 2 à 4 : remplir la provenance complète (section « Provenance de chaque donnée »).

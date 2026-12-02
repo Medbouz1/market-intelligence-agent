@@ -55,7 +55,7 @@ Une édition qui contient des données Yahoo se lit pour soi : elle ne se rediff
 - [ ] PDF et version structurée cohérents, tableaux non coupés, pagination vérifiée
 - [ ] Données fictives bloquées en édition réelle
 - [ ] Aucune action de trading
-- [ ] Ni API, ni clé, ni compte, ni connecteur supplémentaire. Aucune page ouverte sur stoxx.com, nasdaq.com, live.euronext.com ou cmegroup.com
+- [ ] Aucune source payante ; aucun paywall, captcha ni blocage contourné
 - [ ] Page 1 cohérente avec le tableau des marchés (valeurs, variations, statuts, météo, diagnostic)
 - [ ] Un chiffre, une seule place : niveaux et variations des 12 marchés seulement dans les tuiles et le tableau ; valeurs à suivre et bande du matin non reprises dans l'analyse
 - [ ] Aucune recommandation (valeurs à suivre et rendez-vous clé : points de vigilance seulement)
