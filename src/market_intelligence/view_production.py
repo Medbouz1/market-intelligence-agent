@@ -43,6 +43,9 @@ _REASON_ORDER = ("not_licensed", "source_unavailable", "input_missing", "ai_disa
 CATEGORY_LABELS = {"established": "Établi", "statement": "Attribué", "expectation": "Non réalisé"}
 CATEGORY_NOTE = ("Établi : publication officielle ou deux origines indépendantes ; Attribué : propos d'une personne ou "
                  "d'une institution nommée ; Non réalisé : prévision, consensus ou scénario.")
+# Chips the final edition (0.6) adds; a reading says by itself that it is attributed.
+CHIP_LABELS = CATEGORY_LABELS | {"reading": "Lecture attribuée", "data": "Données"}
+FINAL_CATEGORY_NOTE = CATEGORY_NOTE.rstrip(".") + " ; Données : cours collectés et calculs de l'édition."
 COMPUTED_NOTE = "1 semaine et 1 mois : variations calculées par le code depuis l'historique local."
 NO_CONSENSUS_NOTE = ("Consensus non collecté, aucune source autorisée : aucune surprise calculée. Variation sur la "
                      "période = réalisé − précédent (révisé s'il existe), calculée.")

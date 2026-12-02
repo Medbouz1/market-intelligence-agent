@@ -10,9 +10,10 @@ from reportlab.platypus import Spacer
 
 from .fmt import NB
 from .pdf_widgets import ACCENT, AMB, AMB_BG, AMB_T, DOWN, INK2, MUTED, TEAL
-from .view_production import CATEGORY_LABELS, CATEGORY_NOTE, HEADLINES_NOTE
+from .view_production import CATEGORY_NOTE, CHIP_LABELS, FINAL_CATEGORY_NOTE, HEADLINES_NOTE
 
-BADGE_TONES = {"established": TEAL, "statement": ACCENT, "expectation": AMB_T}      # the word always comes with it
+BADGE_TONES = {"established": TEAL, "statement": ACCENT, "expectation": AMB_T, "reading": ACCENT,
+               "data": MUTED}                           # the word always comes with it
 HEADLINE_HEAD = ("Publié (Paris)", "Organisme", "Communiqué", "Source")
 HEADLINE_WIDTHS = (27, 41, 98, 16)
 
@@ -32,14 +33,15 @@ class ProductionBlocks:
     # ---------------------------------------------------------------- categories
     def badge(self, category):
         """« ● Établi » in its colour; nothing without a category."""
-        if category not in CATEGORY_LABELS:
+        if category not in CHIP_LABELS:
             return ""
-        word = self.esc("●" + NB + CATEGORY_LABELS[category])
+        word = self.esc("●" + NB + CHIP_LABELS[category])
         return self.font(word, BADGE_TONES[category], self.f.semibold, 7) + "  "
 
     def legend(self, block):
         """Meaning of the badges, once, in the first block that shows one."""
-        return [self.P(self.esc(CATEGORY_NOTE), "smalli")] if self.v["category_legend"] == block else []
+        note = FINAL_CATEGORY_NOTE if self.v["layout"] == "final" else CATEGORY_NOTE
+        return [self.P(self.esc(note), "smalli")] if self.v["category_legend"] == block else []
 
     # ---------------------------------------------------------------- headlines
     def headlines(self):

@@ -223,6 +223,12 @@ class TestQuant(Base):
         # a session of the cutoff day may be over before 8:00 (Tokyo): the day alone is accepted
         self.assertEqual(validate(edition(horizons=[dict(QUANT["horizons"][0], asof="2026-12-01")]), CFG), [])
 
+    def test_last_session_of_a_horizon_row(self):
+        row = QUANT["horizons"][0] | {"session": {"date": "2026-11-30", "close": 1, "change": -0.2, "reference_date": "2026-11-27"}}
+        self.assertEqual(validate(edition(horizons=[row]), CFG), [])
+        for session in ("texte", {"change": "0,2"}, {"change": 1, "date": "2026-12-02"}):
+            self.assertBlocked("quant.horizons", edition(horizons=[row | {"session": session}]))
+
     def test_earnings_are_upcoming(self):
         self.assertBlocked("quant.earnings.*antérieure", edition(earnings=[dict(QUANT["earnings"][0], date="2026-11-30")]))
 
@@ -310,7 +316,7 @@ class TestSubstitutes(Base):
         self.assertEqual(reg["label"], "Appétit pour le risque")
         self.assertEqual(reg["inputs"]["US HY OAS"], -1)             # HYG up: spreads down
         self.assertEqual(reg["substituted"], [{"code": "US HY OAS", "by": "HYG",
-                                               "label": "Crédit HY US (ETF HYG, approximation)"}])
+                                               "label": "Écart de crédit HY (via HYG)"}])
         reg = crossasset.regime(self.book(-0.6), self.cfg(), strict=True)
         self.assertEqual((reg["label"], reg["inputs"]["US HY OAS"]), ("Mixte", 1))
 

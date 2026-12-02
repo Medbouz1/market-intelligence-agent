@@ -172,6 +172,7 @@ class _Builder(ProductionBlocks):
 
     width = W
     key_width, watch_width = 88 * mm, 88 * mm              # key event and stocks to watch, side by side
+    watch_name = 22 * mm
 
     def __init__(self, view, fonts, dense=False):
         self.v, self.f, self.dense, self.st = view, fonts, dense, _styles(fonts, dense)
@@ -240,9 +241,9 @@ class _Builder(ProductionBlocks):
 
     def claim(self, block):
         kind = block["kind"]
-        head = self.kind_tag(kind)
-        if not head and block.get("theme"):
-            head = "<b>%s.</b> " % self.esc(block["theme"].rstrip("."))
+        head = "" if block.get("category") == "reading" else self.kind_tag(kind)
+        if block.get("theme"):
+            head += "<b>%s.</b> " % self.esc(block["theme"].rstrip("."))
         body = self.badge(block.get("category")) + head + self.rich(block["text"]) + self.links(block.get("links"))
         return self.P(body, "bodyi" if kind == "hypothesis" else "body")
 
@@ -363,25 +364,29 @@ class _Builder(ProductionBlocks):
             self.P(self.links(ke["links"], prefix="Sources : "), "cell") if ke["links"] else Spacer(1, 0),
         ]
 
-    def watchlist(self):
-        rows = self.v["watchlist"]
-        if not rows:
-            return []
-        sb = self.f.semibold
+    def watch_table(self, rows, width):
         moves = [self.P(self.font(self.arrow(w["direction"]) + NB + self.esc(w["move"]), TONES[w["direction"]][0],
-                                  sb), "cell") for w in rows]
+                                  self.f.semibold)
+                        + (NB + self.font(self.esc(w["session"]), MUTED, size=6.4) if w.get("session") else ""), "cell")
+                 for w in rows]
         data = [[self.P("<b>%s</b>" % self.esc(w["name"]), "cell"), move, self.P(self.esc(w["reason"]), "cell")]
                 for w, move in zip(rows, moves)]
         # The move column grows to its longest unbreakable run (« ► Assemblée ») plus the 6 pt right padding.
         move_w = min(max(21 * mm, max(p.minWidth() for p in moves) + 6), 32 * mm)
-        table = Table(data, colWidths=[22 * mm, move_w, self.watch_width - 22 * mm - move_w])
+        table = Table(data, colWidths=[self.watch_name, move_w, width - self.watch_name - move_w])
         table.setStyle(TableStyle([
             ("LINEBELOW", (0, 0), (-1, -2), 0.35, LINE), ("TOPPADDING", (0, 0), (-1, -1), 2),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 2), ("LEFTPADDING", (0, 0), (-1, -1), 0),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
+        return table
+
+    def watchlist(self):
+        if not self.v["watchlist"]:
+            return []
         note = self.links(self.v["watch_links"], prefix="Sources : ")
-        return [self.P(self.font(self.esc("VALEURS À SUIVRE AUJOURD'HUI"), NAVY, sb, 7.6), "cell"),
-                Spacer(1, 2), table, Spacer(1, 2),
+        session = " · séance du " + self.v["watch_session"] if self.v.get("watch_session") else ""
+        return [self.P(self.font(self.esc("VALEURS À SUIVRE AUJOURD'HUI" + session), NAVY, self.f.semibold, 7.6), "cell"),
+                Spacer(1, 2), self.watch_table(self.v["watchlist"], self.watch_width), Spacer(1, 2),
                 self.P((note + ". " if note else "") + self.esc(VIGILANCE), "small")]
 
     def sectors_watch(self):
@@ -588,7 +593,8 @@ class _Builder(ProductionBlocks):
     def risk_head(self, n, i, risk):
         head = (self.font("%d.%d" % (n, i), ACCENT, self.f.bold, 11) + self.esc(" ")
                 + self.font(self.esc(risk["title"]), name=self.f.semibold, size=10.2))
-        lines = [("Déclencheurs", risk["trigger"]), ("Ce qui changerait la lecture", risk["invalidation"])]
+        lines = [("Déclencheurs", risk["trigger"]), ("Ce qui changerait la lecture", risk["invalidation"]),
+                 ("Horizon", risk.get("horizon"))]
         small = [self.font(self.esc(h + " : "), INK2, self.f.semibold) + self.esc(t) for h, t in lines if t]
         return self.P(head + ("<br/>" + self.font("<br/>".join(small), INK2, size=7.4) if small else ""), "cell")
 

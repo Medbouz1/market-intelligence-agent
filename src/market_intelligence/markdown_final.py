@@ -12,7 +12,7 @@ from .markdown import (
 )
 from .view_final import CALCULATED_NOTE, SCENARIO_HEADS, TEXT_LEGEND
 from .view_production import HEADLINES_NOTE, NO_CONSENSUS_NOTE
-from .view_quant import COLUMNS, MOVERS_NOTE, QUADRANT_NOTE, ROTATION_COLUMNS, TECHNICAL_NOTE, correlation_text
+from .view_quant import COLUMNS, QUADRANT_NOTE, ROTATION_COLUMNS, TECHNICAL_NOTE, correlation_text
 
 KIND_WORDS = {"interpretation": "LECTURE ATTRIBUÉE", "attributed": "LECTURE ATTRIBUÉE", "hypothesis": "HYPOTHÈSE"}
 TREND = {1: "▲", -1: "▼", 0: "=", None: DASH}
@@ -98,16 +98,6 @@ def _others(count):
     return "%d autre%s" % (count, "s" if count > 1 else "")
 
 
-def _upcoming(out, v):
-    out.h("### Publications à venir")
-    head = ("Quand (Paris)", "Publication (en gras : forte importance)", "Consensus", "Précédent", "Source")
-    rows = [(r["short_when"], ("**" + r["label"] + "**" if r["importance"] == "high" else r["label"]) + " "
-             + _context(r),
-             r["consensus"], r["previous"], ", ".join(_anchor(x) for x in r["links"])) for r in v["upcoming"]]
-    kept = range(5) if any(r["consensus"] for r in v["upcoming"]) else (0, 1, 3, 4)
-    out.table(tuple(head[k] for k in kept), [tuple(row[k] for k in kept) for row in rows])
-
-
 # --- part 3 -----------------------------------------------------------------------------------------
 
 def _curves(out, v):
@@ -120,7 +110,7 @@ def _curves(out, v):
     if c["rows"]:
         out.table(("Pente ou écart", "Niveau", "1 j", "1 sem.", "1 mois"),
                   [(r["label"], r["value"]) + _cells(r["cells"]) for r in c["rows"]])
-    _note(out, c["absent"], c["note"])
+    _note(out, c["missing"])
 
 
 def _derived(out, v):
@@ -180,7 +170,7 @@ def _movers(out, v):
         rows = [(_dotted(r["name"], r["sector"], r["reason"]) + (" " + _refs(v, r["links"]) if r["reason"] else ""),
                  r["change"]["text"], r["volume"]) for r in group["up"] + group["down"]]
         out.table(("Valeur", "1 j", "Volume"), rows)
-    _note(out, MOVERS_NOTE, v["block_notes"]["movers"])
+    _note(out, v["movers_note"], v["block_notes"]["movers"])
 
 
 def _technicals(out, v):
@@ -239,7 +229,8 @@ def _scenarios(out, v):
         if risk["legacy"]:
             _legacy_risk(out, legacy, risk["note"])
             continue
-        for head, text in (("Déclencheurs", risk["trigger"]), ("Ce qui changerait la lecture", risk["invalidation"])):
+        for head, text in (("Déclencheurs", risk["trigger"]), ("Ce qui changerait la lecture", risk["invalidation"]),
+                           ("Horizon", risk["horizon"])):
             if text:
                 out.li(head + " : " + text)
         texts = [dict(s["fields"]) for s in risk["scenarios"]]
@@ -258,8 +249,9 @@ def _sectors(out, v):
     out.h("### Secteurs")
     for s in v["sectors"]:
         out.h("#### " + _dotted(s["name"], s["nature_label"], _refs(v, s["links"])))
-        for head, text in s["lines"]:
-            out.li(head + " : " + text)
+        for head, texts in s["lines"]:
+            for text in texts:
+                out.li(head + " : " + text)
     if v["sectors_more"]:
         _note(out, "Autres secteurs de l'édition (détail dans le JSON) : " + ", ".join(v["sectors_more"]) + ".")
 
@@ -282,11 +274,14 @@ def _opportunities(out, v):
 
 def _agenda(out, v):
     out.h("### Agenda")
-    out.table(("Date", "Heure (Paris)", "Rendez-vous", "Source"), [
-        (r["day"], r["hour"] or "heure à vérifier", ("**" + r["title"] + "** (rendez-vous clé)" if r["key"]
-                                                     else r["title"])
-         + (" " + r["impact"] if r["impact"] else ""), ", ".join(_anchor(x) for x in r["links"]))
-        for r in v["agenda_rows"]])
+    rows = []
+    for r in v["agenda_rows"]:
+        title = "**" + r["title"] + "** (rendez-vous clé)" if r["key"] else r["title"]
+        figures = (r["consensus"], r["previous"]) if r["detail"] else (" ", " ")
+        rows.append((r["day"], r["hour"] or "heure à vérifier", " ".join(x for x in (title, r["detail"], r["impact"]) if x),
+                     *figures, ", ".join(_anchor(x) for x in r["links"])))
+        rows += [(" ", " ", f["detail"], f["consensus"], f["previous"], " ") for f in r["figures"]]
+    out.table(("Date", "Heure (Paris)", "Rendez-vous", "Consensus", "Précédent", "Source"), rows)
 
 
 def _earnings(out, v):
@@ -323,9 +318,6 @@ def _collection(out, v):
     c = v["collection"]
     out.h("### Journal de collecte")
     out.p(c["line"])
-    if c["failure_groups"]:
-        out.li(" · ".join(g["status"] + " (" + str(g["count"]) + ") : " + (", ".join(g["sites"]) or DASH)
-                          for g in c["failure_groups"]))
 
 
 def _production(out, v):
@@ -345,7 +337,7 @@ def _warnings(out, v):
 # The other blocks are rendered by ``markdown.RENDER``.
 RENDER_FINAL = {
     "weather": _weather, "tile_rows": _tile_rows, "sectors_watch": _sectors_watch, "releases": _releases,
-    "headlines": _headlines, "upcoming": _upcoming, "curves": _curves, "derived": _derived,
+    "headlines": _headlines, "curves": _curves, "derived": _derived,
     "markets_table": _markets_table,
     "rotation": _rotation, "styles": _styles, "breadth": _breadth, "movers": _movers, "technicals": _technicals,
     "volatility": _volatility, "correlations": _volatility, "comovements": _comovements, "scenarios": _scenarios,
