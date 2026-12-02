@@ -409,6 +409,22 @@ def _unavailable(report, cfg):
     return "Non collectés : " + " ; ".join(texts) + "." if texts else None
 
 
+_IDENTIFIER = re.compile(r"[A-Z0-9]+(?:[-_][A-Z0-9]+)+|[a-z0-9]+(?:_[a-z0-9]+)+")
+
+
+def _critical_sources(text, sources):
+    """« sources critiques (Eurostat, et 1 autre) »: their names; a source known by its internal id only is counted."""
+    def change(match):
+        items = match.group(1).split(", ")
+        names = [organisation(sources[item]) if item in sources else item for item in items]
+        shown = [name for name in names if not _IDENTIFIER.fullmatch(name)]
+        rest = len(names) - len(shown)
+        if not shown:
+            return "sources critiques (" + str(rest) + ")"
+        return "sources critiques (" + ", ".join(shown) + (" et " + str(rest) + " autre" + "s" * (rest > 1) if rest else "") + ")"
+    return re.sub(r"sources critiques \(([^()]*)\)", change, text)
+
+
 def _limits(view, report, cfg):
     """Data limits without their cross-references to blocks the final edition does not print: the instruments that
     are absent with their cause, then the computed blocks that are absent."""
@@ -418,7 +434,7 @@ def _limits(view, report, cfg):
             line = view["alignment"]["text"].rstrip(".") + ". " + view["alignment"]["note"]
         if line.startswith("Indisponibles : ") and absent_line:
             line = absent_line
-        lines.append(line)
+        lines.append(_critical_sources(line, {s["id"]: s for s in report["sources"]}))
     coverage = view["coverage"]
     if coverage and coverage["missing"]:
         lines = [line for line in lines if not line.startswith(("Univers étendu :", "Non collectés (univers étendu)"))]

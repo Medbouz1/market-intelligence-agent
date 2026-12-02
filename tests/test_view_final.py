@@ -238,6 +238,14 @@ class TestAnnexes(unittest.TestCase):
                                "Crédit HY US (écart) (donnée sous licence, licence non prise).")
         self.assertEqual(sum(line.startswith(("Non collectés", "Indisponibles")) for line in VIEW["limits"]), 1)
 
+    def test_critical_sources_by_name_or_counted(self):
+        sources = {s["id"]: s for s in REPORT["sources"]}
+        sid = next(s for s in sources if s.startswith("FIC-PMI"))
+        for items, expected in (("FIC-ENERGIE", "(1)"), (sid, "(Institut fictif des directeurs d'achat)"), ("Eurostat", "(Eurostat)"),
+                                ("Eurostat, bank_of_england, FIC-X", "(Eurostat et 2 autres)")):
+            self.assertEqual(vf._critical_sources("Source critique indisponible : sources critiques (" + items + ").", sources),
+                             "Source critique indisponible : sources critiques " + expected + ".")
+
     def test_absent_ledger_and_calculations_are_limits(self):
         self.assertIn("Suivi des anticipations : registre non fourni pour cette génération.", VIEW["limits"])
         report = copy.deepcopy(REPORT)
