@@ -6,6 +6,7 @@ enabled = true
 
 [ai.session]
 resume_command = "python -m market_intelligence.run --config deploy/cloud.toml"
+time_budget_minutes = 15                # édition attendue avant 8h30
 
 [ai.providers.session]
 enabled = true
