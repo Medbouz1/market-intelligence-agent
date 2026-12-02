@@ -126,12 +126,8 @@ class TestIndex(unittest.TestCase):
                           "data_type": "close", "document": observation(self.out, "S&P 500")["document"],
                           "extract": "2030-01-08;128;129;127;128;128;1000"})
 
-    def test_earlier_closes_are_observations_of_the_same_type(self):
-        found = [o for o in self.out.observations if o["instrument"] == "S&P 500"]
-        first = min(o["observed_at"] for o in found)
-        self.assertGreater(len(found), 20)
-        self.assertGreaterEqual(first[:10], "2029-12-01")
-        self.assertTrue(all(o["data_type"] == "close" for o in found))
+    def test_one_observation_per_instrument(self):
+        self.assertEqual(len(self.out.observations), 1)
 
     def test_the_series_holds_completed_sessions_only(self):
         item = entry(self.out, "^GSPC")
@@ -274,16 +270,15 @@ class TestFuture(unittest.TestCase):
         for bad in ("CLA30.NYM", "CL=F", "CLH30", None, "CLH30.XXX"):
             self.assertIsNone(contract_of(bad))
 
-    def test_an_index_future_has_a_series_with_its_last_price_and_no_observation(self):
+    def test_an_index_future_of_the_morning_band(self):
         minutes = five_minutes(datetime(2030, 1, 10, 7, 45, tzinfo=PARIS), [5000.0])
         data = {("ESH30.CME", "1d"): quote("ESH30.CME", daily(ramp(30, 4900, 2)), "E-Mini S&P 500 Mar 30"),
                 ("ESH30.CME", "5m"): quote("ESH30.CME", minutes, "E-Mini S&P 500 Mar 30")}
-        out, store, _client = run(data, ["ES=F"], {"ES=F": {"underlyingSymbol": "ESH30.CME", "exchangeDataDelayedBy": 10}})
-        self.assertEqual(out.observations, [])
-        last = entry(out, "ESH30.CME")["last"]
-        self.assertEqual((last["value"], last["observed_at"]), (5000.0, "2030-01-10T07:50:00+01:00"))
-        self.assertEqual(last["reference"]["value"], 4958.0)
-        self.assertIn(last["extract"], store.text(last["document"]))
+        infos = {"ES=F": {"underlyingSymbol": "ESH30.CME", "exchangeDataDelayedBy": 10}}
+        out, _store, _client = run(data, ["ES=F"], infos)
+        obs = observation(out, "ES=F")
+        self.assertEqual((obs["value"], obs["observed_at"]), (5000.0, "2030-01-10T07:50:00+01:00"))
+        self.assertEqual((obs["reference"]["value"], obs["contract"]["month"]), (4958.0, "2030-03"))
 
 
 class TestSpotIndex(unittest.TestCase):
@@ -397,6 +392,15 @@ class TestFlags(unittest.TestCase):
         self.assertIn("09/01/2030", obs["flags"][0])
         self.assertIn("place ouverte", obs["flags"][0])
         self.assertEqual(observation(out, "CAC 40")["flags"], [])
+
+
+class TestCredit(unittest.TestCase):
+    def test_a_credit_fund_of_the_table_is_its_last_close(self):
+        data = {("HYG", "1d"): quote("HYG", daily(ramp(30, 70, 0.1)), "iShares iBoxx $ High Yield Corp")}
+        out, _store, _client = run(data, ["HYG"])
+        obs = observation(out, "HYG")
+        self.assertEqual((obs["value"], obs["unit"], obs["data_type"]), (72.9, "$", "close"))
+        self.assertEqual(entry(out, "HYG")["unit"], "$")
 
 
 class TestSectors(unittest.TestCase):

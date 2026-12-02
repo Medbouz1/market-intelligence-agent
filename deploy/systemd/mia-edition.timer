@@ -1,0 +1,9 @@
+[Unit]
+Description=Market Intelligence : jours ouvrés à 8h00, heure de Paris
+
+[Timer]
+OnCalendar=Mon..Fri 08:00 Europe/Paris
+Persistent=true
+
+[Install]
+WantedBy=timers.target

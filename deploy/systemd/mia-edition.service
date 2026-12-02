@@ -1,0 +1,13 @@
+[Unit]
+Description=Market Intelligence : une édition
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# /etc/mia/env : ANTHROPIC_API_KEY=… (facultatif), lisible par root seulement (chmod 600), jamais dans git.
+ExecStart=/usr/bin/docker run --rm --name mia-edition --env-file /etc/mia/env -v /srv/mia/data:/data market-intelligence-agent:latest
+TimeoutStartSec=45min
+Restart=on-failure
+RestartSec=5min

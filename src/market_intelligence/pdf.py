@@ -4,7 +4,8 @@ Part 1 (Tableau de bord) is page 1: the banner carries the honest timestamps, th
 diagnostic, the market regime, the weather, the tiles in three titled rows, the morning band, the
 key event beside the stocks and sectors to watch. When it is too tall it is set once more in a
 denser layout; if it still overflows, ``dashboard_overflows`` says so and the CLI warns. Parts 2 to
-6 start on a new page when less than ``[report] part_break_min_space_mm`` is left. A market level
+6 start on a new page when less than ``[report] part_break_min_space_mm`` is left; in a degraded
+edition (0.4), whose first page may be short, part 2 follows the same rule. A market level
 or change is printed once: the tiles for the 12 markets, the extended table for ``markets_ext``;
 the bars carry no figure. Every text from the snapshot is escaped before markup is added, then
 made safe for the chosen font.
@@ -25,11 +26,13 @@ from reportlab.platypus import (
 from .config import get_config
 from .fmt import NB, number, typo
 from .fonts import register_fonts, safe_text
+from .pdf_production import ProductionBlocks
 from .pdf_widgets import (
     ACCENT, AMB, AMB_BG, AMB_T, CARD, CONFIDENCE, DOWN, INK, INK2, LINE, MUTED, NAVY, TEAL, TONES, UP, VIOLET,
     Bars, Chips, Tiles, Timeline, fit_text,
 )
-from .view import CALCULATED, LEGEND, PART_TITLES, SAFETY, VIGILANCE, build_view
+from .view import CALCULATED, LEGEND, PART_TITLES, VIGILANCE, build_view
+from .view_production import DEGRADED_TITLE, NO_CONSENSUS_NOTE, NOT_COLLECTED
 
 H = colors.HexColor
 PAGE = (210 * mm, 297 * mm)
@@ -68,6 +71,7 @@ HEADINGS = ("h1", "h1s", "h2", "h2t", "h3", "label")
 WHITE_ROWS = [("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white])]   # grouped tables: no banding
 RELEASE_HEAD = ("Indicateur", "Réalisé", "Consensus (fourchette)", "Précédent", "Surprise",
                 "Variation sur la période")
+NO_CONSENSUS_COLUMNS = (0, 1, 3, 5)             # no consensus collected (0.4): nothing to show in the two others
 EXT_HEAD = ("Marché", "Niveau", "Variation", "Type", "Observé (Paris)", "Classe · confiance", "Source")
 COMOVEMENT_HEAD = ("Configuration", "Attendu", "Observé", "Concordance", "Concomitance", "Statistique")
 TECH_HEAD = ("Instrument", "Observations", "Moyennes mobiles", "RSI 14", "MACD − signal", "Volatilité 20 j",
@@ -163,8 +167,10 @@ def _split_lead(body):
     return lead, body[i:]
 
 
-class _Builder:
+class _Builder(ProductionBlocks):
     """Builds the flowables of one edition for one font set; ``dense`` tightens part 1."""
+
+    width = W
 
     def __init__(self, view, fonts, dense=False):
         self.v, self.f, self.dense, self.st = view, fonts, dense, _styles(fonts, dense)
@@ -236,7 +242,7 @@ class _Builder:
         head = self.kind_tag(kind)
         if not head and block.get("theme"):
             head = "<b>%s.</b> " % self.esc(block["theme"].rstrip("."))
-        body = head + self.rich(block["text"]) + self.links(block.get("links"))
+        body = self.badge(block.get("category")) + head + self.rich(block["text"]) + self.links(block.get("links"))
         return self.P(body, "bodyi" if kind == "hypothesis" else "body")
 
     # ---------------------------------------------------------------- boxes and tables
@@ -316,7 +322,8 @@ class _Builder:
             out.append(Tiles(row["tiles"], W, self.f, cols=max(3, len(row["tiles"])), title=row["title"],
                              dense=self.dense))
         badges = any(t.get("confidence") for row in rows for t in row["tiles"])
-        legend = typo(LEGEND + (" " + BADGE_NOTE if badges else ""))      # « 0,20 % » never split
+        notes = [LEGEND] + ([BADGE_NOTE] if badges else []) + ([self.v["tile_note"]] if self.v["tile_note"] else [])
+        legend = typo(" ".join(notes))                                     # « 0,20 % » never split
         return out + [Spacer(1, 2), self.P(self.esc(legend), "legend")]
 
     def morning(self):
@@ -399,8 +406,14 @@ class _Builder:
                          self.P("<b>%s</b>" % self.esc(r["actual"]), "cell"), self.P(self.esc(r["consensus"]), "cell"),
                          self.P(self.esc(r["previous"]), "cell"), self.P(self.surprise(r), "cell"),
                          self.P(self.calc(r["delta"]), "cell")])
+        widths, note = (56, 17, 28, 27, 27, 27), SURPRISE_NOTE
+        if self.v["no_consensus"]:
+            data = [[row[k] for k in NO_CONSENSUS_COLUMNS] for row in data]
+            widths, note = (86, 24, 36, 36), NO_CONSENSUS_NOTE
         out = self.h2("Statistiques publiées", table=True)
-        out += [self.grid(data, _widths(56, 17, 28, 27, 27, 27)), self.P(self.esc(SURPRISE_NOTE), "smalli")]
+        out += [self.grid(data, _widths(*widths)), self.P(self.esc(note), "smalli")]
+        if self.v["release_links"]:
+            out.append(self.P(self.links(self.v["release_links"], prefix="Sources : "), "small"))
         return out + [self.release_detail(r) for r in rows if r["details"] or r["links"] or r["reading"]]
 
     def surprise(self, r):
@@ -423,7 +436,7 @@ class _Builder:
         return KeepTogether(lines + [Spacer(1, 2)])
 
     def macro(self):
-        out = self.h2("Analyse par zone et par thème")
+        out = self.h2("Analyse par zone et par thème") + self.legend("macro")
         for group in self.v["macro"]:
             if group["title"]:
                 out.append(self.P(self.esc(group["title"]), "h3"))
@@ -446,7 +459,7 @@ class _Builder:
 
     # ---------------------------------------------------------------- part 3: cross-asset
     def summary(self):
-        return self.h2("Mouvements du jour") + [self.claim(b) for b in self.v["summary"]]
+        return self.h2("Mouvements du jour") + self.legend("summary") + [self.claim(b) for b in self.v["summary"]]
 
     def bars(self):
         v, f = self.v, self.f
@@ -474,7 +487,7 @@ class _Builder:
             self.grid(data, _widths(28, 26, 27, 33, 24, 21, 23), extra=WHITE_ROWS + extra, pad=2.6)]
 
     def ext_row(self, r):
-        level = (self.font(self.esc(r["value_text"]), MUTED) if r["value_text"] == "Indisponible"
+        level = (self.font(self.esc(r["value_text"]), MUTED) if r["value_text"] in ("Indisponible", NOT_COLLECTED)
                  else "<b>%s</b>" % self.esc(r["value_text"]))
         change = self.toned(r["direction"], r["change_text"] + (" " + CALCULATED if r["computed"] else ""),
                             self.f.semibold) if r["change_text"] else self.font(DASH, MUTED)
@@ -518,6 +531,9 @@ class _Builder:
         return self.h2("Simultanéité des observations") + [self.stripe_box(body, stripe, bg, W, pad=5)]
 
     def comovements(self):
+        blind = [self.P(self.esc(self.v["comovements_blind"]), "cell")] if self.v["comovements_blind"] else []
+        if not self.v["comovements"]:
+            return self.h2("Co-mouvements") + blind
         data, extra = [self.head_row(COMOVEMENT_HEAD, "tcellh")], []
         for c in self.v["comovements"]:
             data.append([self.P("<b>%s</b>" % self.esc(c["name"]), "tcell"),
@@ -532,7 +548,7 @@ class _Builder:
                 extra.append(("SPAN", (0, n), (-1, n)))
         return self.h2("Co-mouvements", table=True) + [
             self.grid(data, _widths(30, 38, 38, 20, 27, 29), extra=WHITE_ROWS + extra, pad=2.6),
-            self.P(self.esc(self.v["comovements"][0]["note"]), "smalli")]
+            self.P(self.esc(self.v["comovements"][0]["note"]), "smalli")] + blind
 
     def readings(self):
         out = self.h2("Lectures cross-asset")
@@ -784,11 +800,10 @@ class _Builder:
         data += [self.provenance_row(r) for r in self.v["provenance"]]
         table = self.grid(data, _widths(20, 24, 26, 34, 46, 32), pad=2.2, extra=[("VALIGN", (0, 0), (-1, -1), "TOP")])
         table.splitInRow = 1
-        notes = []
-        for r in self.v["provenance"]:
-            text = _dotted(self.esc(r["basis"] and "Base : " + r["basis"]), self.esc(r["notes"]), sep=" — ")
-            if text:
-                notes.append(self.item("<b>%s</b> : %s" % (self.esc(r["label"]), text), style="source"))
+        notes = [self.item("<b>%s</b> : %s" % (self.esc(label), self.esc(text)), style="source")
+                 for label, text in self.v["provenance_notes"]]
+        if self.v["provenance_absent"]:
+            notes = [self.P(self.esc(self.v["provenance_absent"]), "cell")] + notes
         tail = ([self.P("Base de comparaison et notes", "h3")] + notes) if notes else []
         return self.h2("Provenance des marchés", table=True) + [self.P(self.esc(PROVENANCE_NOTE), "smalli"), table] + tail
 
@@ -827,13 +842,14 @@ class _Builder:
                         else self.link(s["url"], org))
                 rest = _dotted("origine : " + s["origin"] if s["origin"] else None, s["published_text"],
                                s["retrieved_text"], s["read_mode_text"])
+                head = self.font(self.esc("[%d] " % s["number"]), INK2) + head if s["number"] else head
                 out.append(self.item(head + (self.font(self.esc(" · " + rest), INK2, size=6.8) if rest else ""),
                                      style="source"))
         return out
 
-    def collection(self):
+    def collection(self, title="Journal de collecte"):
         c = self.v["collection"]
-        out = self.h2("Journal de collecte") + [self.P(self.esc(_dotted(c["pages_text"], c["counts_text"])), "cell")]
+        out = self.h2(title) + [self.P(self.esc(_dotted(c["pages_text"], c["counts_text"])), "cell")]
         if c.get("grouped"):
             for g in c["failure_groups"]:
                 out.append(self.item("<b>%s (%d)</b> — %s" % (self.esc(g["status"]), g["count"],
@@ -875,7 +891,8 @@ class _Builder:
     def dashboard(self):
         """Part 1 (page 1), without the space kept for the banner."""
         part = self.v["parts"][0]
-        head = self.P(self.font(str(part["number"]), ACCENT) + self.esc(" " + part["title"]), "h1s")
+        number = self.font(str(part["number"]), ACCENT) + self.esc(" ") if part["number"] else ""
+        head = self.P(number + self.esc(part["title"]), "h1s")
         head.mi_section = part["title"]
         return [head] + self.blocks(part)
 
@@ -890,7 +907,9 @@ class _Builder:
         return [CondPageBreak(part_break), KeepTogether([Spacer(1, 2), head, rule] + lead)] + rest
 
     def story(self, part_break=PART_BREAK_MM * mm):
-        story = [Spacer(1, HEAD_SPACE)] + self.dashboard() + [PageBreak()]
+        story = [Spacer(1, HEAD_SPACE)] + self.dashboard()
+        if len(self.v["parts"]) > 1 and not self.v["degraded"]:         # a failed edition has one part
+            story.append(PageBreak())
         for part in self.v["parts"][1:]:
             if any(name in RENDER for name in part["blocks"]):
                 story += self.part(part, min(part_break, FRAME_H - 1 * mm))
@@ -899,31 +918,37 @@ class _Builder:
 
 # Builder method of each block; blocks shown together share one method (rendered once).
 RENDER = {
+    "failure": "failure", "degraded": "degraded",
     "diagnostic": "diagnostic", "regime": "regime", "weather": "weather", "tile_rows": "tile_rows",
     "morning": "morning", "key_event": "outlook", "watchlist": "outlook", "sectors_watch": "sectors_watch",
-    "releases": "releases", "macro": "macro", "upcoming": "upcoming",
+    "releases": "releases", "headlines": "headlines", "macro": "macro", "upcoming": "upcoming",
     "summary": "summary", "bars": "bars", "markets_ext": "markets_ext", "coverage": "coverage", "derived": "derived",
     "alignment": "alignment", "comovements": "comovements", "readings": "readings", "technicals": "technicals",
     "scenarios": "scenarios", "cross_signal": "cross_signal", "learning": "learning",
     "sectors": "sectors", "opportunities": "opportunities", "registers": "registers", "portfolio": "portfolio",
     "exposures": "exposures",
     "timeline": "agenda", "events": "agenda", "provenance": "provenance", "sources": "sources",
-    "collection": "collection", "limits": "limits", "calendar": "calendar", "warnings": "warnings",
+    "collection": "collection", "limits": "limits", "calendar": "calendar", "production": "production",
+    "warnings": "warnings",
 }
+
+
+def _builder(view, fonts):
+    """Builder of the edition, denser when part 1 does not hold on page 1."""
+    builder = _Builder(view, fonts)
+    return _Builder(view, fonts, dense=True) if builder.dashboard_height() > ROOM else builder
 
 
 def build_story(view, fonts, part_break=PART_BREAK_MM * mm):
     """All flowables of one edition: part 1 on page 1 (denser when needed), then parts 2 to 6."""
-    builder = _Builder(view, fonts)
-    if builder.dashboard_height() > ROOM:
-        builder = _Builder(view, fonts, dense=True)
-    return builder.story(part_break)
+    return _builder(view, fonts).story(part_break)
 
 
 def dashboard_overflows(layout):
-    """True when part 1 did not hold on page 1: the next part then starts after page 2."""
+    """True when part 1 did not hold on page 1: the next part then starts after page 2 (in a degraded
+    edition, where it may follow part 1 on the same page, ``render_pdf`` measures part 1 itself)."""
     starts = sorted(layout["sections"].values())
-    return len(starts) > 1 and starts[1] > 2
+    return layout.get("overflow", False) or (len(starts) > 1 and starts[1] > 2)
 
 
 # -------------------------------------------------------------------- banners
@@ -967,7 +992,7 @@ def draw_first_page(c, doc, view, fonts):
     if view["stamp"]["produced"]:
         _draw(c, f, pw - MARGIN, ph - 23 * mm, view["stamp"]["produced"], f.regular, 7, BANNER_TEXT, 45 * mm,
               "right")
-    _draw(c, f, pw - MARGIN, ph - 33.4 * mm, SAFETY, f.regular, 7, BANNER_TEXT, 85 * mm, "right")
+    _draw(c, f, pw - MARGIN, ph - 33.4 * mm, view["safety"], f.regular, 7, BANNER_TEXT, 85 * mm, "right")
     if view["synthetic"]:
         _fictive_tag(c, f, pw, ph)
     _footer(c, doc, f)
@@ -986,6 +1011,8 @@ def draw_later_page(c, doc, view, fonts):
     if view["synthetic"]:
         x += c.stringWidth(safe_text(rest, f), f.regular, 7.5)
         _draw(c, f, x, ph - 9 * mm, " · " + FICTIVE, f.semibold, 7.5, FICTIVE_BG, 40 * mm)
+    if view["degraded"]:
+        _draw(c, f, pw - MARGIN, ph - 9 * mm, DEGRADED_TITLE, f.semibold, 7, AMB_T, 34 * mm, "right")
     c.setStrokeColor(LINE)
     c.setLineWidth(0.6)
     c.line(MARGIN, ph - 11 * mm, pw - MARGIN, ph - 11 * mm)
@@ -1014,7 +1041,8 @@ def make_doc(output, date_iso):
 
 
 def render_pdf(report, output, fonts=None, cfg=None):
-    """Write the PDF; returns ``{"pages": n, "sections": {part title: first page}}`` in part order.
+    """Write the PDF; returns ``{"pages": n, "sections": {part title: first page}, "overflow": part 1 of a
+    degraded edition does not hold on page 1}``, sections in part order.
     ``cfg`` (labels, tolerances, ``[report] part_break_min_space_mm``) defaults to ``config.get_config()``."""
     fonts = fonts or register_fonts()
     cfg = get_config() if cfg is None else cfg
@@ -1022,8 +1050,9 @@ def render_pdf(report, output, fonts=None, cfg=None):
     part_break = (cfg.get("report") or {}).get("part_break_min_space_mm", PART_BREAK_MM) * mm
     path = Path(output)
     path.parent.mkdir(parents=True, exist_ok=True)
-    doc = make_doc(path, view["date_iso"])
-    doc.build(build_story(view, fonts, part_break),
+    doc, builder = make_doc(path, view["date_iso"]), _builder(view, fonts)
+    doc.build(builder.story(part_break),
               onFirstPage=lambda c, d: draw_first_page(c, d, view, fonts),
               onLaterPages=lambda c, d: draw_later_page(c, d, view, fonts))
-    return {"pages": doc.page, "sections": dict(doc.sections)}
+    overflow = bool(view["degraded"]) and builder.dashboard_height() > ROOM
+    return {"pages": doc.page, "sections": dict(doc.sections), "overflow": overflow}

@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ..config import instrument_spec
+from ..normalize_base import edition_config
 from .guards import Identity
 from .sessions import Session
 
@@ -108,7 +109,7 @@ def _styles(section, known):
 def build(cfg):
     """(specs in the order of the configuration, one per ticker; French notes)."""
     section, known = cfg["yahoo"], sessions(cfg["yahoo"])
-    found, notes = _instruments(cfg, known)
+    found, notes = _instruments(edition_config(cfg), known)
     kept, seen = [], set()
     for spec in found + _extra(section, known) + _sectors(section, known) + _styles(section, known):
         if spec.ticker in seen:

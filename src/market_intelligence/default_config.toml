@@ -393,13 +393,86 @@ kind = "rate"
 id = "JP30Y"
 freshness_hours = 72
 
-# Instruments sans source autorisée gratuite (docs/DATA_SOURCES.md §5) : sans observation, ils
-# sont « non collecté : donnée sous licence » ; tout autre instrument absent a une cause d'échec.
+# Crédit (ETF) et instruments de la bande du matin ([normalize] morning), sous leur symbole de source.
+[instruments.extended_v4."HYG"]
+label = "HYG (ETF crédit HY US)"
+decimals = 2
+unit = "$"
+change_unit = "%"
+threshold = 0.20
+asset_class = "credit"
+kind = "price"
+id = "HYG"
+freshness_hours = 72
+
+[instruments.extended_v4."LQD"]
+label = "LQD (ETF crédit IG US)"
+decimals = 2
+unit = "$"
+change_unit = "%"
+threshold = 0.20
+asset_class = "credit"
+kind = "price"
+id = "LQD"
+freshness_hours = 72
+
+[instruments.extended_v4."ES=F"]
+label = "Future S&P 500"
+decimals = 2
+unit = ""
+change_unit = "%"
+threshold = 0.25
+asset_class = "actions"
+kind = "price"
+id = "ES-FUT"
+freshness_hours = 30
+
+[instruments.extended_v4."NQ=F"]
+label = "Future Nasdaq 100"
+decimals = 2
+unit = ""
+change_unit = "%"
+threshold = 0.25
+asset_class = "actions"
+kind = "price"
+id = "NQ-FUT"
+freshness_hours = 30
+
+[instruments.extended_v4."RTY=F"]
+label = "Future Russell 2000"
+decimals = 2
+unit = ""
+change_unit = "%"
+threshold = 0.25
+asset_class = "actions"
+kind = "price"
+id = "RTY-FUT"
+freshness_hours = 30
+
+[instruments.extended_v4."BTC-USD"]
+label = "Bitcoin"
+decimals = 0
+unit = "$"
+change_unit = "%"
+threshold = 1.00
+asset_class = "cryptoactifs"
+kind = "price"
+id = "BTCUSD"
+freshness_hours = 30
+
+# Instruments sans aucune source autorisée (docs/DATA_SOURCES.md §5) : sans observation, ils sont
+# « non collecté : donnée sous licence ». Tout autre instrument absent a une cause d'échec.
 [instruments.licence]
-required = [
+required = ["US IG OAS", "US HY OAS"]
+
+# Instruments donnés seulement par un collecteur non officiel (identifiant du collecteur) : sous
+# licence quand il ne tourne pas, en échec quand il tourne sans les donner.
+[instruments.licence.unless]
+yahoo = [
   "S&P 500", "Nasdaq 100", "CAC 40", "Euro Stoxx 50", "Gold", "Brent", "WTI",
   "Dow Jones", "Russell 2000", "DAX", "Nikkei 225", "Hang Seng", "CSI 300", "Kospi",
-  "DXY", "USD/JPY", "GBP/USD", "Silver", "Natural gas", "Copper", "VIX", "US IG OAS", "US HY OAS",
+  "DXY", "USD/JPY", "GBP/USD", "Silver", "Natural gas", "Copper", "VIX",
+  "HYG", "LQD", "ES=F", "NQ=F", "RTY=F", "BTC-USD",
 ]
 
 # Âge maximal d'une observation, en jours ouvrés (lundi à vendredi) entre sa date et celle de
@@ -408,7 +481,11 @@ required = [
 [instruments.staleness]
 default_business_days = 3
 
+# Un cours en séance de l'avant-veille n'est plus un cours de 8 h.
 [instruments.staleness.data_type]
+spot = 1
+future_last = 1
+intraday = 1
 
 [instruments.staleness.instrument]
 # Publication à J+1 vers midi (Londres) : J-2 à 8 h, plus un pont.
@@ -419,6 +496,74 @@ default_business_days = 3
 "JGB 2Y" = 4
 "JGB 10Y" = 4
 "JGB 30Y" = 4
+
+# ---------------------------------------------------------------------------
+# Normalisation (étape ②) : réglages de normalize.py.
+# ---------------------------------------------------------------------------
+
+[normalize]
+# Variation du jour : nulle si l'observation précédente est plus ancienne (jours ouvrés).
+max_change_gap_business_days = 3
+# Communiqués officiels de la période affichés au plus.
+max_headlines = 12
+# Bande du matin, dans cet ordre (6 au plus, jamais un des 12 instruments du tableau).
+morning = ["ES=F", "NQ=F", "RTY=F", "BTC-USD"]
+
+# Calendrier économique : événements, agenda et publications chiffrées.
+[normalize.calendar]
+# Horizon des événements et de l'agenda, en jours.
+days = 14
+# Publications à venir chiffrées : jusqu'à la fin du n-ième jour ouvré après l'édition.
+upcoming_business_days = 1
+# Publications affichées au plus ; celles de faible importance d'un agrégateur ne le sont jamais.
+max_releases = 20
+# Libellé d'une ligne : celui qu'elle porte, sinon celui de la première expression trouvée ici dans son titre
+# (insensible à la casse, pour la zone), sinon celui de l'indicateur de l'agrégateur ([yahoo.calendar] indicators).
+# Facultatifs : « importance » (l'emporte sur celle du collecteur), « unit », « decimals », « statistic »
+# (statistique officielle de [collect.statistics] publiée avec ce titre).
+rules = [
+  { zone = "Zone euro", match = "^flash estimate inflation euro area", label = "Inflation (IPCH), estimation rapide" },
+  { zone = "Zone euro", match = "^inflation \\(hicp\\)", label = "Inflation (IPCH), chiffre définitif" },
+  { zone = "Zone euro", match = "^unemployment$", label = "Taux de chômage" },
+  { zone = "Zone euro", match = "^(preliminary )?flash estimate gdp", label = "PIB, estimation rapide" },
+  { zone = "Zone euro", match = "^gdp main aggregates", label = "PIB et emploi, chiffres révisés" },
+  { zone = "Zone euro", match = "^industrial production$", label = "Production industrielle" },
+  { zone = "Zone euro", match = "^retail trade$", label = "Ventes au détail" },
+  { zone = "Zone euro", match = "^industrial producer prices", label = "Prix à la production industrielle" },
+  { zone = "Zone euro", match = "^services production$", label = "Production dans les services" },
+  { zone = "Zone euro", match = "^production in construction$", label = "Production dans la construction" },
+  { zone = "Zone euro", match = "^international trade in goods$", label = "Commerce extérieur de biens" },
+  { zone = "Zone euro", match = "^labour cost index$", label = "Coût du travail" },
+  { zone = "Zone euro", match = "^job vacancy$", label = "Emplois vacants" },
+]
+
+# Statistique officielle ([collect.statistics]) et indicateurs de l'agrégateur publiés avec elle : la valeur
+# officielle l'emporte, l'agrégateur ne donne que le consensus. Les titres du calendrier officiel viennent de
+# « releases » de [collect.statistics].
+[normalize.calendar.statistics]
+"EZ-HICP-YOY" = ["EZ-HICP-FLASH", "EZ-HICP-FINAL"]
+"EZ-HICP-CORE-YOY" = ["EZ-HICPX-FLASH", "EZ-HICPX-FINAL"]
+"EZ-UNEMPLOYMENT" = ["EZ-UNEMP"]
+"EZ-GDP-QOQ" = ["EZ-GDP-FLASH", "EZ-GDP-REV"]
+"EZ-INDPROD-MOM" = ["EZ-IP"]
+"EZ-RETAIL-MOM" = ["EZ-RETAIL"]
+
+# Code de région d'un agrégateur -> zone affichée ; une région absente n'est pas suivie.
+[normalize.calendar.zones]
+US = "États-Unis"
+USA = "États-Unis"
+EU = "Zone euro"
+EMU = "Zone euro"
+EZ = "Zone euro"
+DE = "Allemagne"
+FR = "France"
+IT = "Italie"
+ES = "Espagne"
+GB = "Royaume-Uni"
+UK = "Royaume-Uni"
+JP = "Japon"
+CN = "Chine"
+CH = "Suisse"
 
 # ---------------------------------------------------------------------------
 # Écarts calculés (minuend - subtrahend), seulement si les deux valeurs existent.
@@ -550,6 +695,298 @@ max_age_days = 5
 part_break_min_space_mm = 70
 
 # ---------------------------------------------------------------------------
+# Collecte : documents officiels seulement, conditions vérifiées (docs/DATA_SOURCES.md).
+# Un collecteur ne lit que ses « allowed_hosts ». Il ignore, avec une note, un instrument
+# absent de la configuration : il n'élargit jamais l'univers.
+# ---------------------------------------------------------------------------
+
+[collect]
+# Magasin brut et bundle : données locales, jamais versionnées (dossier research/ exclu de git).
+raw_dir = "research/raw"
+out = "research/bundle.json"
+# User-Agent envoyé aux sources ; vide : celui du projet (collect.fetch.USER_AGENT).
+user_agent = ""
+timeout_s = 20
+max_bytes = 8000000
+# Profondeur d'historique gardée dans le bundle, en jours (13 mois).
+history_days = 400
+# Une source critique en échec rend l'édition dégradée (identifiants source_id).
+critical_sources = ["UST-YIELD", "ECB-FX", "BBK-BUND"]
+
+# Délai minimal (secondes) entre deux requêtes au même hôte (Crawl-delay du robots.txt de la BCE).
+[collect.host_delay_s]
+"www.ecb.europa.eu" = 5
+
+# Préférence quand plusieurs collecteurs donnent le même instrument : « collecteur:type de donnée »,
+# le premier l'emporte. Une liste sans « yahoo » : source officielle seulement.
+[collect.priority]
+"EUR/USD" = ["yahoo:spot", "ecb_fx:reference_rate"]
+"UST 2Y" = ["ust_par_yield:yield_curve"]
+"UST 10Y" = ["ust_par_yield:yield_curve"]
+"UST 30Y" = ["ust_par_yield:yield_curve"]
+"Bund 2Y" = ["bundesbank:bond_yield"]
+"Bund 10Y" = ["bundesbank:bond_yield"]
+"Bund 30Y" = ["bundesbank:bond_yield"]
+"Gilt 2Y" = ["boe_gilts:yield_curve"]
+"Gilt 10Y" = ["boe_gilts:yield_curve"]
+"Gilt 30Y" = ["boe_gilts:yield_curve"]
+"JGB 2Y" = ["mof_jgb:yield_curve"]
+"JGB 10Y" = ["mof_jgb:yield_curve"]
+"JGB 30Y" = ["mof_jgb:yield_curve"]
+
+# Trésor américain : courbe nominale (par), un fichier XML par an. Métadonnées du producteur : CC0.
+[collect.collectors.ust_par_yield]
+enabled = true
+module = "ust"
+source_id = "UST-YIELD"
+title = "U.S. Department of the Treasury - Courbe nominale quotidienne (par yield curve)"
+publisher = "U.S. Department of the Treasury"
+origin = "U.S. Department of the Treasury"
+kind = "official"
+ext = "xml"
+allowed_hosts = ["home.treasury.gov"]
+url = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-{year}.xml"
+
+[collect.collectors.ust_par_yield.instruments]
+"UST 2Y" = "BC_2YEAR"
+"UST 10Y" = "BC_10YEAR"
+"UST 30Y" = "BC_30YEAR"
+
+# BCE : taux de change de référence de l'euro, 90 derniers jours. Usage libre, BCE citée.
+[collect.collectors.ecb_fx]
+enabled = true
+module = "ecb_fx"
+source_id = "ECB-FX"
+title = "Banque centrale européenne - Taux de change de référence de l'euro"
+publisher = "Banque centrale européenne"
+origin = "Banque centrale européenne"
+kind = "official"
+ext = "xml"
+allowed_hosts = ["www.ecb.europa.eu"]
+url = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml"
+
+[collect.collectors.ecb_fx.instruments]
+"EUR/USD" = "USD"
+
+# Bundesbank : rendement du titre fédéral courant. Statistiques SEBC, « Source: Deutsche Bundesbank ».
+[collect.collectors.bundesbank]
+enabled = true
+module = "bundesbank"
+source_id = "BBK-BUND"
+title = "Deutsche Bundesbank - Rendement quotidien du titre fédéral courant"
+publisher = "Deutsche Bundesbank"
+origin = "Deutsche Bundesbank"
+kind = "official"
+ext = "xml"
+allowed_hosts = ["api.statistiken.bundesbank.de"]
+url = "https://api.statistiken.bundesbank.de/rest/data/{series}?startPeriod={start}&format=sdmx&lang=en"
+
+[collect.collectors.bundesbank.instruments]
+"Bund 2Y" = "BBSSY/D.REN.EUR.A610.000000WT0202.A"
+"Bund 10Y" = "BBSSY/D.REN.EUR.A630.000000WT1010.A"
+"Bund 30Y" = "BBSSY/D.REN.EUR.A640.000000WT3030.A"
+
+# Bank of England : courbe au comptant estimée (zéro-coupon, composition continue), mois en cours.
+# Conditions générales du site : usage personnel ou interne, non commercial ; pas de rediffusion.
+[collect.collectors.boe_gilts]
+enabled = true
+module = "boe"
+source_id = "BOE-CURVE"
+title = "Bank of England - Courbe nominale estimée des gilts (zéro-coupon)"
+publisher = "Bank of England"
+origin = "Bank of England"
+kind = "official"
+ext = "zip"
+allowed_hosts = ["www.bankofengland.co.uk"]
+url = "https://www.bankofengland.co.uk/-/media/boe/files/statistics/yield-curves/latest-yield-curve-data.zip"
+workbook = "GLC Nominal daily data current month.xlsx"
+sheet = "4. spot curve"
+sheet_title = "UK nominal spot curve"
+
+# Maturité en années, lue sur la ligne d'en-tête de la feuille.
+[collect.collectors.boe_gilts.instruments]
+"Gilt 2Y" = "2"
+"Gilt 10Y" = "10"
+"Gilt 30Y" = "30"
+
+# Ministère des Finances du Japon : taux à maturité constante. Public Data License 1.0.
+[collect.collectors.mof_jgb]
+enabled = true
+module = "mof_jgb"
+source_id = "MOF-JGB"
+title = "Ministère des Finances du Japon - Taux des JGB à maturité constante"
+publisher = "Ministère des Finances du Japon"
+origin = "Ministère des Finances du Japon"
+kind = "official"
+ext = "csv"
+allowed_hosts = ["www.mof.go.jp"]
+url = "https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv"
+history_url = "https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/historical/jgbcme_all.csv"
+
+[collect.collectors.mof_jgb.instruments]
+"JGB 2Y" = "2Y"
+"JGB 10Y" = "10Y"
+"JGB 30Y" = "30Y"
+
+# Réserve fédérale : communiqués. Domaine public, Conseil à citer comme source.
+[collect.collectors.fed_press]
+enabled = true
+module = "rss"
+source_id = "FED-PRESS"
+title = "Federal Reserve Board - Communiqués (flux RSS)"
+publisher = "Federal Reserve Board"
+origin = "Federal Reserve Board"
+kind = "official"
+ext = "xml"
+allowed_hosts = ["www.federalreserve.gov"]
+url = "https://www.federalreserve.gov/feeds/press_all.xml"
+lang = "en"
+max_age_days = 7
+
+[collect.collectors.fed_monetary]
+enabled = true
+module = "rss"
+source_id = "FED-MONETARY"
+title = "Federal Reserve Board - Communiqués de politique monétaire (flux RSS)"
+publisher = "Federal Reserve Board"
+origin = "Federal Reserve Board"
+kind = "official"
+ext = "xml"
+allowed_hosts = ["www.federalreserve.gov"]
+url = "https://www.federalreserve.gov/feeds/press_monetary.xml"
+lang = "en"
+max_age_days = 7
+
+# BCE : communiqués, discours, entretiens. Usage libre, BCE citée.
+[collect.collectors.ecb_press]
+enabled = true
+module = "rss"
+source_id = "ECB-PRESS"
+title = "Banque centrale européenne - Communiqués et discours (flux RSS)"
+publisher = "Banque centrale européenne"
+origin = "Banque centrale européenne"
+kind = "official"
+ext = "xml"
+allowed_hosts = ["www.ecb.europa.eu"]
+url = "https://www.ecb.europa.eu/rss/press.html"
+lang = "en"
+max_age_days = 7
+
+# Eurostat : calendrier des euro-indicateurs (dates sans heure). Réutilisation permise, source citée.
+[collect.collectors.eurostat_calendar]
+enabled = true
+module = "ical"
+source_id = "ESTAT-CALENDAR"
+title = "Eurostat - Calendrier des euro-indicateurs"
+publisher = "Eurostat"
+origin = "Eurostat"
+kind = "official"
+ext = "ics"
+allowed_hosts = ["ec.europa.eu"]
+url = "https://ec.europa.eu/eurostat/o/calendars/eventsIcal?theme=0&category=2"
+page = "https://ec.europa.eu/eurostat/news/release-calendar"
+zone = "Zone euro"
+lang = "en"
+days_ahead = 14
+default_importance = "low"
+# Première expression trouvée dans le titre, insensible à la casse : [expression, importance].
+importance = [
+  ["flash estimate inflation|inflation \\(hicp\\)", "high"],
+  ["flash estimate gdp", "high"],
+  ["unemployment|gdp main aggregates|industrial production|retail trade", "medium"],
+]
+
+# Eurostat : statistiques de [collect.statistics] dont « collector » vaut « eurostat ».
+[collect.collectors.eurostat]
+enabled = true
+module = "eurostat"
+source_id = "ESTAT-DATA"
+title = "Eurostat - Euro-indicateurs (base de données)"
+publisher = "Eurostat"
+origin = "Eurostat"
+kind = "official"
+ext = "csv"
+allowed_hosts = ["ec.europa.eu"]
+url = "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/{key}?format=SDMX-CSV&startPeriod={start}"
+calendar_url = "https://ec.europa.eu/eurostat/o/calendars/eventsIcal?theme=0&category=2"
+
+# Statistiques suivies. « key » : jeu et clé SDMX ; « releases » : titres du calendrier qui datent la
+# publication. Libellés, unité et importance sont fixés ici, jamais par le collecteur.
+[collect.statistics.EZ-HICP-YOY]
+collector = "eurostat"
+key = "prc_hicp_minr/M.RCH_A.TOTAL.EA"
+indicator = "Inflation annuelle (IPCH)"
+zone = "Zone euro"
+unit = "%"
+decimals = 1
+importance = "high"
+releases = ["Flash estimate inflation euro area", "Inflation (HICP)"]
+
+[collect.statistics.EZ-HICP-CORE-YOY]
+collector = "eurostat"
+key = "prc_hicp_minr/M.RCH_A.TOT_X_NRG_FOOD.EA"
+indicator = "Inflation annuelle hors énergie, alimentation, alcool et tabac (IPCH)"
+zone = "Zone euro"
+unit = "%"
+decimals = 1
+importance = "high"
+releases = ["Flash estimate inflation euro area", "Inflation (HICP)"]
+
+[collect.statistics.EZ-UNEMPLOYMENT]
+collector = "eurostat"
+key = "une_rt_m/M.SA.TOTAL.PC_ACT.T.EA21"
+indicator = "Taux de chômage"
+zone = "Zone euro"
+unit = "%"
+decimals = 1
+importance = "medium"
+releases = ["Unemployment"]
+
+[collect.statistics.EZ-GDP-QOQ]
+collector = "eurostat"
+key = "namq_10_gdp/Q.CLV_PCH_PRE.SCA.B1GQ.EA21"
+indicator = "PIB, variation trimestrielle en volume"
+zone = "Zone euro"
+unit = "%"
+decimals = 1
+importance = "high"
+releases = [
+  "Preliminary flash estimate GDP - EU and euro area",
+  "Flash estimate GDP and employment - EU and euro area",
+  "GDP main aggregates and employment",
+]
+
+[collect.statistics.EZ-INDPROD-MOM]
+collector = "eurostat"
+key = "sts_inpr_m/M.PRD.B-D.SCA.PCH_PRE.EA21"
+indicator = "Production industrielle, variation mensuelle"
+zone = "Zone euro"
+unit = "%"
+decimals = 1
+importance = "medium"
+releases = ["Industrial production"]
+
+[collect.statistics.EZ-RETAIL-MOM]
+collector = "eurostat"
+key = "sts_trtu_m/M.VOL_SLS.G47.SCA.PCH_PRE.EA21"
+indicator = "Ventes au détail en volume, variation mensuelle"
+zone = "Zone euro"
+unit = "%"
+decimals = 1
+importance = "medium"
+releases = ["Retail trade"]
+
+[collect.statistics.EZ-PPI-YOY]
+collector = "eurostat"
+key = "sts_inppd_m/M.PRC_PRR_DOM.B-E36.NSA.PCH_SM.EA21"
+indicator = "Prix à la production industrielle (marché intérieur), variation annuelle"
+zone = "Zone euro"
+unit = "%"
+decimals = 1
+importance = "low"
+releases = ["Industrial producer prices, domestic market"]
+
+# ---------------------------------------------------------------------------
 # Yahoo Finance, par la bibliothèque yfinance seulement (docs/YAHOO_FINANCE.md). Usage personnel, autorisé
 # par l'utilisateur le 02/12/2026 : aucune donnée n'est versionnée ni redistribuée. Le collecteur ne lit que
 # ce qui est écrit ici ; un instrument absent de [instruments] est ignoré, avec une note.
@@ -571,8 +1008,6 @@ cache_dir = ""
 history_period = "2y"
 min_sessions = 2
 stale_business_days = 3
-# Clôtures antérieures données aussi comme observations (jours civils) : variations 1 j, 1 semaine, 1 mois.
-observation_days = 40
 # Barres de 5 minutes : durée (min), marge après la fin d'une barre (s), heures archivées, âge signalé (h).
 bar_minutes = 5
 grace_s = 60
@@ -605,6 +1040,7 @@ shanghai = {tz = "Asia/Shanghai", close = "15:00", delay_minutes = 15}
 fx = {tz = "America/New_York", close = "17:00", delay_minutes = 0, exchange_tz = "Europe/London"}
 ice = {tz = "America/New_York", close = "17:00", delay_minutes = 10}
 globex = {tz = "America/New_York", close = "17:00", delay_minutes = 10}
+crypto = {tz = "UTC", close = "23:59", delay_minutes = 0}
 
 # Instrument du tableau = titre Yahoo. kind : index (dernière clôture), spot (indice coté en continu), fx
 # (comptant ; clôtures à 17 h New York calculées depuis les barres horaires), future (contrat exact).
@@ -636,15 +1072,18 @@ globex = {tz = "America/New_York", close = "17:00", delay_minutes = 10}
 "Natural gas" = {ticker = "NG=F", kind = "future", session = "globex", currency = "USD", name = "^Natural Gas ", range = [0.3, 60], max_move = 40}
 "Brent" = {ticker = "BZ=F", kind = "future", session = "globex", currency = "USD", name = "^Brent Crude Oil", range = [5, 500]}
 "WTI" = {ticker = "CL=F", kind = "future", session = "globex", currency = "USD", name = "^Crude Oil ", range = [1, 500]}
+"HYG" = {ticker = "HYG", kind = "etf", session = "us", currency = "USD", name = "High Yield Corp", range = [20, 300], max_move = 8}
+"LQD" = {ticker = "LQD", kind = "etf", session = "us", currency = "USD", name = "Investment Grad", range = [30, 400], max_move = 8}
+"ES=F" = {ticker = "ES=F", kind = "future", session = "globex", currency = "USD", name = "S&P 500", range = [500, 100000], max_move = 15}
+"NQ=F" = {ticker = "NQ=F", kind = "future", session = "globex", currency = "USD", name = "Nasdaq 100", range = [1000, 400000], max_move = 15}
+"RTY=F" = {ticker = "RTY=F", kind = "future", session = "globex", currency = "USD", name = "Russell 2000", range = [300, 50000], max_move = 15}
+"BTC-USD" = {ticker = "BTC-USD", kind = "spot", session = "crypto", currency = "USD", name = "^Bitcoin USD$", range = [1000, 2000000], max_move = 30}
 
 # Titres utiles sans instrument du tableau : séries seulement, jamais d'observation.
 [yahoo.extra]
 "^STOXX" = {label = "STOXX Europe 600", kind = "index", session = "stoxx", currency = "EUR", name = "^STXE 600\\b", range = [50, 5000], peer = "^FCHI"}
 "^VIX3M" = {label = "VIX à 3 mois", kind = "index", session = "cboe", currency = "USD", name = "3-Month Volatility", range = [5, 200], max_move = 120}
 "^SKEW" = {label = "Indice SKEW", kind = "index", session = "cboe", currency = "USD", name = "SKEW INDEX", range = [80, 300], max_move = 40}
-"ES=F" = {label = "Future S&P 500", kind = "future", session = "globex", currency = "USD", name = "S&P 500", range = [500, 100000], max_move = 15}
-"NQ=F" = {label = "Future Nasdaq 100", kind = "future", session = "globex", currency = "USD", name = "Nasdaq 100", range = [1000, 400000], max_move = 15}
-"RTY=F" = {label = "Future Russell 2000", kind = "future", session = "globex", currency = "USD", name = "Russell 2000", range = [300, 50000], max_move = 15}
 
 # Secteurs : [titre, libellé, secteur, nom attendu]. Fonds cotés, cours sans dividendes (la colonne adj_close
 # des séries les réinvestit).
@@ -708,8 +1147,6 @@ tickers = [
   ["SPLV", "Bêta faible US", "us", "USD", "S&P 500 Low Volatility"],
   ["SMH", "Semi-conducteurs", "us", "USD", "VanEck Semiconductor"],
   ["ITA", "Aéronautique et défense US", "us", "USD", "Aerospace & Defens"],
-  ["HYG", "Crédit US à haut rendement", "us", "USD", "High Yield Corp"],
-  ["LQD", "Crédit US de qualité", "us", "USD", "Investment Grad"],
   ["IEF", "Treasuries 7-10 ans", "us", "USD", "7-10 Year Treasury"],
   ["TLT", "Treasuries 20 ans et plus", "us", "USD", "20\\+ Year Treasury"],
   ["EXSA.DE", "STOXX Europe 600 (fonds)", "xetra", "EUR", "STOXX Europe 600 UCITS ETF"],

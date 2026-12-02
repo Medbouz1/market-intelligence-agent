@@ -140,7 +140,7 @@ def _fetch(spec, client, period):
 
 # --- daily series -------------------------------------------------------------------------
 
-def _check(spec, found, rows, minimum):
+def _check(spec, rows, minimum):
     """Reject what is not the expected series."""
     if len(rows) < minimum:
         raise Rejected("historique insuffisant (" + str(len(rows)) + " séance(s) terminée(s), " + str(minimum)
@@ -303,23 +303,17 @@ def _last_price(built, found, job):
 # --- one ticker -----------------------------------------------------------------------------
 
 def _latest(built, found, job):
-    """Latest figure, its earlier closes when it is itself a close."""
+    """Latest figure: the last close, or the last price of a title read in session."""
     if built.spec.kind in ("index", "etf"):
         return _at_close(built, len(built.rows) - 1)
     return _last_price(built, found, job)
-
-
-def _earlier(built, job):
-    """The closes of the last ``observation_days`` before the latest one."""
-    first = (job.asof - timedelta(days=job.section["observation_days"])).date().isoformat()
-    return [_at_close(built, n) for n, row in enumerate(built.rows[:-1]) if row["date"] >= first]
 
 
 def _build(spec, found, job, out):
     """Guards, archive and figures of one ticker."""
     _check_identity(spec, found)
     rows, notes, left = _rows(spec, found, job)
-    _check(spec, found, rows, job.section["min_sessions"])
+    _check(spec, rows, job.section["min_sessions"])
     sha, lines = _archive_days(spec, found, rows, left, job)
     built = Built(spec, found.daily.ticker, rows, lines, _entry(spec, found, sha), found.contract)
     built.last = _latest(built, found, job)
@@ -444,15 +438,13 @@ def _observation(built, figure_):
             "collector": COLLECTOR}
 
 
-def _publish(built, job, out):
+def _publish(built, out):
     """Add one ticker to the outcome."""
     out.series.append(built.entry)
     if built.spec.code is None:
         if built.spec.kind not in ("index", "etf"):
             built.entry["last"] = built.last
         return
-    if built.spec.kind == "index":
-        out.observations += [_observation(built, earlier) for earlier in _earlier(built, job)]
     out.observations.append(_observation(built, built.last))
 
 
@@ -476,6 +468,6 @@ def collect(chosen, client, archive, section, asof, now):
             (out.notes if spec.optional else out.errors).append(spec.where + " : " + str(exc))
     _flag(all_built, job, out)
     for built in all_built:
-        _publish(built, job, out)
+        _publish(built, out)
     out.errors, out.notes = [_safe(text) for text in out.errors], [_safe(text) for text in out.notes]
     return out
