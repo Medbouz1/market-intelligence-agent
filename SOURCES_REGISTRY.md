@@ -8,7 +8,7 @@
 
 > **IBKR.** L'abonnement temps réel du propriétaire est la seule dépense acceptée. Cela ne change pas l'accès : aucune connexion directe à IBKR sans nouvelle autorisation explicite.
 
-> **Ce que la règle de coût ne change pas.** Aucun paywall contourné. Les comptes et les clés sont créés par le propriétaire, lus dans l'environnement du poste, jamais écrits dans git. stoxx.com, nasdaq.com, live.euronext.com et cmegroup.com ne sont ouverts ni par un programme ni par un assistant : leur lecture par une machine demande une licence payante, donc la règle les exclut. Les lignes de ce registre qui nomment ces sites disent qui administre la donnée. Elles n'autorisent pas à les ouvrir.
+> **Ce que la règle de coût ne change pas.** Aucun paywall contourné. Les comptes et les clés sont créés par le propriétaire, lus dans l'environnement du poste, jamais écrits dans git. stoxx.com, nasdaq.com, live.euronext.com et cmegroup.com ne sont ouverts ni par un programme ni par un assistant : leurs conditions interdisent la lecture par une machine sans licence ni accord écrit, et ces opérateurs vendent cet accès ; ils sont traités comme des sources à licence. Les lignes de ce registre qui nomment ces sites disent qui administre la donnée. Elles n'autorisent pas à les ouvrir.
 
 > La présence d'une source ci-dessous ne signifie ni qu'elle a été consultée pour un rapport donné, ni que le dépôt possède une licence, un abonnement ou des droits de redistribution. Les URL ajoutées le 1er décembre 2026 (univers étendu, consensus) sont « à vérifier avant usage » jusqu'à leur première consultation réelle.
 

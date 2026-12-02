@@ -11,7 +11,7 @@
 - La newsletter quotidienne lit des sources officielles gratuites par des collecteurs, plus Yahoo Finance par la bibliothèque yfinance.
 - Yahoo : usage personnel, aucune rediffusion, rien dans git. Une licence de données de marché sera achetée avant toute publication commerciale.
 - **Seul un paiement exclut une source** (décision du soir, 2 décembre 2026) : abonnement payant, clé payante, palier payant ou licence à acheter. Les clés et les comptes gratuits sont admis ; le propriétaire les crée lui-même. Les conditions d'un fournisseur gratuit (quota, citation, conservation) deviennent des consignes d'emploi, écrites ligne par ligne (3.12).
-- Ne changent pas : aucun paywall contourné ; aucune connexion à IBKR sans nouvelle autorisation, même si son abonnement est déjà payé ; aucune lecture par une machine de sites qui la soumettent à une licence payante (stoxx.com, nasdaq.com, live.euronext.com, cmegroup.com).
+- Ne changent pas : aucun paywall contourné ; aucune connexion à IBKR sans nouvelle autorisation, même si son abonnement est déjà payé ; aucune lecture par une machine des sites qui l'interdisent sans licence ni accord écrit et vendent cet accès (stoxx.com, nasdaq.com, live.euronext.com, cmegroup.com).
 
 **Conditions d'entrée d'un collecteur officiel.** Les quatre doivent être réunies :
 1. classe d'accès A ou B (partie 2) ;
