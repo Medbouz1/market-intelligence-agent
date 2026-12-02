@@ -548,3 +548,134 @@ max_age_days = 5
 # Une partie commence sur une nouvelle page s'il reste moins de cette hauteur (mm).
 [report]
 part_break_min_space_mm = 70
+
+# ---------------------------------------------------------------------------
+# Moteur quantitatif (market_intelligence.quant, docs/METHODE_QUANT.md) : définitions et seuils
+# seulement. Les données viennent des séries archivées du bundle et de l'historique local ; rien
+# de postérieur à l'heure d'arrêt n'est utilisé, et sous la taille d'échantillon une valeur est vide.
+# ---------------------------------------------------------------------------
+
+[quant]
+# Écart maximal entre l'observation du tableau et la dernière clôture de sa série, au-delà duquel les
+# deux ne sont pas rapprochées (unité ou série différente) : % d'un prix, pb d'un taux, points sinon.
+max_level_gap = {"%" = 25, "pb" = 100, "pts" = 40}
+
+# Saut de cours suspect (fractionnement non ajusté, erreur) : variation d'une séance d'au moins
+# max_change_pct %, ou prix divisé par deux à split_tolerance_pct % près. Écarté et nommé.
+[quant.jumps]
+max_change_pct = 60
+split_tolerance_pct = 3
+
+# Ordre et groupes du tableau des horizons ; un instrument absent de ces listes prend sa classe d'actifs.
+[[quant.horizons.groups]]
+name = "Actions États-Unis"
+instruments = ["S&P 500", "Nasdaq 100", "Dow Jones", "Russell 2000"]
+
+[[quant.horizons.groups]]
+name = "Actions Europe"
+instruments = ["Euro Stoxx 50", "CAC 40", "DAX"]
+
+[[quant.horizons.groups]]
+name = "Actions Asie"
+instruments = ["Nikkei 225", "Hang Seng", "CSI 300", "Kospi"]
+
+[[quant.horizons.groups]]
+name = "Taux"
+instruments = [
+  "UST 2Y", "UST 10Y", "UST 30Y", "Bund 2Y", "Bund 10Y", "Bund 30Y",
+  "Gilt 2Y", "Gilt 10Y", "Gilt 30Y", "JGB 2Y", "JGB 10Y", "JGB 30Y",
+]
+
+[[quant.horizons.groups]]
+name = "Devises"
+instruments = ["EUR/USD", "DXY", "USD/JPY", "GBP/USD"]
+
+[[quant.horizons.groups]]
+name = "Matières premières"
+instruments = ["Gold", "Silver", "Brent", "WTI", "Natural gas", "Copper"]
+
+[[quant.horizons.groups]]
+name = "Volatilité"
+instruments = ["VIX"]
+
+[[quant.horizons.groups]]
+name = "Crédit"
+instruments = ["US IG OAS", "US HY OAS"]
+
+# Courbes miniatures : nombre de clôtures, et minimum en dessous duquel rien n'est tracé.
+[quant.sparklines]
+points = 60
+min_points = 20
+
+# Points de courbe : échéances lues, quand l'instrument (« UST 2Y »…) est configuré.
+[quant.curves]
+tenors = ["2Y", "5Y", "10Y", "30Y"]
+
+# Rotation sectorielle. Performance relative = différence des performances (points), dates communes.
+# Quadrant : signe de la performance relative à 3 mois, puis à 1 mois. neutral_band (points) : un écart
+# de cette taille ou moins n'a pas de signe, et le secteur pas de quadrant.
+[quant.rotation]
+neutral_band = 0.0
+
+[quant.rotation.quadrants]
+leader = ["+", "+"]
+weakening = ["+", "-"]
+improving = ["-", "+"]
+lagging = ["-", "-"]
+
+[quant.rotation.universes.US]
+label = "Secteurs américains (ETF Select Sector SPDR)"
+role = "sector_us"
+benchmark = "SPY"
+
+[quant.rotation.universes.US.sectors]
+XLK = "Technologie"
+XLC = "Services de communication"
+XLY = "Consommation discrétionnaire"
+XLP = "Consommation de base"
+XLE = "Énergie"
+XLF = "Finance"
+XLV = "Santé"
+XLI = "Industrie"
+XLB = "Matériaux"
+XLRE = "Immobilier"
+XLU = "Services aux collectivités"
+
+[quant.rotation.universes.EU]
+label = "Secteurs européens (ETF iShares STOXX Europe 600)"
+role = "sector_eu"
+benchmark = "^STOXX"
+
+[quant.rotation.universes.EU.sectors]
+"EXV1.DE" = "Banques"
+"EXV2.DE" = "Télécommunications"
+"EXV3.DE" = "Technologie"
+"EXV4.DE" = "Santé"
+"EXV5.DE" = "Automobile"
+"EXV6.DE" = "Ressources de base"
+"EXV7.DE" = "Chimie"
+"EXV8.DE" = "Construction et matériaux"
+"EXV9.DE" = "Voyages et loisirs"
+"EXH1.DE" = "Énergie"
+"EXH2.DE" = "Services financiers"
+"EXH3.DE" = "Alimentation et boissons"
+"EXH4.DE" = "Biens et services industriels"
+"EXH5.DE" = "Assurance"
+"EXH6.DE" = "Médias"
+"EXH7.DE" = "Biens personnels et ménagers"
+"EXH8.DE" = "Distribution"
+"EXH9.DE" = "Services aux collectivités"
+"EXI5.DE" = "Immobilier"
+
+# Styles : écart entre deux fonds ; la première paire dont les deux séries existent est utilisée.
+[[quant.styles]]
+label = "Équipondéré / pondéré"
+pairs = [["RSP", "SPY"]]
+
+[[quant.styles]]
+label = "Petites / grandes capitalisations"
+pairs = [["IWM", "SPY"]]
+
+[[quant.styles]]
+label = "Croissance / valeur"
+pairs = [["IVW", "IVE"], ["IWF", "IWD"], ["VUG", "VTV"]]
