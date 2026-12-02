@@ -1,7 +1,7 @@
 """Sectors, market hypotheses (never advice) and stocks to watch."""
 from __future__ import annotations
 
-from ..schema_v2 import _check_watchlist
+from ..schema_v2 import _check_watchlist, find_advice
 from ..sectors import check_opportunities, check_sectors
 from .blocks_base import keep_figures, known_texts, repeated, text_errors, unknown_refs, with_rule
 from .grounding import plain, squash
@@ -150,11 +150,17 @@ def _watch_errors(item, label, seen, draft, ctx):
     return problems + _all_text_errors([item["reason"]], refs, label, draft, ctx)
 
 
+def _name(row):
+    """Name of the company; its ticker when the name would trip the advice guard of the final check."""
+    name = row.get("name") or row["ticker"]
+    return row["ticker"] if find_advice(name) else name
+
+
 def _watch(item, ctx):
     entry = ctx.dossier.entries[item["mover"]]
     row = entry.data["row"]
     refs = list(dict.fromkeys([item["mover"]] + item["refs"]))
-    return {"name": row.get("name") or row["ticker"], "move_text": mover_text(row, entry.data["universe"]),
+    return {"name": _name(row), "move_text": mover_text(row, entry.data["universe"]),
             "direction": (row["change_1d"] > 0) - (row["change_1d"] < 0), "reason": squash(item["reason"]),
             "source_ids": ctx.dossier.sources(refs)}
 

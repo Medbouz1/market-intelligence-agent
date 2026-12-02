@@ -1202,7 +1202,7 @@ day_usd = 2.50
 month_usd = 40.0
 critical_reserve = 0.40      # part du plafond journalier gardée pour les tâches critiques
 month_alert = 0.90           # alerte : part du plafond mensuel
-expected_edition_usd = 0.82  # prévision de la combinaison retenue (A), marge comprise
+expected_edition_usd = 1.05  # prévision de la combinaison retenue (A), marge comprise
 edition_alert_ratio = 1.2    # alerte : dépense du mois au-dessus de 120 % de la prévision au prorata
 
 [ai.extraction]
@@ -1218,7 +1218,7 @@ max_event_days = 45          # horizon des rendez-vous extraits
 [ai.session]
 page_budget = 40             # pages que la recherche peut ouvrir
 time_budget_minutes = 25     # durée visée de la recherche
-resume_command = "market-intelligence-run"
+resume_command = "python -m market_intelligence.run"
 # Sites que la session n'ouvre jamais (sous-domaines compris). Un document de ces sites est refusé.
 forbidden_hosts = ["stoxx.com", "nasdaq.com", "euronext.com", "cmegroup.com", "investing.com", "yahoo.com"]
 # Hôtes dont une page est « officielle ». Ailleurs, une source déclarée officielle est traitée comme de la presse :

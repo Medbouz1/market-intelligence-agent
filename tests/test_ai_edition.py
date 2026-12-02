@@ -3,14 +3,13 @@ import json
 import unittest
 
 from test_ai_extraction import build as archived
-from test_ai_session import as_v03
-from test_ai_support import (BUNDLE_ID, Clock, MemoryStore, TempCase, clone, config, demo_snapshot, fake_report, load,
-                             needs_jsonschema)
+from test_ai_support import (BUNDLE_ID, Clock, TempCase, clone, config, demo_snapshot, finished, load, needs_jsonschema,
+                             raw_store)
 
-from market_intelligence import engine as edition_engine
 from market_intelligence.ai import edition
 from market_intelligence.ai.engine import build_engine
 from market_intelligence.ai.taskdefs import WRITING, load_task
+from market_intelligence.engine import data_report
 
 BLOCKS = ("summary", "macro", "diagnostic", "key_event", "cross_asset", "cross_signal", "risks", "sectors",
           "opportunities", "watchlist")
@@ -28,9 +27,9 @@ class NoAITest(unittest.TestCase):
         self.cfg, self.snapshot = config(), demo_snapshot()
 
     def test_without_engine_everything_returns_cleanly(self):
-        extracted = edition.extract(self.snapshot, {}, MemoryStore(), None, self.cfg)
+        extracted = edition.extract(self.snapshot, {}, None, None, self.cfg)
         self.assertEqual(extracted, {"snapshot": self.snapshot, "facts": [], "missing": [], "pending": []})
-        written = edition.write(extracted["snapshot"], fake_report(self.snapshot, self.cfg), [], None, self.cfg)
+        written = edition.write(extracted["snapshot"], data_report(self.snapshot, self.cfg), [], None, self.cfg)
         self.assertEqual(written["snapshot"], self.snapshot)
         self.assertEqual({m["block"]: m["reason"] for m in written["missing"]},
                          {b: "ai_disabled" for b in BLOCKS + ("morning",)})
@@ -38,10 +37,10 @@ class NoAITest(unittest.TestCase):
 
     def test_a_calendar_short_of_three_events_is_missing_without_ai(self):
         self.snapshot["events"] = self.snapshot["events"][:1]
-        result = edition.extract(self.snapshot, {}, MemoryStore(), None, self.cfg)
+        result = edition.extract(self.snapshot, {}, None, None, self.cfg)
         self.assertEqual(result["missing"], [{"block": "events", "reason": "ai_disabled"}])
         self.snapshot["edition"]["production"]["missing"] = [{"block": "events", "reason": "source_unavailable"}]
-        self.assertEqual(edition.extract(self.snapshot, {}, MemoryStore(), None, self.cfg)["missing"], [])
+        self.assertEqual(edition.extract(self.snapshot, {}, None, None, self.cfg)["missing"], [])
 
     def test_disabled_ai_or_no_usable_provider_gives_no_engine(self):
         import tempfile
@@ -64,7 +63,7 @@ class ReplayCase(TempCase):
 
     def setUp(self):
         super().setUp()
-        self.bundle, self.store = archived()
+        self.bundle, self.store = archived(raw_store(self))
         self.snapshot = demo_snapshot()
         self.answers = {"extract_facts": {"facts": [FACT]}, "extract_events": {"events": [EVENT]},
                         "extract_releases": {"releases": []}}
@@ -87,7 +86,7 @@ class ReplayCase(TempCase):
 
     def write(self, extracted, **override):
         self.ai = self.engine(**override)
-        return edition.write(extracted["snapshot"], fake_report(extracted["snapshot"], self.cfg), extracted["facts"],
+        return edition.write(extracted["snapshot"], data_report(extracted["snapshot"], self.cfg), extracted["facts"],
                              self.ai, self.cfg)
 
 
@@ -146,7 +145,8 @@ class ExtractionStageTest(ReplayCase):
         self.assertEqual((result["facts"], self.ai.journal.calls()), ([], []))
 
     def test_private_data_are_never_in_the_context(self):
-        self.snapshot["portfolio"] = {"status": "verified", "nav": 123456.78, "asof": "2026-11-30T22:00:00+01:00",
+        self.snapshot["portfolio"] = {"status": "verified", "nav": 123456.78, "base_currency": "USD",
+                                      "asof": "2026-11-30T22:00:00+01:00",
                                       "positions": [{"ticker": "SECRET", "quantity": 1, "market_value": 2, "currency": "USD"}]}
         seen = []
         ai = self.engine()
@@ -154,7 +154,7 @@ class ExtractionStageTest(ReplayCase):
         run = provider.run
         provider.run = lambda task, model, **kw: seen.append(task) or run(task, model, **kw)
         edition.extract(self.snapshot, self.bundle, self.store, ai, self.cfg)
-        edition.write(self.snapshot, fake_report(self.snapshot, self.cfg), [], ai, self.cfg)
+        edition.write(self.snapshot, data_report(self.snapshot, self.cfg), [], ai, self.cfg)
         self.assertTrue(seen)
         for task in seen:
             text = task.system + task.instruction + "".join(p.text for p in task.context)
@@ -175,13 +175,13 @@ class WritingStageTest(ReplayCase):
 
     def run_write(self, **override):
         self.ai = self.engine(**override)
-        return edition.write(self.snapshot, fake_report(self.snapshot, self.cfg), self.facts, self.ai, self.cfg)
+        return edition.write(self.snapshot, data_report(self.snapshot, self.cfg), self.facts, self.ai, self.cfg)
 
     def test_the_separate_tasks_give_the_same_edition_that_the_validators_accept(self):
         result = self.run_write()
         self.assertEqual(result["missing"], [{"block": "morning", "reason": "input_missing"}])
-        report = edition_engine.build_report(as_v03(result["snapshot"]), self.cfg)
-        self.assertEqual(len(report["summary"]), 4)
+        _snapshot, report = finished(result, self.cfg)
+        self.assertEqual((report["edition"]["production"]["mode"], len(report["summary"])), ("degraded", 4))
         self.assertEqual([c["task"] for c in self.ai.journal.calls()], list(WRITING))
 
     def test_critical_tasks_run_first(self):
@@ -221,9 +221,9 @@ class WritingStageTest(ReplayCase):
     def test_an_empty_dossier_calls_nothing(self):
         for item in self.snapshot["markets"] + self.snapshot["markets_ext"]:
             item["value"] = None
-        self.snapshot["releases"], self.facts = [], []
-        result = self.run_write()
-        self.assertEqual(self.ai.journal.calls(), [])
+        self.snapshot["releases"], ai = [], self.engine()
+        result = edition.write(self.snapshot, None, [], ai, self.cfg)
+        self.assertEqual(ai.journal.calls(), [])
         self.assertEqual({m["reason"] for m in result["missing"]}, {"input_missing"})
 
     def test_a_spent_budget_leaves_the_blocks_missing(self):
@@ -234,7 +234,7 @@ class WritingStageTest(ReplayCase):
         if not HAS_ANTHROPIC:
             self.skipTest("SDK anthropic absent")
         ai = build_engine(cfg, {"ANTHROPIC_API_KEY": "sk-ant-test-0000"}, journal_dir=self.dir / "j", now=Clock())
-        result = edition.write(self.snapshot, fake_report(self.snapshot, cfg), self.facts, ai, cfg)
+        result = edition.write(self.snapshot, data_report(self.snapshot, cfg), self.facts, ai, cfg)
         self.assertEqual({m["reason"] for m in result["missing"] if m["block"] != "morning"}, {"budget_exceeded"})
 
     def test_a_route_never_evaluated_is_unavailable(self):

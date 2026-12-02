@@ -108,7 +108,7 @@ class AIEngine:
         from .providers.session import write_index
         session = self.conf.get("session") or {}
         return write_index(self.exchange_dir, pending, now=self.clock(),
-                           resume_command=session.get("resume_command") or "market-intelligence-run")
+                           resume_command=session.get("resume_command") or "python -m market_intelligence.run")
 
     @property
     def alerts(self):

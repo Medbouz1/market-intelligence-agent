@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from ..crossasset import check_readings
 from ..schema_v2 import _check_diagnostic, _check_key_event
+from ..schema_v4 import decide_category
 from . import categories
 from .blocks_base import (Draft, alternatives_errors, cited_facts, keep_figures, repeated, text_errors, unknown_refs,
                           with_alternatives, with_rule)
@@ -72,32 +73,36 @@ def _claim_errors(item, heading, label, draft, ctx):
 
 
 def _claim(item, heading, ctx):
-    """Element of ``summary`` or ``macro`` in the snapshot format, with the category the code decides."""
+    """(element of ``summary`` or ``macro`` in the snapshot format, problems): its category is the weakest of the
+    cited facts, then what ``schema_v4`` decides from its sources."""
     hypothesis = item["kind"] == "hypothesis"
     text = with_alternatives(item["text"], item["alternatives"]) if hypothesis else squash(item["text"])
     out = {"kind": item["kind"], heading: squash(item[heading]), "text": text,
            "source_ids": ctx.dossier.sources(item["refs"])}
     if hypothesis:
-        return out
+        return out, []
     facts = cited_facts(item["refs"], ctx)
     category = categories.weakest([entry.category for entry in facts])
     author = next((entry.attribution for entry in facts if entry.attribution), "")
-    if category in (categories.STATEMENT, categories.EXPECTATION):
-        return out | {"category": category} | ({"attributed_to": author} if author else {})
-    if category == categories.ESTABLISHED and categories.is_proven(out["source_ids"], ctx.sources, ctx.cfg):
-        out["category"] = category
-    return out
+    if category in (categories.STATEMENT, categories.EXPECTATION) and author:
+        out["attributed_to"] = author
+    decided = decide_category(out | {"category": category}, ctx.sources, ctx.cfg)
+    if decided["action"] in ("rejected", "journal"):
+        return None, [(GROUNDING, "catégorie refusée (" + decided["note"] + ")")]
+    return out | ({"category": decided["category"]} if decided["category"] else {}), []
 
 
 def _build_claims(block, heading, raw, ctx, draft):
     kept = []
     for number, item in enumerate(raw, 1):
         label = _LABELS[block] + " " + str(number)
-        problems = _claim_errors(item, heading, label, draft, ctx)
+        problems, claim = _claim_errors(item, heading, label, draft, ctx), None
+        if not problems:
+            claim, problems = _claim(item, heading, ctx)
         if problems:
             draft.reject(block, label, problems)
             continue
-        kept.append(_claim(item, heading, ctx))
+        kept.append(claim)
         keep_figures(item["text"], label, draft, ctx)
         if item["kind"] != "hypothesis":
             draft.facts |= {entry.ref for entry in cited_facts(item["refs"], ctx)}
@@ -166,7 +171,8 @@ def build_key_event(raw, ctx, draft):
         draft.reject("key_event", "rendez-vous clé", problems)
         return None, strongest(problems)
     block = {"event_index": entry.data["index"], "why": squash(raw["why"]), "watch": squash(raw["watch"])}
-    return with_rule(block, "key_event", draft, lambda: _check_key_event({"key_event": block}))
+    return with_rule(block, "key_event", draft, lambda: _check_key_event(
+        {"key_event": block, "events": ctx.snapshot.get("events") or []}))
 
 
 # --- cross-asset --------------------------------------------------------------------------------------------

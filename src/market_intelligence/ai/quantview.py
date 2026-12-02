@@ -62,10 +62,11 @@ def _correlations(quant):
         return
     for row in _rows(block.get("pairs"))[:MAX_CORRELATIONS]:
         if is_number(row.get("value")):
-            yield ({"mesure": "corrélation des variations quotidiennes", "entre": [row.get("a"), row.get("b")],
+            yield ({"mesure": "corrélation des variations quotidiennes",
+                    "entre": [row.get("label_a") or row.get("a"), row.get("label_b") or row.get("b")],
                     "valeur": number(row["value"], 2), "seances": whole(row.get("n") or block.get("window")),
                     "valeur_precedente": number(row["value_prev"], 2) if is_number(row.get("value_prev")) else None},
-                   _sources(block))
+                   _sources(row) or _sources(block))
 
 
 def _earnings(quant):
@@ -99,7 +100,7 @@ def mover_rows(quant):
 
 def mover_text(row, universe):
     """Move as the edition prints it: « +4,2 % (séance du lundi 30 novembre) »."""
-    day = _iso_date(str(universe.get("asof") or "")[:10])
+    day = _iso_date(universe.get("date") or str(universe.get("asof") or "")[:10])
     text = change_text(row["change_1d"], "%")
     return text + " (séance du " + date_words(day) + ")" if day else text
 

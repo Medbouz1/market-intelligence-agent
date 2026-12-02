@@ -2,12 +2,12 @@
 import unittest
 from datetime import datetime
 
-from test_ai_support import PARIS, MemoryStore, clone, config, demo_snapshot, fake_report, load
+from test_ai_support import PARIS, clone, config, demo_snapshot, load, raw_store
 
 from market_intelligence.ai import research
 from market_intelligence.ai.dossier import build_dossier
 from market_intelligence.ai.facts import Proof, check_fact, check_facts, claim_sentences, source_error
-from market_intelligence.engine import parse_time
+from market_intelligence.engine import data_report, parse_time
 
 CFG = config({"ai": {"session": {"official_hosts": ["banque.example"], "forbidden_hosts": ["stoxx.com"], "page_budget": 40}}})
 MARK = {"call_id": "c1", "task": "extract_facts", "task_version": "1"}
@@ -85,6 +85,20 @@ class FactTest(unittest.TestCase):
         kept, _ = check(evidence=[{"document": "D2", "extract": fact()["evidence"][0]["extract"]}])
         self.assertEqual((kept["category"], kept["attribution"]), ("statement", "Agence Alpha"))
 
+    def test_two_independent_origins_establish_a_fact_the_same_agency_twice_does_not(self):
+        proofs = PROOFS | {"D3": Proof("D3", source(id="PR-2", kind="press", origin="Agence Bêta", title="Agence Bêta - Taux",
+                                                    url="https://beta.example/b"), TEXT),
+                           "D4": Proof("D4", source(id="PR-3", kind="press", origin="Agence Alpha", title="Agence Alpha - Relais",
+                                                    url="https://relais.example/c"), TEXT)}
+        extract = fact()["evidence"][0]["extract"]
+        for second, category in (("D3", "established"), ("D4", "statement")):
+            evidence = [{"document": d, "extract": extract} for d in ("D2", second)]
+            kept, _ = check_fact(fact(evidence=evidence), proofs, {}, CFG, extraction=MARK)
+            self.assertEqual(kept["category"], category)
+
+    def test_an_unknown_category_is_refused(self):
+        self.refused("catégorie inconnue", category="certain")
+
     def test_an_interpretation_is_never_established(self):
         kept, _ = check(kind="interpretation")
         self.assertEqual((kept["kind"], kept["category"]), ("interpretation", "statement"))
@@ -95,13 +109,12 @@ class FactTest(unittest.TestCase):
         self.refused("conseil", reason="advice_rejected", text="Il faut acheter la dette à 2,50 %.")
         self.refused("balisage", reason="invalid_output", text="Voir https://x.example : taux à 2,50 %.")
 
-    def test_a_figure_read_in_a_summary_is_refused_and_a_plain_fact_passes(self):
+    def test_a_document_read_through_a_summary_proves_nothing(self):
         proofs = {"D1": Proof("D1", source(read_mode="summary"))}
-        kept, rejection = check_fact(fact(), proofs, {}, CFG, extraction=MARK)
-        self.assertIn("résumé", rejection["detail"])
-        kept, rejection = check_fact(fact(text="La Banque fictive relève son taux directeur.", figures=[], attribution="Banque fictive"),
-                                     proofs, {}, CFG, extraction=MARK)
-        self.assertIsNotNone(kept)
+        for change in ({}, {"text": "La Banque fictive relève son taux directeur.", "figures": []}):
+            kept, rejection = check_fact(fact(attribution="Banque fictive", **change), proofs, {}, CFG, extraction=MARK)
+            self.assertIsNone(kept)
+            self.assertIn("résumé", rejection["detail"])
 
     def test_a_sector_out_of_the_configuration_is_left_out(self):
         self.assertEqual(check(sector="Astrologie")[0]["sector"], "")
@@ -126,7 +139,7 @@ class SourceTest(unittest.TestCase):
 class ResearchTest(unittest.TestCase):
     def setUp(self):
         self.snapshot = demo_snapshot()
-        self.dossier = build_dossier(self.snapshot, fake_report(self.snapshot, CFG), [], CFG)
+        self.dossier = build_dossier(self.snapshot, data_report(self.snapshot, CFG), [], CFG)
         self.answer = load("research_answer.json")
 
     def read(self):
@@ -197,18 +210,18 @@ class ResearchTest(unittest.TestCase):
         self.assertIn("budget de pages dépassé (48 pour 40)", [r["detail"] for r in self.read().rejections])
 
     def test_the_archive_gives_stable_ids(self):
-        first, second = MemoryStore(), MemoryStore()
+        first, second = raw_store(self), raw_store(self)
         one, two = research.archive(self.read(), first, CFG), research.archive(self.read(), second, CFG)
         self.assertEqual([s["id"] for s in one.sources], [s["id"] for s in two.sources])
-        self.assertEqual(first.bodies, second.bodies)
+        self.assertEqual([first.get(s["document"]) for s in one.sources], [second.get(s["document"]) for s in two.sources])
         for source_ in one.sources:
             self.assertRegex(source_["id"], r"^[A-Z0-9-]+-[0-9a-f]{8}$")
 
     def test_only_what_is_used_is_archived(self):
         self.answer["documents"].append(clone(self.document("D1")) | {"id": "D9", "url": "https://alpha.example/autre"})
-        store = MemoryStore()
+        store = raw_store(self)
         research.archive(self.read(), store, CFG)
-        self.assertEqual(len(store.bodies), 5)
+        self.assertEqual(len(list(store.root.glob("*/*.txt"))), 5)
 
     def test_a_host_list_covers_its_subdomains_only(self):
         self.assertTrue(research.host_in("https://live.euronext.com/x", ["euronext.com"]))

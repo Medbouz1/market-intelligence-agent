@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass
 
 from ..provenance import _later, _publication, check_sources, origin_of
+from ..schema_v4 import decide_category
 from . import categories
 from .grounding import (MAX_EXTRACT, MIN_EXTRACT, add_text, add_value, extract_error, new_grounds, plain, squash,
                         text_problems)
@@ -56,11 +57,6 @@ def evidence_error(extract, proof):
     return None if MIN_EXTRACT <= size <= MAX_EXTRACT else "extrait absent, trop court ou trop long"
 
 
-def has_figure(text, cfg):
-    """True when the text carries a number, a date or an hour: with empty grounds, any of them is a problem."""
-    return bool(text_problems(text, new_grounds(cfg)))
-
-
 def extract_grounds(extract, proof, cfg):
     """Figures of one extract, and the publication day of its document."""
     out = new_grounds(cfg)
@@ -75,8 +71,8 @@ def unproven(texts, extract, proof, cfg):
     error = evidence_error(extract, proof)
     if error:
         return error
-    if proof.summary and any(has_figure(text, cfg) for text in texts):
-        return "chiffre lu dans un résumé"
+    if proof.summary:
+        return "document lu par un résumé : il ne prouve rien"
     grounds = extract_grounds(extract, proof, cfg)
     problems = [problem for text in texts for problem in text_problems(text, grounds)]
     return problems[0].replace("du dossier", "de l'extrait") if problems else None
@@ -125,13 +121,12 @@ def _category(fact, kept, sources, cfg):
     """(category or None, author, French reason)."""
     ids = [proof.source["id"] for _item, proof in kept]
     texts = [fact["text"]] + [s for item, _p in kept for s in claim_sentences(fact["text"], item["extract"], cfg)]
-    proposed = fact["category"]
-    if fact["kind"] == "interpretation" and proposed == categories.ESTABLISHED:
-        proposed = categories.STATEMENT
+    proposed = categories.proposal(fact["category"], fact["kind"], texts)
     author = _verified_attribution(fact, kept) or origin_of(kept[0][1].source, cfg)
-    category, reason = categories.decide(proposed, texts=texts, attribution=author, source_ids=ids,
-                                         sources=sources, cfg=cfg)
-    return category, "" if category == categories.ESTABLISHED else author, reason
+    out = decide_category({"category": proposed, "source_ids": ids, "attributed_to": author}, sources, cfg)
+    if out["action"] in ("rejected", "journal"):
+        return None, author, out["note"]
+    return out["category"], "" if out["category"] == categories.ESTABLISHED else author, None
 
 
 # --- one fact -----------------------------------------------------------------------------------

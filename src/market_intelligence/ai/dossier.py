@@ -15,7 +15,7 @@ from ..fmt import change_text, date_words, edition_day, hour_text, number, to_pa
 from ..macro import change_vs_previous, release_rows
 from ..schema_v2 import _iso_date
 from .categories import LABELS
-from .entries import Entry, compact, is_number, percent
+from .entries import Entry, compact, is_number
 from .grounding import add_text, add_value, new_grounds, plain
 from .quantview import mover_entries, quant_entries
 
@@ -27,14 +27,17 @@ _HORIZON_LABELS = (("5d", "sur_5_seances"), ("mtd", "depuis_le_debut_du_mois"), 
                    ("1y", "sur_un_an"), ("dist_high_52w", "ecart_au_plus_haut_52_semaines"),
                    ("dist_low_52w", "ecart_au_plus_bas_52_semaines"))
 _CHANGE_UNITS = ("%", "pb", "pts")
+_HORIZON_DECIMALS = {"%": 1, "pb": 0, "pts": 1}
 
 
 # --- markets -------------------------------------------------------------------------------
 
 def _horizon_texts(row):
-    """Changes over the computed horizons: percents for prices, basis points for rates."""
-    basis_points = row.get("unit") in ("pb", "bp")
-    return {label: number(row[key], 0, sign=True) + " pb" if basis_points else percent(row[key])
+    """Changes over the computed horizons, in the unit of the row; nothing for a unit the dossier does not know."""
+    unit = row.get("unit")
+    if unit not in _HORIZON_DECIMALS:
+        return {}
+    return {label: number(row[key], _HORIZON_DECIMALS[unit], sign=True) + " " + unit
             for key, label in _HORIZON_LABELS if is_number(row.get(key))}
 
 
@@ -156,13 +159,12 @@ def _event_entry(ref, item, index, day):
 
 
 def _events(snapshot):
-    """The three priority events when the block is whole, then the agenda."""
+    """The priority events (three, fewer in a degraded edition), then the agenda."""
     events, out = snapshot.get("events") or [], []
-    whole = len(events) == 3
     for n, item in enumerate(list(events) + list(snapshot.get("agenda") or [])):
         day = _iso_date(item.get("date"))
         if day is not None:
-            out.append(_event_entry("EV" + str(len(out) + 1), item, n if whole and n < 3 else None, day))
+            out.append(_event_entry("EV" + str(len(out) + 1), item, n if n < len(events) else None, day))
     return out
 
 

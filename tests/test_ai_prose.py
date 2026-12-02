@@ -14,6 +14,11 @@ def reasons(text, **kw):
 
 
 class AdviceTest(unittest.TestCase):
+    def test_the_name_of_a_listed_company_is_not_advice(self):
+        self.assertIsNone(prose.advice_word("Best Buy relève ses prévisions annuelles."))
+        for text in ("Best Buy : buy", "A best buy for investors.", "BEST BUY", "Acheter Best Buy."):
+            self.assertIsNotNone(prose.advice_word(text), text)
+
     def test_every_form_of_advice_is_refused(self):
         for text in ("Il faut acheter la dette courte.", "Les investisseurs devraient réduire leur exposition.",
                      "Surpondérer les banques.", "Un objectif de cours relevé.", "Un bon point d'entrée.",
@@ -67,48 +72,24 @@ class DirectionTest(unittest.TestCase):
             self.assertEqual(reasons(text, signs=self.SIGNS), [], text)
 
 
-OFFICIAL = {"id": "O", "kind": "official", "origin": "Office fictif", "url": "https://office.example/a",
-            "read_mode": "verbatim"}
-PRESS_A = {"id": "A", "kind": "press", "origin": "Agence Alpha", "url": "https://alpha.example/a", "read_mode": "verbatim"}
-PRESS_B = {"id": "B", "kind": "press", "origin": "Agence Bêta", "url": "https://beta.example/a", "read_mode": "verbatim"}
-RELAY_A = PRESS_A | {"id": "A2", "url": "https://relais.example/a"}
-SOURCES = {s["id"]: s for s in (OFFICIAL, PRESS_A, PRESS_B, RELAY_A)}
-
-
 class CategoryTest(unittest.TestCase):
-    def decide(self, proposed, ids, attribution="", texts=("L'inflation est de 2,3 %.",)):
-        return c.decide(proposed, texts=texts, attribution=attribution, source_ids=ids, sources=SOURCES, cfg=CFG)
+    """What the wording allows; the evidence is judged by ``schema_v4.decide_category`` (test_ai_facts)."""
 
-    def test_established_needs_an_official_source_or_two_independent_origins(self):
-        self.assertEqual(self.decide("established", ["O"]), ("established", None))
-        self.assertEqual(self.decide("established", ["A", "B"]), ("established", None))
-        self.assertIsNone(self.decide("established", ["A"])[0])
-        self.assertIsNone(self.decide("established", ["A", "A2"])[0], "same agency on two sites: one origin")
-
-    def test_otherwise_downgraded_to_statement_when_attributed(self):
-        self.assertEqual(self.decide("established", ["A"], attribution="Jane Doe"), ("statement", None))
-        self.assertEqual(self.decide("statement", ["A"], attribution="Jane Doe"), ("statement", None))
-        self.assertIn("auteur", self.decide("statement", ["O"])[1])
-
-    def test_the_code_never_upgrades(self):
-        self.assertEqual(self.decide("statement", ["O"], attribution="Jane Doe")[0], "statement")
-        self.assertEqual(self.decide("expectation", ["O"])[0], "expectation")
+    def test_the_wording_only_lowers_the_proposal(self):
+        plain = ("L'inflation est de 2,3 %.",)
+        for proposed in ("established", "statement", "expectation", "rumour"):
+            self.assertEqual(c.proposal(proposed, "fact", plain), proposed)
+        self.assertEqual(c.proposal("established", "interpretation", plain), "statement")
 
     def test_a_forecast_proposed_as_established_is_an_expectation(self):
         texts = ("La banque prévoit une inflation de 2 %.", "The bank expects inflation of 2%")
-        self.assertEqual(self.decide("established", ["O"], texts=texts)[0], "expectation")
-        self.assertIsNone(self.decide("expectation", ["A"], texts=texts)[0])
+        self.assertEqual(c.proposal("established", "fact", texts), "expectation")
         realised = ("L'inflation dépasse l'attente du marché.", "Inflation was higher than expected")
-        self.assertEqual(self.decide("established", ["O"], texts=realised)[0], "established")
+        self.assertEqual(c.proposal("established", "fact", realised), "established")
 
     def test_hearsay_is_a_rumour_whatever_the_proposal(self):
-        self.assertEqual(self.decide("established", ["O"], texts=("selon des sources proches",))[0], "rumour")
-        self.assertEqual(self.decide("rumour", ["O"])[0], "rumour")
-
-    def test_an_unknown_category_or_a_summary_source_is_refused(self):
-        self.assertIsNone(self.decide("certain", ["O"])[0])
-        sources = {"O": OFFICIAL | {"read_mode": "summary"}}
-        self.assertFalse(c.is_proven(["O"], sources, CFG))
+        for proposed in ("established", "statement", "expectation"):
+            self.assertEqual(c.proposal(proposed, "fact", ("selon des sources proches",)), "rumour")
 
     def test_the_weakest_category_of_several(self):
         self.assertEqual(c.weakest(["established", "statement"]), "statement")

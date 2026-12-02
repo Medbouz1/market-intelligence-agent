@@ -9,38 +9,27 @@ from __future__ import annotations
 
 import copy
 
-from ..engine import parse_time
+from ..engine import SCHEMA_VERSIONS, at_least, parse_time
 from ..fmt import edition_day
 from ..provenance import _refs
+from ..schema_v4 import missing_entries, present, settle_categories
 from . import documents as docs
 from . import extraction, research
+from .blocks import ORDER as WRITTEN
 from .dossier import build_dossier, edition_words
 from .facts import numbered
+from .finalcheck import drop_refused
 from .researchview import research_view
 from .router import AI_DISABLED, GROUNDING, INPUT_MISSING, Check
 from .taskdefs import dossier_part, load_task
 from .writing import Writer
 
-SCHEMA_AI = "0.5"
-WRITTEN = ("summary", "macro", "diagnostic", "key_event", "cross_asset", "cross_signal", "risks", "sectors",
-           "opportunities", "watchlist")                   # blocks written at ⑥, in the order of the report
+SCHEMA_AI = "0.5"                                          # first version that allows ``edition.production.ai``
 ONLY_DATA = ("morning",)                                   # written block that no task fills: values of the dossier only
 MAX_EVENTS, MAX_AGENDA = 3, 5
 
 
 # --- snapshot helpers --------------------------------------------------------------------------
-
-def present(snapshot, block):
-    """True when a block holds something."""
-    value = snapshot.get(block)
-    if block == "cross_asset":
-        value = value.get("readings") if isinstance(value, dict) else None
-    return bool(value.strip() if isinstance(value, str) else value)
-
-
-def _version(text):
-    return tuple(int(part) for part in str(text or "0.1").split("."))
-
 
 def _mark_ai(snapshot, engine):
     """``edition.production.ai`` of the calls made so far, and the schema version that allows it."""
@@ -48,7 +37,8 @@ def _mark_ai(snapshot, engine):
     if block is None:
         return
     snapshot["edition"].setdefault("production", {})["ai"] = block
-    if _version(snapshot.get("schema_version")) < _version(SCHEMA_AI):
+    version = snapshot.get("schema_version")
+    if version in SCHEMA_VERSIONS and not at_least(version, SCHEMA_AI):
         snapshot["schema_version"] = SCHEMA_AI
 
 
@@ -72,8 +62,7 @@ def _add_sources(snapshot, sources):
 
 
 def _listed(snapshot, block):
-    entries = ((snapshot.get("edition") or {}).get("production") or {}).get("missing") or []
-    return any(entry.get("block") == block for entry in entries)
+    return any(entry.get("block") == block for entry in missing_entries(snapshot))
 
 
 def _unlist(snapshot, block):
@@ -321,6 +310,24 @@ def _prune_sources(snapshot, facts):
     snapshot["sources"] = [s for s in snapshot.get("sources") or [] if s["id"] in cited or s["id"] not in brought]
 
 
+def _settle(snapshot, engine, cfg):
+    """Categories settled by ``schema_v4``, once and for all; every change is in the journal."""
+    for note in settle_categories(snapshot, cfg):
+        item = note["item"]
+        engine.journal.event_once("category", block=note["block"], element=item.get("text") or item.get("title"),
+                                  proposed=note["proposed"], category=note["category"], action=note["action"],
+                                  detail=note["note"])
+
+
+def _drop_refused(snapshot, writer, engine, cfg):
+    """Entries of ``missing`` for the written blocks that the final check of the run would refuse, taken out here."""
+    missing = []
+    for block, reason, detail in drop_refused(snapshot, [b for b in writer.wanted if present(snapshot, b)], cfg):
+        engine.journal.event_once("final_check", block=block, reason=reason, detail=detail)
+        missing += [{"block": block, "reason": reason}] if block else []
+    return missing
+
+
 def _written(snapshot, writer, facts):
     accepted, reasons, removed = writer.result()
     for block, value in accepted.items():
@@ -350,7 +357,9 @@ def write(snapshot, report, facts, engine, cfg):
         writer.run_tasks()
     if writer.pending:
         return _waiting(snapshot, engine, writer.pending[0])
-    missing = _merge(_written(out, writer, facts) + absent)
+    missing = _written(out, writer, facts) + absent
     _mark_ai(out, engine)
+    _settle(out, engine, cfg)
+    missing = _merge(missing + _drop_refused(out, writer, engine, cfg))
     engine.publish_index([])
     return {"snapshot": out, "missing": missing, "pending": []}

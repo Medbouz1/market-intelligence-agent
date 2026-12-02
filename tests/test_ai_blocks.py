@@ -3,11 +3,12 @@ import json
 import unittest
 from decimal import Decimal
 
-from test_ai_support import clone, config, demo_snapshot, fake_report, load
+from test_ai_support import clone, config, demo_snapshot, load, named
 
 from market_intelligence.ai import blocks
 from market_intelligence.ai.blocks_base import internal_codes, make_context, with_alternatives
 from market_intelligence.ai.dossier import build_dossier
+from market_intelligence.engine import data_report
 
 CFG = config()
 
@@ -18,7 +19,7 @@ def facts():
         return {"id": "x", "text": text, "kind": kind, "category": category, "attribution": attribution, "theme": "t",
                 "section": "s", "zone": "z", "sector": "", "company": "", "source_ids": list(ids),
                 "evidence": [{"source_id": ids[0], "extract": extract or text}], "extraction": {}} | kw
-    return [
+    return named([
         fact("Le S&P 500 a gagné 3,1 % en novembre.", "established", "RELAIS-1", "PRESS-BETA"),
         fact("La Banque centrale fictive juge que le risque d'inflation reste orienté à la hausse.", "statement", "OFF-BC",
              attribution="Fictitious Central Bank"),
@@ -32,13 +33,13 @@ def facts():
              attribution="Agence Alpha (fictive)", sector="Énergie"),
         {"mover": "AAA", "reason": "Prévisions annuelles relevées", "source_ids": ["OFF-SOC-A"],
          "evidence": [{"source_id": "OFF-SOC-A", "extract": "Société A raises its guidance."}], "extraction": {}},
-    ]
+    ])
 
 
 class BlockCase(unittest.TestCase):
     def setUp(self):
         self.snapshot = demo_snapshot()
-        self.dossier = build_dossier(self.snapshot, fake_report(self.snapshot, CFG), facts(), CFG)
+        self.dossier = build_dossier(self.snapshot, data_report(self.snapshot, CFG), facts(), CFG)
         self.ctx = make_context(self.snapshot, self.dossier, CFG)
         self.raw = load("edition_answer.json")
 
@@ -76,7 +77,7 @@ class DossierTest(BlockCase):
         self.assertNotIn("CAC 40", {e.data["label"] for e in self.dossier.of("market")})
 
     def test_the_dossier_is_deterministic(self):
-        again = build_dossier(self.snapshot, fake_report(self.snapshot, CFG), facts(), CFG)
+        again = build_dossier(self.snapshot, data_report(self.snapshot, CFG), facts(), CFG)
         self.assertEqual(self.dossier.text(), again.text())
 
     def test_the_quant_block_gives_measures_and_movers(self):
@@ -84,6 +85,16 @@ class DossierTest(BlockCase):
         self.assertEqual(kinds, {"rotation sectorielle", "largeur du marché", "volatilité implicite",
                                  "corrélation des variations quotidiennes"})
         self.assertEqual([e.view.get("raison") for e in self.dossier.of("mover")], ["Prévisions annuelles relevées", None])
+
+    def test_horizons_keep_the_unit_of_their_row(self):
+        from market_intelligence.ai.dossier import _horizon_texts
+        for unit, text in (("%", "+1,5 %"), ("pts", "+1,5 pts"), ("pb", "+2 pb")):
+            self.assertEqual(_horizon_texts({"unit": unit, "5d": 1.5, "mtd": None}), {"sur_5_seances": text})
+        self.assertEqual(_horizon_texts({"unit": "?", "5d": 1.5}), {})
+        self.snapshot["quant"]["horizons"].append({"instrument": "VIX", "unit": "pts", "5d": -2.4})
+        dossier = build_dossier(self.snapshot, data_report(self.snapshot, CFG), [], CFG)
+        vix = next(e for e in dossier.of("ext") if e.data["code"] == "VIX")
+        self.assertEqual(vix.view["sur_5_seances"], "−2,4 pts")
 
     def test_a_dossier_without_quant_nor_report_still_works(self):
         snapshot = demo_snapshot()
@@ -99,11 +110,11 @@ class DossierTest(BlockCase):
         snapshot["releases"] = []
         self.assertTrue(build_dossier(snapshot, None, [], CFG).is_empty())
 
-    def test_events_are_priority_only_when_the_block_is_whole(self):
+    def test_the_events_of_the_block_are_priority_even_when_it_is_short(self):
         self.assertEqual([e.data["index"] for e in self.dossier.of("event")][:4], [0, 1, 2, None])
         snapshot = demo_snapshot()
         snapshot["events"] = snapshot["events"][:2]
-        self.assertEqual({e.data["index"] for e in build_dossier(snapshot, None, [], CFG).of("event")}, {None})
+        self.assertEqual([e.data["index"] for e in build_dossier(snapshot, None, [], CFG).of("event")][:3], [0, 1, None])
 
 
 class ClaimTest(BlockCase):

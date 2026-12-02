@@ -1,16 +1,17 @@
 """End-to-end session flow with fictitious answers: orders, answers, refusal, repairs, a block finally missing."""
 import json
 import unittest
+from unittest import mock
 
-from test_ai_support import (BUNDLE_ID, Clock, MemoryStore, TempCase, clone, config, demo_snapshot, fake_report, load,
-                             needs_jsonschema)
+from test_ai_support import (BUNDLE_ID, IDS, Clock, TempCase, clone, config, demo_snapshot, finished, load,
+                             needs_jsonschema, raw_store)
 
-from market_intelligence import engine as edition_engine
-from market_intelligence.ai import check_answer
+from market_intelligence.ai import blocks_sectors, check_answer
 from market_intelligence.ai.edition import extract, write
 from market_intelligence.ai.engine import build_engine, provider_status
 from market_intelligence.ai.providers.session import order_key
 from market_intelligence.ai.taskdefs import load_task
+from market_intelligence.engine import data_report
 
 SESSION = {"ai": {"providers": {"session": {"enabled": True}},
                   "session": {"official_hosts": ["banque.example"], "forbidden_hosts": ["stoxx.com", "nasdaq.com"],
@@ -24,9 +25,9 @@ class SessionCase(TempCase):
         super().setUp()
         self.cfg, self.clock = config(SESSION), Clock()
         self.clock.advance(minutes=20)
-        self.run_dir, self.store = self.dir / "run" / "ai", MemoryStore()
+        self.run_dir, self.store = self.dir / "run" / "ai", raw_store(self)
         self.snapshot = demo_snapshot()
-        self.report = fake_report(self.snapshot, self.cfg)
+        self.report = data_report(self.snapshot, self.cfg)
 
     def engine(self, **kw):
         return build_engine(self.cfg, {}, journal_dir=self.dir / "ai_calls", bundle_id=BUNDLE_ID, now=self.clock,
@@ -53,7 +54,7 @@ class SessionCase(TempCase):
         return self.extract()
 
     def write(self, extracted, **kw):
-        report = fake_report(extracted["snapshot"], self.cfg)
+        report = data_report(extracted["snapshot"], self.cfg)
         return write(extracted["snapshot"], report, extracted["facts"], self.engine(**kw), self.cfg)
 
     def journal(self, kind):
@@ -104,7 +105,7 @@ class ResearchOrderTest(SessionCase):
         key = self.extract()["pending"][0]
         self.answer(key, load("research_answer.json"))
         self.snapshot["markets"][0]["change_value"] = 0.99
-        self.report = fake_report(self.snapshot, self.cfg)
+        self.report = data_report(self.snapshot, self.cfg)
         other = self.extract()["pending"]
         self.assertEqual(len(other), 1)
         self.assertNotEqual(other[0], key)
@@ -236,15 +237,15 @@ class WritingTest(SessionCase):
         result = self.wrote(load("edition_answer.json"))
         self.assertEqual(result["pending"], [])
         self.assertEqual(result["missing"], [{"block": "morning", "reason": "input_missing"}], self.journal("rejection"))
-        snapshot = as_v03(result["snapshot"])
-        report = edition_engine.build_report(snapshot, self.cfg)
+        _snapshot, report = finished(result, self.cfg)
+        self.assertEqual((report["schema_version"], report["edition"]["production"]["mode"]), ("0.5", "degraded"))
         self.assertEqual(len(report["risks"]), 3)
         self.assertEqual(len(report["analytics"]["scenarios"]), 3)
 
     def test_references_become_sources_and_never_appear_in_the_prose(self):
         snapshot = self.wrote(load("edition_answer.json"))["snapshot"]
         first = snapshot["summary"][0]
-        self.assertIn("RELAIS-1", first["source_ids"])
+        self.assertIn(IDS["RELAIS-1"], first["source_ids"])
         self.assertEqual(first["category"], "established")
         prose = json.dumps({b: snapshot[b] for b in ("summary", "macro", "diagnostic", "risks", "sectors")}, ensure_ascii=False)
         for code in ("MK1", "F1", "QT1"):
@@ -275,9 +276,9 @@ class WritingTest(SessionCase):
         answer = load("edition_answer.json")
         answer["sectors"], answer["watchlist"] = [], []
         result = self.wrote(answer)
-        origins = {s.get("origin") for s in result["snapshot"]["sources"]}
-        self.assertNotIn("Société A (fictive)", {s["origin"] for s in result["snapshot"]["sources"] if "document" in s})
-        self.assertIn("Fictitious Central Bank", origins)
+        added = {s["origin"] for s in result["snapshot"]["sources"] if s not in self.snapshot["sources"]}
+        self.assertNotIn("Société A (fictive)", added)
+        self.assertIn("Fictitious Central Bank", added)
 
     def test_a_refused_block_is_repaired_twice_then_missing(self):
         bad = load("edition_answer.json")
@@ -343,6 +344,27 @@ class WritingTest(SessionCase):
         self.assertEqual([s["name"] for s in final["snapshot"]["sectors"]], ["Technologie", "Énergie"])
         self.assertIn({"block": "sectors", "reason": "invalid_output", "items": ["secteur 3"]}, final["missing"])
 
+    def test_a_block_that_only_the_final_check_refuses_is_left_out_alone(self):
+        with mock.patch("market_intelligence.ai.blocks_sectors._name", return_value="Sell & Fils"):
+            result = self.wrote(load("edition_answer.json"))
+        self.assertNotIn("watchlist", result["snapshot"])
+        self.assertIn({"block": "watchlist", "reason": "advice_rejected"}, result["missing"])
+        self.assertIn("watchlist[0].name", self.journal("final_check")[0]["detail"])
+        self.assertEqual(finished(result, self.cfg)[1]["edition"]["production"]["mode"], "degraded")
+        self.assertEqual(len(result["snapshot"]["risks"]), 3)
+
+    def test_a_refusal_that_no_block_explains_is_only_journaled(self):
+        report = data_report(self.extracted["snapshot"], self.cfg)
+        self.extracted["snapshot"]["portfolio"] = {"status": "?"}
+        self.answer(self.key, load("edition_answer.json"))
+        result = write(self.extracted["snapshot"], report, self.extracted["facts"], self.engine(), self.cfg)
+        self.assertEqual(len(result["snapshot"]["risks"]), 3)
+        self.assertEqual([e["block"] for e in self.journal("final_check")], [None])
+
+    def test_a_company_whose_name_reads_like_advice_is_shown_by_its_code(self):
+        self.assertEqual(blocks_sectors._name({"ticker": "SLL", "name": "Sell & Fils"}), "SLL")
+        self.assertEqual(blocks_sectors._name({"ticker": "BBY", "name": "Best Buy"}), "Best Buy")
+
     def test_without_waiting_the_blocks_are_missing(self):
         final = self.write(self.extracted, wait=False)
         self.assertEqual(final["pending"], [])
@@ -354,16 +376,6 @@ class WritingTest(SessionCase):
         result = self.write(self.extracted)
         order = self.order(result["pending"][0])
         self.assertNotIn("cross_signal", order["output_schema"]["properties"])
-
-
-def as_v03(snapshot):
-    """The same edition as a 0.3 snapshot: the additions of later versions set aside."""
-    out = clone(snapshot)
-    out["schema_version"] = "0.3"
-    out["edition"].pop("production")
-    for block in ("quant", "headlines"):
-        out.pop(block)
-    return out
 
 
 @needs_jsonschema

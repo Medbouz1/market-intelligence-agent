@@ -3,7 +3,7 @@ import hashlib
 import unittest
 from datetime import date, datetime
 
-from test_ai_support import PARIS, MemoryStore, config
+from test_ai_support import PARIS, config, raw_store
 
 from market_intelligence.ai import documents as docs
 from market_intelligence.ai import extraction as x
@@ -19,9 +19,8 @@ ENTRY = ("<item><title>Euro area annual inflation up to 2.3%</title><description
          "inflation is expected to be 2.3% in November 2026, up from 2.1% in October.]]></description></item>")
 
 
-def build():
+def build(store):
     """(bundle, store) with one feed, one linked page, one late entry, one old entry, one undated entry."""
-    store = MemoryStore()
     feed = "<rss><channel>" + ENTRY + "<item><title>Decision</title></item><item><title>Late</title></item></channel></rss>"
     feed_sha = store.put(feed.encode("utf-8"), {"content_type": "application/rss+xml"}, "xml")
     page_sha = store.put(PAGE.encode("utf-8"), {"content_type": "text/html"}, "html")
@@ -50,7 +49,7 @@ def build():
 
 class DocumentTest(unittest.TestCase):
     def setUp(self):
-        self.bundle, self.store = build()
+        self.bundle, self.store = build(raw_store(self))
         self.documents, self.notes = docs.select_documents(self.bundle, self.store, CUTOFF, CFG)
 
     def test_the_linked_page_else_the_feed_entry_the_latest_first(self):

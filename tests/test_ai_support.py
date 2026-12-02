@@ -10,7 +10,10 @@ from pathlib import Path
 from unittest import mock
 from zoneinfo import ZoneInfo
 
+from market_intelligence import schema_v4
+from market_intelligence.collect.store import RawStore
 from market_intelligence.config import deep_merge, load_config
+from market_intelligence.engine import build_report
 
 PARIS = ZoneInfo("Europe/Paris")
 ROOT = Path(__file__).parent.parent
@@ -69,61 +72,58 @@ def clone(value):
 
 # --- fictitious edition ---------------------------------------------------------------------
 
-WRITTEN_BLOCKS = ("summary", "macro", "diagnostic", "key_event", "risks", "cross_asset", "cross_signal", "sectors",
-                  "opportunities", "watchlist", "morning", "resolutions")
-BUNDLE_ID = "2026-12-01_0800_9f2c1a7b"
+DEMO = json.loads((ROOT / "examples" / "demo_snapshot_v5.json").read_text(encoding="utf-8"))
+BUNDLE_ID = DEMO["edition"]["production"]["bundle_id"]
+STAGES = [s for s in DEMO["edition"]["production"]["stages"] if s["name"] != "final_check"]
+IDS = {source["id"].rpartition("-")[0]: source["id"] for source in DEMO["sources"]}
+NOT_COLLECTED = ("CAC 40", "Brent", "WTI")
+
+
+def named(value):
+    """Copy of fixture data where the stem of a source id (« OFF-BC ») becomes the id of the demo."""
+    if isinstance(value, dict):
+        return {key: named(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [named(item) for item in value]
+    return IDS.get(value, value) if isinstance(value, str) else value
+
+
+def _without_marks(value):
+    """Copy without the marks an AI task leaves (category, extraction)."""
+    if isinstance(value, dict):
+        return {key: _without_marks(item) for key, item in value.items() if key not in ("category", "extraction")}
+    return [_without_marks(item) for item in value] if isinstance(value, list) else value
 
 
 def demo_snapshot():
-    """The data blocks of the 0.3 demo, degraded (three instruments not collected), with headlines and quant."""
-    demo = json.loads((ROOT / "examples" / "demo_snapshot_v3.json").read_text(encoding="utf-8"))
-    for block in WRITTEN_BLOCKS:
-        demo.pop(block, None)
+    """The 0.5 demo as the normalisation gives it, before any AI: its data and its calendar, three instruments not
+    collected, official headlines, a quantitative block."""
+    demo = {key: _without_marks(value) for key, value in DEMO.items()
+            if key == "events" or key not in schema_v4.WRITTEN_BLOCKS}
     for item in demo["markets"]:
-        if item["instrument"] in ("CAC 40", "Brent", "WTI"):
+        if item["instrument"] in NOT_COLLECTED:
             item.update({"value": None, "change_value": None, "status": "unavailable", "notes": "non collecté"})
             for key in ("change_abs", "change_abs_unit", "changes", "extract", "verification", "source_id", "asof"):
                 item.pop(key, None)
-    demo["edition"].pop("produced_at")
-    demo["edition"]["production"] = {"pipeline": "automated", "bundle_id": BUNDLE_ID, "stages": [], "missing": []}
+    demo["edition"]["production"] = {"pipeline": "automated", "bundle_id": BUNDLE_ID, "missing": []}
+    schema_v4.mark_missing(demo, "markets", "source_unavailable", NOT_COLLECTED)
     demo["schema_version"] = "0.4"
-    return demo | clone(load("data_blocks.json"))
+    return demo | named(load("data_blocks.json"))
 
 
-def fake_report(snapshot, cfg):
-    """A report of the shape of ``engine.data_report``, computed by the existing modules."""
-    from market_intelligence import crossasset
-    from market_intelligence.engine import _provenance
-    from market_intelligence.macro import release_rows
-    markets = crossasset.all_markets(snapshot)
-    analytics = {"derived": crossasset.derived(markets, cfg), "regime": crossasset.regime(markets, cfg),
-                 "comovements": crossasset.comovements(markets, cfg), "coverage": crossasset.coverage(snapshot, cfg),
-                 "releases": release_rows(snapshot.get("releases")), "technicals": {}}
-    report = {key: clone(snapshot.get(key) or []) for key in ("markets", "markets_ext", "releases", "sources")}
-    return report | {"edition": snapshot["edition"], "provenance": _provenance(snapshot, cfg), "analytics": analytics}
+def finished(result, cfg):
+    """(snapshot, report) of the final check, as the run makes it from the result of ``write``."""
+    snapshot = clone(result["snapshot"])
+    for entry in result["missing"]:
+        if not schema_v4.present(snapshot, entry["block"]):
+            schema_v4.mark_missing(snapshot, entry["block"], entry["reason"], entry.get("items"))
+    snapshot["edition"]["production"]["stages"] = clone(STAGES)
+    schema_v4.finalize_mode(snapshot)
+    return snapshot, build_report(snapshot, cfg)
 
 
-class MemoryStore:
-    """Raw store of the tests: same interface as ``collect.store.RawStore``, in memory."""
-
-    def __init__(self):
-        self.bodies, self.metas = {}, {}
-
-    def put(self, body, meta, ext):
-        import hashlib
-        sha = hashlib.sha256(body).hexdigest()
-        self.bodies.setdefault(sha, body)
-        self.metas.setdefault(sha, dict(meta, ext=ext))
-        return sha
-
-    def get(self, sha):
-        return self.bodies[sha]
-
-    def text(self, sha):
-        return self.bodies[sha].decode("utf-8")
-
-    def meta(self, sha):
-        return self.metas[sha]
-
-    def has(self, sha):
-        return sha in self.bodies
+def raw_store(case):
+    """A raw store in a temporary folder, removed after the test."""
+    folder = tempfile.TemporaryDirectory()
+    case.addCleanup(folder.cleanup)
+    return RawStore(folder.name)
