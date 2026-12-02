@@ -40,6 +40,24 @@ les entrées et les résultats intermédiaires.
 - **Contrôles** imprimés : capitalisation, devises (comptes convertis au taux archivé : ADR), cohérence des tableaux et de la
   fiche, base et épaisseur du consensus, âge des comptes, sauts de cours. Un contrôle bloquant donne « NR » (pas de note).
 
+## Compte de résultat en flux (diagramme de Sankey)
+
+Section « Les comptes » : du chiffre d'affaires au résultat net, largeur des bandes proportionnelle au montant, variation sur un an.
+Période : dernier trimestre publié si Yahoo a des trimestres, sinon dernier exercice. Calcul : `equity/flows.py`.
+
+| Type de société | Ce qui est dessiné |
+|---|---|
+| Entreprise | coût des ventes, marge brute, charges opérationnelles (R&D, frais commerciaux et généraux), résultat opérationnel, intérêts, impôt, résultat net |
+| Foncière cotée | même schéma : revenus, charges des immeubles, revenus nets |
+| Banque, société financière à bilan | marge d'intérêts et commissions, frais de fonctionnement, coût du risque, résultat avant impôt, impôt, résultat net |
+| Assureur | prestations et sinistres, frais, résultat avant impôt, impôt, résultat net |
+| Société en perte | ce qui est entré (chiffre d'affaires, perte à combler) et ce qui a été dépensé |
+
+- Une ligne « (solde) » est la différence de deux lignes publiées. Une ligne absente chez Yahoo raccourcit le schéma, elle n'est jamais
+  devinée. Les montants sous 0,2 % du chiffre d'affaires ne sont pas dessinés.
+- La répartition par activité vient de la publication de la société, lue par la session avec preuve. Elle n'est montrée que si sa
+  somme fait 90 à 102 % du chiffre d'affaires de la période ; le reste est « Autres (solde) ». Sinon, seul le total est dessiné.
+
 ## Valeur
 
 1. **Coût du capital.** Prime de risque = rendement attendu du marché à long terme (8,5 % dollar, 8,0 % euro, hypothèses) −

@@ -21,7 +21,7 @@ from ..run import EXIT, Edition, Folders, Waiting, _day
 from ..runstate import OK, PARTIAL, SKIPPED, EditionLock, EditionLocked, open_run, read_json, write_json
 from ..yahoo.guards import clean
 from . import bundle as bd
-from . import collect, dataset, disclosures, frozen, ledger, markdown, pdf, rating, study
+from . import collect, dataset, disclosures, flows, frozen, ledger, markdown, pdf, rating, study
 from .client import EquityClient
 from .texts import pct, points
 from .universe import settings
@@ -108,6 +108,7 @@ class Study(Edition):
     def render(self):
         report = read_json(self.file("analysis.json")) | {"produced_at": self.now().isoformat(timespec="seconds"),
                                                           "prose": read_json(self.file("prose.json"))}
+        report["income_flow"] = flows.with_segments(report.get("income_flow"), report["prose"]["blocks"].get("segments"))
         entry, entries = study.ledger_entry(report, self.now()), ledger.load(self.folders.ledger)
         if entry and not ledger.recorded(entries, entry):
             entries.append(entry)

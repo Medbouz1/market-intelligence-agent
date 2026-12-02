@@ -133,7 +133,7 @@ class RunTests(StudyCase):
             self.assertEqual(run.main(["--ticker", "X", "--asof", "2099-01-01", "--root", str(self.dir)]), 2)
 
 
-BLOCKS = {"thesis": 3, "drivers": 2, "changes": 1, "catalysts": 1, "risks": 2, "mind": 2}
+BLOCKS = {"thesis": 3, "drivers": 2, "changes": 1, "catalysts": 1, "risks": 2, "mind": 2, "segments": 0}
 
 
 @needs_jsonschema
@@ -176,6 +176,32 @@ class SessionTests(StudyCase):
         self.assertEqual(report["rating"], before)
         self.assertEqual({b: len(items) for b, items in report["prose"]["blocks"].items()}, BLOCKS)
         self.assertIn("calculée par le code (c)", (self.out / "TEST.md").read_text(encoding="utf-8"))
+
+    def test_a_published_split_is_proven_before_it_is_drawn(self):
+        self.assertEqual(self.run_study(self.cfg)[0], "waiting")
+        document = {"id": "D1", "url": "https://www.societe.example/resultats", "title": "Société Test - EXEMPLE FICTIF",
+                    "publisher": "Société Test", "origin": "Société Test", "kind": "official",
+                    "published_at": "2029-12-20T08:00:00+01:00", "published_precision": "exact",
+                    "retrieved_at": NOW.isoformat(), "read_mode": "browser", "lang": "en"}
+        fact = {"text": "Le chiffre d'affaires vient des produits pour 80 M$ et des services pour 53 M$.", "kind": "fact",
+                "category": "established", "attribution": "", "theme": "Entreprises", "section": "États-Unis", "zone": "États-Unis",
+                "sector": "", "company": "Société Test", "figures": ["80 M$", "53 M$"],
+                "evidence": [{"document": "D1", "extract": "Revenue was $80 million from products and $53 million from services."}]}
+        order = self.answer({"documents": [document], "facts": [fact], "consensus": [], "movers": [], "resolutions": [],
+                             "log": [{"url": document["url"], "at": document["retrieved_at"], "status": "ok", "note": ""}]})
+        self.assertIn("exercice clos le 31/12/2029", json.dumps(order, ensure_ascii=False))
+        self.assertEqual(self.run_study(self.cfg)[0], "waiting")
+
+        def split(*texts):
+            return [{"kind": "fact", "text": text, "refs": ["F1"], "alternatives": []} for text in texts]
+        self.answer(self.texts(segments=split("Produits : 90 M$", "Les services progressent.")))
+        self.assertEqual(self.run_study(self.cfg)[0], "waiting")               # a figure that is not proven, a free text
+        self.answer(self.texts(segments=split("Produits : 80 M$", "Services : 53 M$")))
+        outcome, text = self.run_study(self.cfg)
+        self.assertEqual(outcome, "complete", text)
+        report = self.report()
+        self.assertEqual([item["text"] for item in report["prose"]["blocks"]["segments"]], ["Produits : 80 M$", "Services : 53 M$"])
+        self.assertEqual(report["income_flow"]["segments"], "refused")         # the accounts of the test are in dollars
 
     def test_without_waiting_the_texts_are_listed_as_missing(self):
         self.assertEqual(self.run_study(self.cfg)[0], "waiting")

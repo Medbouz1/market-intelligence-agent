@@ -5,10 +5,11 @@ company. Writing is the task ``write_equity`` below: one block per part of the r
 """
 from __future__ import annotations
 
-VERSION = "1"
+VERSION = "2"
 NAME = "write_equity"
 BLOCKS = {                                  # block: (fewest items, most items)
-    "thesis": (3, 5), "drivers": (2, 5), "changes": (1, 5), "catalysts": (1, 5), "risks": (2, 5), "mind": (2, 4)}
+    "thesis": (3, 5), "drivers": (2, 5), "changes": (1, 5), "catalysts": (1, 5), "risks": (2, 5), "mind": (2, 4),
+    "segments": (0, 8)}
 
 RESEARCH_INSTRUCTION = """
 Étude de la société {name} ({ticker}), données arrêtées à {cutoff}. Budget : {page_budget} pages au plus. Sites exclus :
@@ -17,6 +18,9 @@ la société elle-même (communiqué de résultats, rapport, site {website}), pu
 Réponds aux priorités du dossier, dans l'ordre, par des faits prouvés. Rends l'objet JSON décrit plus haut.
 """
 
+SEGMENTS = ("Chiffre d'affaires par activité (par métier pour une banque ou un assureur, à défaut par zone) du {period} : tous "
+            "les montants publiés, en un seul fait si possible, et ceux de la même période un an avant.")
+SEGMENT_FORMAT = "« Produits : 1,07 Md$ ; un an avant : 384 M$ »"
 QUESTIONS = (
     "Derniers résultats publiés : chiffres, par activité ou par zone, et prévisions données par la société.",
     "Activité : ce qu'elle vend, à qui, poids des activités et des premiers clients, concurrents directs.",
@@ -40,6 +44,10 @@ Blocs, dans cet ordre :
 - `catalysts` : 1 à 5 éléments. Rendez-vous et événements à venir, datés quand ils le sont.
 - `risks` : 2 à 5 éléments. Ce qui peut faire perdre de l'argent, du plus fort au plus faible.
 - `mind` : 2 à 4 éléments. Ce qui, vérifiable, changerait la lecture : un chiffre du dossier, une publication, une décision.
+- `segments` : 0 à 8 éléments, la répartition du chiffre d'affaires de la période `periode_du_graphique`, prise dans des faits `F…`
+  qui portent sur cette période exacte et qui couvrent toutes les activités. Un élément par activité, `kind` `fact`, écrit
+  exactement ainsi : « Produits : 1,07 Md$ ; un an avant : 384 M$ » (libellé court en français ; sans « un an avant » si ce montant
+  n'est pas prouvé). Liste vide si une activité manque ou si la période diffère.
 
 Chaque élément : `kind` (`fact`, `interpretation`, `hypothesis`), `text` (une ou deux phrases), `refs` (au moins une), et
 `alternatives` (une explication de rechange au moins pour une hypothèse, sinon liste vide). Une interprétation nomme son
@@ -55,7 +63,8 @@ _ITEM = {"type": "object", "additionalProperties": False, "required": ["kind", "
                         "refs": {"type": "array", "minItems": 1, "maxItems": 8,
                                  "items": {"type": "string", "pattern": "^(F|QT)[0-9]{1,3}$"}},
                         "alternatives": {"type": "array", "maxItems": 3, "items": {"type": "string", "maxLength": 300}}}}
+_SEGMENT = _ITEM | {"properties": _ITEM["properties"] | {"text": {"type": "string", "minLength": 8, "maxLength": 120}}}
 SCHEMA = {"type": "object", "additionalProperties": False, "required": list(BLOCKS),
-          "properties": {block: {"type": "array", "minItems": low, "maxItems": high, "items": {"$ref": "#/$defs/item"}}
-                         for block, (low, high) in BLOCKS.items()},
-          "$defs": {"item": _ITEM}}
+          "properties": {block: {"type": "array", "minItems": low, "maxItems": high, "items": {
+              "$ref": "#/$defs/" + ("segment" if block == "segments" else "item")}} for block, (low, high) in BLOCKS.items()},
+          "$defs": {"item": _ITEM, "segment": _SEGMENT}}

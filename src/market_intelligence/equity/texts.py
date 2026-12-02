@@ -118,6 +118,11 @@ def moment(iso):
     return found.strftime("%d/%m/%Y") + " à " + hour_text(found)
 
 
+def period(flow):
+    """« trimestre clos le 30/09/2026 »."""
+    return ("trimestre" if flow["basis"] == "quarter" else "exercice") + " clos le " + day(flow["end"])
+
+
 def month(iso):
     """« 01/2026 »."""
     return DASH if not iso else iso[5:7] + "/" + iso[:4]
