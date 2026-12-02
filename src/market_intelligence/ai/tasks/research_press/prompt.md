@@ -1,7 +1,7 @@
 # Méthode
 
 1. Lis tout le dossier. Suis `priorites` dans l'ordre : chaque ligne est une question à laquelle répondre par un fait sourcé.
-2. Pour chaque question, suis cet ordre : l'institution ou l'entreprise elle-même ; une grande agence ou un quotidien financier en accès libre (une dépêche relayée ailleurs garde l'agence pour `origin`) ; un site spécialisé daté, avec un auteur ou une rédaction identifiés. Un site sans rédaction identifiée ne sert qu'à défaut, pour ce qu'aucun autre ne donne. Jamais un forum, un blog anonyme, une page promotionnelle ni un texte généré automatiquement.
+2. Pour chaque question, suis cet ordre : l'institution ou l'entreprise elle-même ; une grande agence ou un quotidien financier en accès libre (une dépêche relayée ailleurs garde l'agence pour `origin`) ; un site spécialisé daté, avec un auteur ou une rédaction identifiés. Un site sans rédaction identifiée ne sert qu'à défaut, pour ce qu'aucun autre ne donne. Jamais un forum, un blog anonyme, une page promotionnelle ni un texte généré automatiquement ; la traduction d'une dépêche par son relais est admise. Pour l'actualité du jour, prends le mode étendu de l'outil de recherche quand il existe.
 3. Ouvre la page, vérifie sa date et son auteur, copie l'extrait exact, note la page dans `log`.
 4. Recoupe les faits importants avec une seconde origine indépendante : deux sites qui reprennent la même dépêche sont une seule origine.
 5. Arrête une question après trois pages sans réponse et passe à la suivante.
@@ -21,7 +21,7 @@ Un objet avec `documents`, `facts`, `consensus`, `movers`, `resolutions`, `log`.
 | `origin` | producteur du contenu : « Reuters » pour une dépêche Reuters relayée ailleurs |
 | `kind` | `official`, `press`, `aggregator` ou `calendar` |
 | `published_at` | heure affichée, ISO 8601 avec fuseau (`2026-12-01T22:10:00+01:00`), ou `AAAA-MM-JJ` si seul le jour est affiché |
-| `published_precision` | `exact` (heure **et** fuseau affichés) ou `date` (jour seul, ou heure sans fuseau : donne alors le jour) |
+| `published_precision` | `exact` (heure **et** fuseau affichés, ou donnés par les métadonnées de la page lue : `datePublished`, `article:published_time`) ou `date` (jour seul, ou heure sans fuseau : donne alors le jour) |
 | `retrieved_at` | heure réelle de ta lecture, ISO 8601 avec fuseau |
 | `read_mode` | `browser`, `verbatim` ou `summary` |
 | `lang` | code de langue à deux lettres |
