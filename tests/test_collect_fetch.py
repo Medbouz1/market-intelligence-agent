@@ -8,7 +8,6 @@ import urllib.request
 from datetime import datetime
 from unittest import mock
 
-from market_intelligence import __version__
 from market_intelligence.collect import fetch as module
 from market_intelligence.collect.fetch import FetchError, Response, USER_AGENT, fetch
 from market_intelligence.provenance import LOG_STATUSES
@@ -70,9 +69,10 @@ class FetchTest(unittest.TestCase):
             response = fetch(URL, allowed_hosts=HOSTS)
         request = opener.requests[0]
         self.assertEqual(request.get_header("User-agent"), USER_AGENT)
-        self.assertEqual(USER_AGENT, "market-intelligence-agent/" + __version__
-                         + " (+https://github.com/Medbouz1/market-intelligence-agent)")
+        # generic on purpose: no name, account, project address or e-mail goes to the sources
+        self.assertEqual(USER_AGENT, "official-data-collector/1.0 (automated, personal research)")
         self.assertNotIn("@", USER_AGENT)
+        self.assertNotIn("http", USER_AGENT)
         self.assertIsNone(request.get_header("Cookie"))
         self.assertEqual(request.get_method(), "GET")
         self.assertNotIn("set-cookie", response.headers)

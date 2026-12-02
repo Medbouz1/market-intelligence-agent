@@ -14,10 +14,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
-from .. import __version__
-
-USER_AGENT = ("market-intelligence-agent/" + __version__
-              + " (+https://github.com/Medbouz1/market-intelligence-agent)")
+# Generic on purpose: no name, account, project address or e-mail is sent to the sources.
+USER_AGENT = "official-data-collector/1.0 (automated, personal research)"
 KEPT_HEADERS = ("content-type", "last-modified", "etag", "date", "content-language", "cache-control")
 _CHUNK = 65536
 _BY_CODE = {404: "not_found", 410: "not_found", 401: "blocked", 403: "blocked", 407: "blocked",

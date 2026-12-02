@@ -29,6 +29,7 @@ HORIZONS = ("1w", "1m")
 
 _MONTH = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 _TOKEN = re.compile(r"\d+(?:,\d+)*")
+_ROW_FIGURE = re.compile(r"(?<![\w.])\d+\.\d+(?![\d.])")
 _CLASS_BY_KIND = {"official": "officielle", "press": "agence", "aggregator": "agrégateur",
                   "calendar": "agence", "estimate": "estimée"}
 _TIME_WORDS = {"exact": "exacte", "convention": "conventionnelle"}
@@ -334,8 +335,11 @@ def _figures(text):
 
 
 def value_in_extract(value, extract):
-    """True when the extract quotes the value (any French or English number spelling, sign ignored)."""
-    return abs(Decimal(str(value))) in _figures(extract)
+    """True when the extract quotes the value (French or English spelling, or a row of an official file:
+    comma-separated values, long binary decimals), sign ignored."""
+    wanted = abs(Decimal(str(value)))
+    return wanted in _figures(extract) or any(float(figure) == float(wanted)
+                                              for figure in _ROW_FIGURE.findall(extract))
 
 
 def _check_types(item, where):

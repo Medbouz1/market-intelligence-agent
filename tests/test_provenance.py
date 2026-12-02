@@ -807,5 +807,24 @@ class TestConstants(unittest.TestCase):
         self.assertEqual(pv.CHANGE_ORIGINS, {"published", "computed"})
 
 
+class ExtractOfMachineFilesTests(unittest.TestCase):
+    """Rows of official files: comma-separated values, long binary decimals."""
+
+    def test_value_in_a_comma_separated_row(self):
+        row = "2026/12/1,1.655,1.81,1.923,2.139,2.724"
+        self.assertTrue(pv.value_in_extract(1.81, row))
+        self.assertTrue(pv.value_in_extract(2.724, row))
+        self.assertFalse(pv.value_in_extract(1.82, row))
+        self.assertFalse(pv.value_in_extract(655.0, row))
+
+    def test_value_in_a_long_binary_decimal(self):
+        self.assertTrue(pv.value_in_extract(5.169, "30 Nov 26;10.0;5.1689999999999996"))
+        self.assertFalse(pv.value_in_extract(5.168, "30 Nov 26;10.0;5.1689999999999996"))
+
+    def test_french_and_english_spellings_still_read(self):
+        self.assertTrue(pv.value_in_extract(1100.5, "clôture à 1 100,50 points"))
+        self.assertTrue(pv.value_in_extract(1100.5, "closed at 1,100.50"))
+
+
 if __name__ == "__main__":
     unittest.main()
