@@ -177,7 +177,10 @@ class Edition:
     def extract(self):
         snapshot, bundle = read_json(self.file("snapshot.data.json")), load_bundle(self.file("bundle.json"))
         engine = self.engine(bundle)
-        result = ai_edition.extract(snapshot, bundle, self.store, engine, self.cfg)
+        report = None
+        if engine is not None:                     # the research dossier also holds the computed regime and spreads
+            report = data_report(snapshot, self.cfg, history=self.rows(snapshot), ledger=self.ledger(snapshot))
+        result = ai_edition.extract(snapshot, bundle, self.store, engine, self.cfg, report=report)
         if result.get("pending"):
             raise Waiting(result["pending"])
         write_json(self.file("snapshot.extracted.json"), result["snapshot"])
@@ -207,7 +210,7 @@ class Edition:
             raise Waiting(result["pending"])
         snapshot = result["snapshot"]
         for entry in facts["missing"] + result["missing"]:
-            if not snapshot.get(entry["block"]):
+            if not schema_v4.present(snapshot, entry["block"]):
                 schema_v4.mark_missing(snapshot, entry["block"], entry["reason"], entry.get("items"))
         write_json(self.file("snapshot.written.json"), snapshot)
         return SKIPPED if engine is None else PARTIAL if result["missing"] else OK, None, ["snapshot.written.json"]
@@ -237,9 +240,9 @@ class Edition:
         data = read_json(self.file("snapshot.extracted.json"))
         data["edition"]["production"] = json.loads(json.dumps(snapshot["edition"]["production"]))
         for block in schema_v4.WRITTEN_BLOCKS:
-            if not data.get(block):
-                schema_v4.mark_missing(data, block, "invalid_output" if snapshot.get(block) else
-                                       self._reason(snapshot, block))
+            if not schema_v4.present(data, block):
+                refused = schema_v4.present(snapshot, block)
+                schema_v4.mark_missing(data, block, "invalid_output" if refused else self._reason(snapshot, block))
         return data
 
     @staticmethod

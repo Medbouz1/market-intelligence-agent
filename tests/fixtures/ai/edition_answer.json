@@ -1,0 +1,162 @@
+{
+  "summary": [
+    {"kind": "fact", "theme": "Actions",
+     "text": "Wall Street a terminé lundi en hausse, menée par la technologie ; le S&P 500 a gagné 3,1 % en novembre.",
+     "alternatives": [], "refs": ["MK1", "MK2", "QT1", "F1"]},
+    {"kind": "fact", "theme": "Taux et dollar",
+     "text": "Les taux courts ont monté des deux côtés de l'Atlantique et l'euro a reculé face au dollar.",
+     "alternatives": [], "refs": ["MK4", "MK6", "MK8"]},
+    {"kind": "interpretation", "theme": "Taux et dollar",
+     "text": "Selon l'Agence Alpha, la hausse des taux courts reflète une inflation européenne plus forte que prévu.",
+     "alternatives": [], "refs": ["F3", "MK4"]},
+    {"kind": "hypothesis", "theme": "Macro",
+     "text": "Un chiffre d'emploi américain supérieur au consensus pourrait prolonger la hausse des taux courts.",
+     "alternatives": ["des flux de fin de mois auraient joué aussi"], "refs": ["RL4", "EV1", "MK4"]}
+  ],
+  "macro": [
+    {"kind": "fact", "section": "Zone euro",
+     "text": "L'inflation de novembre est ressortie au-dessus du consensus, selon l'estimation rapide.",
+     "alternatives": [], "refs": ["RL1"]},
+    {"kind": "fact", "section": "Zone euro",
+     "text": "La Banque centrale fictive juge que le risque d'inflation reste orienté à la hausse.",
+     "alternatives": [], "refs": ["F2"]},
+    {"kind": "fact", "section": "Politique monétaire",
+     "text": "Selon l'Agence Bêta, les contrats à terme donnent une probabilité de 70 % au maintien des taux le 9 décembre.",
+     "alternatives": [], "refs": ["F4", "EV2"]},
+    {"kind": "fact", "section": "États-Unis",
+     "text": "L'indice manufacturier s'améliore sur un mois mais reste sous le consensus.",
+     "alternatives": [], "refs": ["RL2"]},
+    {"kind": "fact", "section": "Énergie",
+     "text": "L'Organisation fictive des producteurs a confirmé une réunion le 7 décembre, selon l'Agence Alpha.",
+     "alternatives": [], "refs": ["F6"]}
+  ],
+  "diagnostic": {
+    "text": "Wall Street a terminé lundi en hausse, menée par la technologie. Les taux courts ont monté après une inflation de la zone euro **au-dessus du consensus**. L'euro a reculé face au dollar. L'emploi américain de vendredi est le prochain rendez-vous.",
+    "refs": ["MK1", "MK4", "MK8", "RL1", "EV1"]
+  },
+  "key_event": {
+    "event": "EV1",
+    "why": "Dernier chiffre d'emploi avant la réunion du 9 décembre.",
+    "watch": "Un écart net avec le consensus pèserait d'abord sur les taux à deux ans.",
+    "refs": ["EV2", "RL4"]
+  },
+  "cross_asset": {
+    "readings": [
+      {"kind": "correlation", "comovement": "Révision monétaire restrictive",
+       "text": "Taux courts américains, euro et or suivent la configuration de révision monétaire restrictive.",
+       "alternatives": [], "refs": ["CM1"]},
+      {"kind": "attributed", "comovement": "",
+       "text": "Selon l'Agence Alpha, le mouvement des taux courts tient à la surprise d'inflation en zone euro.",
+       "alternatives": [], "refs": ["F3"]},
+      {"kind": "hypothesis", "comovement": "",
+       "text": "Si la hausse des taux courts américains traduisait une révision des anticipations monétaires, le dollar pourrait rester ferme face à l'euro.",
+       "alternatives": ["flux de fin de mois sur le dollar", "données propres à la zone euro"], "refs": ["MK4", "MK8"]}
+    ]
+  },
+  "cross_signal": {
+    "text": "Si les taux courts et le dollar montaient ensemble, les valeurs de croissance pourraient en pâtir.",
+    "alternatives": ["la rotation sectorielle tiendrait aussi aux résultats des entreprises"],
+    "refs": ["MK4", "MX1", "QT1"]
+  },
+  "risks": [
+    {"title": "Politique monétaire américaine",
+     "trigger": "Emploi et inflation américains supérieurs au consensus.",
+     "invalidation": "Emploi et inflation américains conformes au consensus.",
+     "refs": ["EV1", "EV3", "RL4"],
+     "central": {
+       "hypothesis": "La banque centrale maintiendrait ses taux et garderait un ton prudent.",
+       "catalysts": ["Emploi américain du 4 décembre"],
+       "triggers": [{"indicator": "Emploi non agricole", "condition": "proche du consensus"}],
+       "horizon": "jusqu'à la réunion du 9 décembre", "horizon_end": "2026-12-09",
+       "assets": ["Treasury 2 ans", "EUR/USD"], "impacts": "Les taux à deux ans resteraient proches de leur niveau actuel.",
+       "confirmations": ["Discours des membres du comité"],
+       "invalidation": "Emploi ou inflation hors de la fourchette du consensus.",
+       "probability": 70, "rationale": "Probabilités implicites des contrats à terme citées par l'Agence Bêta.",
+       "refs": ["F4", "EV2", "MK4"]},
+     "favorable": {
+       "hypothesis": "L'emploi ralentirait et le marché avancerait la première baisse de taux.",
+       "catalysts": ["Inflation américaine du 10 décembre"],
+       "triggers": [{"indicator": "Emploi non agricole", "condition": "inférieur au consensus"}],
+       "horizon": "jusqu'à la réunion du 9 décembre", "horizon_end": "2026-12-09",
+       "assets": ["Treasury 2 ans", "S&P 500"], "impacts": "Les taux courts se détendraient et le dollar faiblirait.",
+       "confirmations": [], "invalidation": "Inflation américaine supérieure au consensus.",
+       "probability": 20, "rationale": "Part des contrats à terme qui intègrent une baisse, selon l'Agence Bêta.",
+       "refs": ["F4", "EV3"]},
+     "adverse": {
+       "hypothesis": "L'emploi et l'inflation surprendraient à la hausse et le marché repousserait toute baisse de taux.",
+       "catalysts": ["Emploi américain du 4 décembre"],
+       "triggers": [{"indicator": "Treasury 2 ans", "condition": "clôture au-dessus de 3,06 %"}],
+       "horizon": "jusqu'à la réunion du 9 décembre", "horizon_end": "2026-12-09",
+       "assets": ["Treasury 2 ans", "Nasdaq 100"], "impacts": "Les valeurs de croissance pèseraient sur les indices.",
+       "confirmations": [], "invalidation": "Retour du Treasury 2 ans sous son niveau de l'édition.",
+       "probability": 10, "rationale": "Part des contrats à terme qui intègrent une hausse, selon l'Agence Bêta.",
+       "refs": ["F4", "MK4"]}},
+    {"title": "Offre de pétrole",
+     "trigger": "Décision de l'Organisation fictive des producteurs le 7 décembre.",
+     "invalidation": "Quotas inchangés et stocks stables.",
+     "refs": ["F6"],
+     "central": {
+       "hypothesis": "Les producteurs reconduiraient leurs quotas.",
+       "catalysts": ["Réunion du 7 décembre"],
+       "triggers": [{"indicator": "Communiqué des producteurs", "condition": "quotas inchangés"}],
+       "horizon": "deux semaines", "horizon_end": "2026-12-15", "assets": ["Énergie"],
+       "impacts": "Le secteur resterait sans tendance nette.", "confirmations": [],
+       "invalidation": "Annonce d'une baisse ou d'une hausse de la production.",
+       "probability": -1, "rationale": "", "refs": ["F6", "QT2"]},
+     "favorable": {
+       "hypothesis": "Une hausse ordonnée de l'offre pourrait détendre les prix de l'énergie.",
+       "catalysts": ["Réunion du 7 décembre"],
+       "triggers": [{"indicator": "Communiqué des producteurs", "condition": "quotas relevés"}],
+       "horizon": "deux semaines", "horizon_end": "2026-12-15", "assets": ["Énergie"],
+       "impacts": "La pression sur l'inflation pourrait s'atténuer.", "confirmations": [],
+       "invalidation": "Quotas inchangés ou réduits.", "probability": -1, "rationale": "", "refs": ["F6"]},
+     "adverse": {
+       "hypothesis": "Une réduction des quotas pourrait relancer les prix de l'énergie.",
+       "catalysts": ["Réunion du 7 décembre"],
+       "triggers": [{"indicator": "Communiqué des producteurs", "condition": "quotas réduits"}],
+       "horizon": "deux semaines", "horizon_end": "2026-12-15", "assets": ["Énergie"],
+       "impacts": "Les anticipations d'inflation pourraient remonter.", "confirmations": [],
+       "invalidation": "Quotas inchangés ou relevés.", "probability": -1, "rationale": "", "refs": ["F6"]}},
+    {"title": "Inflation de la zone euro",
+     "trigger": "Nouvelle inflation supérieure au consensus.",
+     "invalidation": "Retour de l'inflation sous le consensus.",
+     "refs": ["RL1"],
+     "central": {
+       "hypothesis": "L'inflation se stabiliserait et la Banque centrale fictive attendrait.",
+       "catalysts": ["Indice des services du 3 décembre"],
+       "triggers": [{"indicator": "Inflation de la zone euro", "condition": "conforme au consensus"}],
+       "horizon": "un mois", "horizon_end": "2026-12-31", "assets": ["Bund 2 ans", "EUR/USD"],
+       "impacts": "Les taux courts allemands évolueraient peu.", "confirmations": [],
+       "invalidation": "Inflation hors de la fourchette du consensus.", "probability": -1, "rationale": "",
+       "refs": ["RL1", "F2", "EV6"]},
+     "favorable": {
+       "hypothesis": "L'inflation pourrait ralentir plus vite que prévu.", "catalysts": [],
+       "triggers": [{"indicator": "Inflation de la zone euro", "condition": "inférieure à 2,1 %"}],
+       "horizon": "un mois", "horizon_end": "2026-12-31", "assets": ["Bund 2 ans"],
+       "impacts": "Les taux courts allemands pourraient se détendre.", "confirmations": [],
+       "invalidation": "Inflation supérieure au consensus.", "probability": -1, "rationale": "", "refs": ["RL1"]},
+     "adverse": {
+       "hypothesis": "L'inflation pourrait accélérer et repousser toute baisse de taux.", "catalysts": [],
+       "triggers": [{"indicator": "Inflation de la zone euro", "condition": "supérieure à 2,3 %"}],
+       "horizon": "un mois", "horizon_end": "2026-12-31", "assets": ["Bund 2 ans", "Banques et services financiers"],
+       "impacts": "Les taux courts allemands pourraient monter.", "confirmations": [],
+       "invalidation": "Inflation inférieure au consensus.", "probability": -1, "rationale": "", "refs": ["RL1", "F2"]}}
+  ],
+  "sectors": [
+    {"name": "Technologie", "catalysts": ["Société A (fictive) relève ses prévisions annuelles"],
+     "risks": ["Sensibilité des valorisations aux taux courts"], "exposed": ["Société A (fictive)"],
+     "nature": "conjoncturel", "nature_rationale": "Mouvement d'une séance, sans révision large des résultats.",
+     "refs": ["F5", "QT1", "MV1"]},
+    {"name": "Énergie", "catalysts": ["Réunion de l'Organisation fictive des producteurs"],
+     "risks": ["Retard persistant face à l'indice"], "exposed": [], "nature": "indetermine", "nature_rationale": "",
+     "refs": ["F6", "QT2"]}
+  ],
+  "opportunities": {
+    "status": "none",
+    "statement": "Aucune configuration ne présente aujourd'hui un rapport rendement/risque assez lisible pour formuler une hypothèse de marché.",
+    "items": []
+  },
+  "watchlist": [
+    {"mover": "MV1", "reason": "Prévisions annuelles relevées", "refs": ["F5"]}
+  ]
+}
