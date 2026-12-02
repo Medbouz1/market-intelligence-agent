@@ -15,7 +15,7 @@ import os
 import shutil
 import sys
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from pathlib import Path
 
 from . import __version__, cli, history_series, quant, schema_v4
@@ -34,6 +34,11 @@ from .runstate import (DONE, FAILED, OK, PARTIAL, SKIPPED, WAITING, EditionLock,
 REPORT = cli.REPORT
 DEFAULT_DIRS = {"runs": "runs", "raw": "raw", "reports": "reports", "ai_calls": "ai_calls", "deliver": ""}
 EXIT = {"complete": 0, "degraded": 0, "failed": 1, "locked": 3, "waiting": 10}
+
+
+def cause(exc):
+    """Text of an error for the traces of the edition: never a local path."""
+    return (exc.strerror if isinstance(exc, OSError) else str(exc)) or type(exc).__name__
 
 
 class Waiting(Exception):
@@ -93,7 +98,7 @@ class Edition:
         self.name = day.isoformat() + "_" + cutoff.strftime("%H%M")
         self.dir = folders.runs / self.name
         self.store = RawStore(folders.raw)
-        self.lines, self._redo, self._engine, self._engine_built = [], False, None, False
+        self.lines, self.aside, self._redo, self._engine, self._engine_built = [], [], False, None, False
 
     # --- helpers ----------------------------------------------------------------------------------
 
@@ -110,11 +115,28 @@ class Edition:
                                             exchange_dir=self.file("ai"), wait=self.wait)
         return self._engine
 
+    def set_aside(self, text):
+        """Name a file of the past that cannot be read: it is left out, the edition goes on."""
+        if text not in self.aside:
+            self.aside.append(text)
+            self.lines.append("AVERTISSEMENT : " + text)
+
+    def _note(self, *texts):
+        return " ; ".join(text for text in (*texts, *self.aside) if text) or None
+
     def rows(self, snapshot):
-        return cli._load_history(snapshot, self.folders.history, self.cfg)
+        broken = []
+        rows = cli._load_history(snapshot, self.folders.history, self.cfg, unreadable=broken)
+        for text in broken:
+            self.set_aside("historique illisible, laissé de côté : " + text)
+        return rows
 
     def ledger(self, snapshot):
-        return cli._ledger_block(snapshot, (self.folders.history, self.folders.ledger), self.cfg)
+        try:
+            return cli._ledger_block(snapshot, (self.folders.history, self.folders.ledger), self.cfg)
+        except ValueError as exc:
+            self.set_aside("registre illisible, laissé de côté : " + str(exc))
+            return None
 
     def step(self, name, produce):
         """Run a stage unless it is already done; a stage run again makes every later one run again."""
@@ -128,22 +150,37 @@ class Edition:
             self.state.end(name, WAITING, note=str(exc))
             raise
         except Exception as exc:
-            self.state.end(name, FAILED, note=str(exc) or type(exc).__name__)
+            self.state.end(name, FAILED, note=cause(exc))
             raise
         self.state.end(name, status, note=note, artefacts=artefacts)
+
+    def _earlier(self, name):
+        """Files ``name`` of the runs of earlier editions, newest first."""
+        return [path for path in sorted(self.folders.runs.glob("*/run-*/" + name), reverse=True)
+                if path.parent.parent.name < self.name]
 
     def earlier_bundles(self, limit=10):
         """Bundles of the earlier editions, newest first: what was known before this one."""
         found = []
-        for path in sorted(self.folders.runs.glob("*/run-*/bundle.json"), reverse=True):
-            if path.parent.parent.name < self.name and len(found) < limit:
+        for path in self._earlier("bundle.json"):
+            if len(found) == limit:
+                break
+            try:
                 found.append(load_bundle(path))
+            except ValueError as exc:
+                self.set_aside("bundle illisible, laissé de côté : " + path.parent.parent.name + " ("
+                               + str(exc).partition(" : ")[0] + ")")
         return found
 
-    @staticmethod
-    def period_start(earlier):
-        """Cutoff of the previous edition; None (the previous business day) without any."""
-        return earlier[0]["edition"]["asof"] if earlier else None
+    def period_start(self):
+        """Cutoff of the last edition that came out; None (the previous business day) without any."""
+        for path in self._earlier("state.json"):
+            try:
+                if read_json(path).get("outcome") in ("complete", "degraded"):
+                    return load_bundle(path.with_name("bundle.json"))["edition"]["asof"]
+            except (OSError, ValueError):
+                continue
+        return None
 
     # --- stages -----------------------------------------------------------------------------------
 
@@ -164,15 +201,20 @@ class Edition:
         seed_history(bundle, self.cfg, self.folders.history, store=self.store)
         codes = {item["instrument"] for key in ("observations", "series") for item in bundle.get(key, [])
                  if item.get("instrument")}
-        rows = history_series.load_codes(sorted(codes), self.folders.history) or None
-        earlier = self.earlier_bundles()
-        snapshot = normalize(bundle, self.cfg, history=rows, store=self.store, previous_bundles=earlier,
-                             period_start=self.period_start(earlier), now=self.now())
+        broken = []
+        rows = history_series.load_codes(sorted(codes), self.folders.history, unreadable=broken) or None
+        for text in broken:
+            self.set_aside("historique illisible, laissé de côté : " + text)
+        start = self.period_start()
+        snapshot = normalize(bundle, self.cfg, history=rows, store=self.store, previous_bundles=self.earlier_bundles(),
+                             period_start=start, now=self.now())
+        if start is None:
+            snapshot["edition"]["previous_edition"] = False
         block = quant.build(bundle, snapshot, self.cfg, store=self.store, history=rows)
         if block:
             snapshot["quant"], snapshot["schema_version"] = block, "0.6"
         write_json(self.file("snapshot.data.json"), snapshot)
-        return OK, None, ["snapshot.data.json"]
+        return PARTIAL if self.aside else OK, self._note(), ["snapshot.data.json"]
 
     def extract(self):
         snapshot, bundle = read_json(self.file("snapshot.data.json")), load_bundle(self.file("bundle.json"))
@@ -180,13 +222,20 @@ class Edition:
         report = None
         if engine is not None:                     # the research dossier also holds the computed regime and spreads
             report = data_report(snapshot, self.cfg, history=self.rows(snapshot), ledger=self.ledger(snapshot))
-        result = ai_edition.extract(snapshot, bundle, self.store, engine, self.cfg, report=report)
+        problem = None
+        try:
+            result = ai_edition.extract(snapshot, bundle, self.store, engine, self.cfg, report=report)
+            if engine is not None and not result.get("pending"):
+                validate(result["snapshot"], self.cfg, stage="data")
+        except Exception as exc:       # whatever the answer of the model broke, the collected data go on without it
+            problem = "recherche abandonnée : " + cause(exc)
+            result = ai_edition.extract(snapshot, bundle, self.store, None, self.cfg)
         if result.get("pending"):
             raise Waiting(result["pending"])
         write_json(self.file("snapshot.extracted.json"), result["snapshot"])
         write_json(self.file("facts.json"), {"facts": result["facts"], "missing": result["missing"]})
-        status = SKIPPED if engine is None else PARTIAL if result["missing"] else OK
-        return status, None, ["snapshot.extracted.json", "facts.json"]
+        status = SKIPPED if engine is None else PARTIAL if result["missing"] or problem else OK
+        return status, self._note(problem), ["snapshot.extracted.json", "facts.json"]
 
     def validate_data(self):
         snapshot = read_json(self.file("snapshot.extracted.json"))
@@ -205,7 +254,12 @@ class Edition:
         snapshot, bundle = read_json(self.file("snapshot.extracted.json")), load_bundle(self.file("bundle.json"))
         facts = read_json(self.file("facts.json"))
         engine = self.engine(bundle)
-        result = ai_edition.write(snapshot, read_json(self.file("report.data.json")), facts["facts"], engine, self.cfg)
+        report, problem = read_json(self.file("report.data.json")), None
+        try:
+            result = ai_edition.write(snapshot, report, facts["facts"], engine, self.cfg)
+        except Exception as exc:
+            problem = "rédaction abandonnée : " + cause(exc)
+            result = ai_edition.write(snapshot, report, facts["facts"], None, self.cfg)
         if result.get("pending"):
             raise Waiting(result["pending"])
         snapshot = result["snapshot"]
@@ -213,7 +267,8 @@ class Edition:
             if not schema_v4.present(snapshot, entry["block"]):
                 schema_v4.mark_missing(snapshot, entry["block"], entry["reason"], entry.get("items"))
         write_json(self.file("snapshot.written.json"), snapshot)
-        return SKIPPED if engine is None else PARTIAL if result["missing"] else OK, None, ["snapshot.written.json"]
+        status = SKIPPED if engine is None else PARTIAL if result["missing"] or problem else OK
+        return status, problem, ["snapshot.written.json"]
 
     def _report(self, snapshot):
         schema_v4.finalize_mode(snapshot)
@@ -231,6 +286,9 @@ class Edition:
             # The written blocks are refused, never repaired silently: they leave the edition, with the cause.
             note = "blocs rédigés refusés : " + str(exc)
             snapshot = self._without_written_blocks(snapshot)
+            snapshot["edition"]["production"]["stages"].append(
+                {"name": "final_check", "status": PARTIAL, "started_at": self.state.stage("final_check")["started_at"],
+                 "ended_at": None, "note": note})
             report = self._report(snapshot)
         write_json(self.file("snapshot.json"), snapshot)
         write_json(self.file("report.json"), report)
@@ -267,31 +325,44 @@ class Edition:
         except Exception as exc:  # the PDF failed: JSON and text are already written and stay deliverable
             if not (out / (REPORT + ".md")).is_file():
                 raise
-            note = "PDF non produit : " + (str(exc) or type(exc).__name__)
+            note = "PDF non produit : " + cause(exc)
             self.lines.append("AVERTISSEMENT : " + note)
         files = ["report/" + p.name for p in sorted(out.iterdir()) if p.stem == REPORT]
-        self._deliver(out, note)
-        return PARTIAL if note else OK, note, files
+        problems = self._deliver(out)
+        return PARTIAL if note or problems else OK, "; ".join([note] * bool(note) + problems) or None, files
 
-    def _deliver(self, out, note):
-        targets = [self.folders.reports / self.day.isoformat()]
+    def _deliver(self, out):
+        """Copy the report to its folders; the problems in French: the edition is made, its copy can be retried."""
+        targets, problems = [self.folders.reports / self.day.isoformat()], []
         if self.folders.deliver is not None:
             targets.append(self.folders.deliver)
         for number, target in enumerate(targets):
-            target.mkdir(parents=True, exist_ok=True)
             for source in sorted(out.iterdir()):
                 if source.stem != REPORT or (number and source.suffix == ".json"):
                     continue
                 name = source.name if number == 0 else self.day.isoformat() + "_" + source.name
-                self._replace(source, target / name)
+                try:
+                    target.mkdir(parents=True, exist_ok=True)
+                    self._replace(source, target / name)
+                except OSError as exc:
+                    problems.append("livraison impossible de " + name + " : " + cause(exc))
+        self.lines += ["AVERTISSEMENT : " + text for text in problems]
+        return problems
 
     def _replace(self, source, target):
-        """Deliver a file; a different one already there is kept beside it under a numbered name."""
-        if target.is_file() and target.read_bytes() != source.read_bytes():
+        """Deliver a file; a different one already there is kept beside it under a numbered name, or keeps its own
+        name when another program holds it open: the new one then takes the numbered name."""
+        if target.is_file():
+            if target.read_bytes() == source.read_bytes():
+                return
             number = 1
-            while (kept := target.with_name("%s.v%d%s" % (target.stem, number, target.suffix))).exists():
+            while (free := target.with_name("%s.v%d%s" % (target.stem, number, target.suffix))).exists():
                 number += 1
-            target.rename(kept)
+            try:
+                target.rename(free)
+            except PermissionError:
+                target = free
+                self.lines.append("AVERTISSEMENT : fichier ouvert ailleurs, livré sous le nom " + free.name)
         shutil.copyfile(source, target)
 
     def record(self):
@@ -335,7 +406,7 @@ class Edition:
         self.state.finish(FAILED)
         text = failure_text(self.name, name, exc, self.state)
         self.file("ECHEC.md").write_text(text, encoding="utf-8")
-        self.lines.append("ÉCHEC à l'étape « " + name + " » : " + (str(exc) or type(exc).__name__))
+        self.lines.append("ÉCHEC à l'étape « " + name + " » : " + cause(exc))
         return "failed"
 
 
@@ -345,7 +416,7 @@ def failure_text(edition, stage, exc, state):
     return ("# ÉDITION EN ÉCHEC — " + edition + "\n\n"
             "Aucun rapport n'est produit : publier une édition non contrôlée serait pire que son absence.\n\n"
             "- Étape en échec : " + stage + "\n"
-            "- Cause : " + (str(exc) or type(exc).__name__) + "\n"
+            "- Cause : " + cause(exc) + "\n"
             "- Étapes réussies : " + (", ".join(done) or "aucune") + "\n")
 
 
@@ -353,10 +424,7 @@ def run_edition(day, cutoff, cfg, folders, env, *, now, force=False, use_ai=True
                 extra=None):
     """(outcome, lines, edition) of one edition, under its lock."""
     edition = Edition(day, cutoff, cfg, folders, env, now=now, use_ai=use_ai, wait=wait, fetcher=fetcher, extra=extra)
-    minutes = cfg.get("run", {}).get("max_minutes", 45)
-    with EditionLock(edition.dir, now, timedelta(minutes=minutes)) as lock:
-        if lock.stale is not None:
-            edition.lines.append("AVERTISSEMENT : verrou périmé remplacé.")
+    with EditionLock(folders.runs):                 # one edition at a time: history, ledger and raw store are shared
         outcome = edition.run(force)
     return outcome, edition.lines, edition
 
@@ -393,21 +461,25 @@ def main(argv=None):
     """0 edition finished (complete or degraded), 1 failed, 2 bad arguments, 3 another run in progress, 10 waiting for
     the session."""
     args = _parser().parse_args(argv)
-    cfg = load_config(args.config)
+    try:
+        return _main(args, load_config(args.config))
+    except EditionLocked as exc:
+        cli._say(["ARRÊT : " + str(exc)])
+        return EXIT["locked"]
+    except (OSError, ValueError) as exc:
+        cli._say(["ERREUR : " + str(exc)])
+        return 2
 
+
+def _main(args, cfg):
     def now():
         return datetime.now(PARIS)
     day = args.date or now().date()
     if edition_asof(day, args.cutoff) > now():
         cli._say(["ERREUR : l'heure d'arrêt de l'édition n'est pas encore passée."])
         return 2
-    try:
-        outcome, lines, _ = run_edition(day, args.cutoff, cfg, folders_from(cfg, args.root, os.environ), os.environ,
-                                        now=now, force=args.force, use_ai=not args.no_ai,
-                                        wait=not args.no_wait)
-    except EditionLocked as exc:
-        cli._say(["ARRÊT : " + str(exc)])
-        return EXIT["locked"]
+    outcome, lines, _ = run_edition(day, args.cutoff, cfg, folders_from(cfg, args.root, os.environ), os.environ,
+                                    now=now, force=args.force, use_ai=not args.no_ai, wait=not args.no_wait)
     cli._say(lines + ["Issue de l'édition : " + {"complete": "complète", "degraded": "dégradée",
                                                  "failed": "échec", "waiting": "en attente de l'IA"}[outcome]])
     return EXIT[outcome]

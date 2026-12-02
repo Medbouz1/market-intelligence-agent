@@ -1,8 +1,20 @@
 # Collecteur Yahoo Finance (yfinance)
 
-Autorisé par l'utilisateur le 2 décembre 2026 pour un **usage personnel**, par la bibliothèque yfinance seulement. Aucune donnée n'est versionnée ni redistribuée : magasin brut, bundles, historique et éditions restent hors de git ; les jeux de test sont fictifs. yfinance n'est ni produite ni approuvée par Yahoo. Aucune connexion, aucun compte, aucun ordre.
+**Décision du propriétaire (2 décembre 2026).** La newsletter lit Yahoo Finance par la bibliothèque yfinance, et par elle seulement, pour un **usage personnel**. Les limites de cette décision :
 
-Installation : `pip install "market-intelligence-agent[market]"`. Sans yfinance, le collecteur échoue avec un message clair et l'édition continue. Désactivation : `[yahoo] enabled = false`.
+| Limite | Application |
+|---|---|
+| aucune rediffusion | l'édition est lue par le propriétaire ; elle n'est ni vendue ni publiée |
+| licence avant toute publication commerciale | à acheter d'abord, avec droits de stockage, d'affichage et d'usage par une IA |
+| rien de Yahoo dans git | magasin brut, bundles, historique et éditions restent hors de git ; les jeux de test sont fictifs |
+| conditions de Yahoo | elles interdisent la collecte automatisée sans autorisation ([DATA_SOURCES.md](DATA_SOURCES.md) §4). yfinance n'est ni produite ni approuvée par Yahoo. Le propriétaire accepte ce risque pour un usage personnel |
+| aucun compte, aucune connexion, aucun ordre | yfinance est appelée sans identifiant |
+| pas de page ouverte | la session Claude n'ouvre jamais yahoo.com |
+| agrégateur, jamais « officiel » | une valeur Yahoo porte la classe « agrégateur » dans le rapport ; les taux souverains viennent des sources officielles |
+
+Exception connue : l'exemple figé de `equity_research/examples/` contient des données Yahoo brutes, versionnées avant cette décision. Son sort reste à décider ([DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md)).
+
+Installation : `python -m pip install -e ".[market]"`. Sans yfinance, le collecteur échoue avec un message clair et l'édition continue. Désactivation : `[yahoo] enabled = false` (activé par défaut).
 
 ## 1. Ce qui est collecté
 
@@ -10,7 +22,7 @@ Installation : `pip install "market-intelligence-agent[market]"`. Sans yfinance,
 
 | Étape | Contenu |
 |---|---|
-| Instruments | 28 instruments du tableau, une observation chacun : indices, VIX, HYG et LQD (dernière clôture), changes, DXY et bitcoin (barres de 5 minutes), matières premières et futures sur indices (contrat exact, barres de 5 minutes). UST, Bund, Gilt, JGB : sources officielles seulement. |
+| Instruments | 28 instruments configurés, une observation chacun (27 le 2 décembre 2026, sans le CSI 300) : indices, VIX, HYG et LQD (dernière clôture), changes, DXY et bitcoin (barres de 5 minutes), matières premières et futures sur indices (contrat exact, barres de 5 minutes). UST, Bund, Gilt, JGB : sources officielles seulement. |
 | Séries | 2 ans de séances pour ces instruments, 11 secteurs américains, 19 secteurs européens, 16 fonds de style ou de référence, `^STOXX`, `^VIX3M`, `^SKEW`. |
 | Panneaux | Clôtures et volumes (400 jours) des membres du S&P 500, du Nasdaq 100, du CAC 40 et de l'Euro Stoxx 50. |
 | Agenda | 95 indicateurs économiques (7 zones) avec leurs valeurs ; résultats des grandes capitalisations cotées aux États-Unis, 5 prochaines séances. |

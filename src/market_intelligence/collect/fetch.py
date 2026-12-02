@@ -112,7 +112,7 @@ def fetch(url, *, allowed_hosts, timeout_s=20, max_bytes=8_000_000, user_agent=U
                                 _headers(reply), body, datetime.now(timezone.utc))
     except urllib.error.HTTPError as exc:
         raise FetchError("réponse HTTP " + str(exc.code), _BY_CODE.get(exc.code, "failed"), exc.code) from exc
-    except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
         raise FetchError("erreur réseau : " + str(getattr(exc, "reason", None) or exc)) from exc
     if not body:
         raise FetchError("réponse vide", http_status=response.status)

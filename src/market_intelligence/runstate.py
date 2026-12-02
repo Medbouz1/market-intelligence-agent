@@ -10,10 +10,12 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import secrets
-import socket
-from datetime import datetime, timedelta
 from pathlib import Path
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 STATE = "state.json"
 LOCK = "edition.lock"
@@ -99,56 +101,46 @@ def open_run(edition_dir, edition, now, force=False):
     edition_dir = Path(edition_dir)
     existing = runs_of(edition_dir)
     if existing and not force:
-        state = RunState(existing[-1], edition, now)
-        if state.outcome != FAILED:
+        try:
+            state = RunState(existing[-1], edition, now)
+        except ValueError:                                    # unreadable state: a new run beside it
+            state = None
+        if state is not None and state.outcome != FAILED:
             return state, True
-    folder = edition_dir / ("run-%02d" % (len(existing) + 1))
+    number = max((int(path.name[4:]) for path in existing if path.name[4:].isdigit()), default=0) + 1
+    folder = edition_dir / ("run-%02d" % number)
     folder.mkdir(parents=True)
     state = RunState(folder, edition, now)
     state.save()
     return state, False
 
 
+if os.name == "nt":
+    def _lock(handle, hold):
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK if hold else msvcrt.LK_UNLCK, 1)
+else:
+    def _lock(handle, hold):
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB if hold else fcntl.LOCK_UN)
+
+
 class EditionLock:
-    """Exclusive lock file of one edition; a lock older than ``max_age`` is stale and replaced."""
+    """Exclusive lock of a folder, held by the system on an open file: a killed process leaves none."""
 
-    def __init__(self, edition_dir, now, max_age=timedelta(minutes=45)):
-        self.path, self._now, self._max_age = Path(edition_dir) / LOCK, now, max_age
-        self.stale, self._token = None, secrets.token_hex(8)
-
-    def _create(self):
-        descriptor = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-            json.dump({"pid": os.getpid(), "host": socket.gethostname(), "token": self._token,
-                       "started_at": self._now().isoformat(timespec="seconds")}, handle)
-
-    def _ours(self):
-        try:
-            return read_json(self.path).get("token") == self._token
-        except (OSError, ValueError, AttributeError):
-            return False
-
-    def _expired(self):
-        try:
-            started = datetime.fromisoformat(read_json(self.path)["started_at"])
-            return self._now() - started > self._max_age
-        except (OSError, ValueError, KeyError, TypeError):
-            return True
+    def __init__(self, folder):
+        self.path, self._handle = Path(folder) / LOCK, None
 
     def __enter__(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._handle = self.path.open("ab")
         try:
-            self._create()
-        except FileExistsError:
-            if not self._expired():
-                raise EditionLocked("une exécution de cette édition est déjà en cours ("
-                                    + self.path.name + ")") from None
-            self.stale = self.path.read_text(encoding="utf-8")
-            self.path.unlink()
-            self._create()
+            _lock(self._handle, True)
+        except OSError:
+            self._handle.close()
+            raise EditionLocked("une exécution est déjà en cours (" + self.path.name + ")") from None
         return self
 
     def __exit__(self, *exc):
-        if self._ours():
-            self.path.unlink(missing_ok=True)
+        _lock(self._handle, False)
+        self._handle.close()
         return False

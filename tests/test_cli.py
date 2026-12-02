@@ -311,6 +311,7 @@ class TestEntryPoints(unittest.TestCase):
         scripts = pyproject["project"]["scripts"]
         self.assertEqual(scripts, {"market-intelligence": "market_intelligence.cli:main",
                                    "market-intelligence-history": "market_intelligence.history:main",
+                                   "market-intelligence-equity": "market_intelligence.equity.run:main",
                                    "market-intelligence-eval": "market_intelligence.learning:main",
                                    "market-intelligence-collect": "market_intelligence.collect.run:main",
                                    "market-intelligence-run": "market_intelligence.run:main"})

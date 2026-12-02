@@ -1,22 +1,27 @@
 # Research-only integration with Alpha Lab / Quorum AI
 
-Existing AI Venture OS, Quorum AI and other projects are private and remain separate. This public project does not copy their code or connect to their repositories.
+**Status: later (owner's decision, 2 December 2026).** Nothing is connected today. Alpha Lab and Quorum AI are private, separate projects. This public repository does not copy their code and does not connect to their repositories.
 
-## JSON contract
+## What a consumer could read
 
-Generated reports/market_intelligence.json contains:
+`reports/YYYY-MM-DD/market_intelligence.json` holds one edition:
 
-- schema_version and edition.asof in an offset-aware ISO 8601 format;
-- markets with value, unit, change, status, asof and source_id;
-- summary and macro item kinds: fact, interpretation, hypothesis;
-- risks: exactly three conditional scenarios;
-- events: three upcoming entries, verified flag and sources;
-- portfolio: verified + calculated weights or inaccessible;
-- quality_warnings; synthetic; research_only=true; orders_enabled=false.
+| Field | Content |
+|---|---|
+| `schema_version`, `edition.asof` | version of the schema; cutoff in ISO 8601 with offset |
+| `edition.production` (0.4 and later) | pipeline, mode (complete or degraded), missing blocks with their cause |
+| `markets`, `markets_ext` | value, unit, type, contract, change, status, `asof`, `source_id` |
+| `quant` (0.6) | computed measures ([METHODE_QUANT.md](METHODE_QUANT.md)) |
+| `summary`, `macro` | fact, interpretation or hypothesis; category decided by the code; sources |
+| `risks`, `events` | three conditional risks and up to three main appointments; fewer, or none, in a degraded edition |
+| `portfolio` | `inaccessible` in the daily edition |
+| `quality_warnings`, `synthetic`, `research_only`, `orders_enabled` | the last two are always `true` and `false` |
+
+Raw documents and bundles stay in the local folders `raw/` and `runs/`, with their fingerprints ([DATA_CONTRACT.md](DATA_CONTRACT.md)).
 
 ## Safe data flow
 
-    Market Intelligence validated JSON
+    Validated JSON of one edition
           ↓
       Private read-only ingestion
           ↓
@@ -28,12 +33,14 @@ Generated reports/market_intelligence.json contains:
           ↓
       Human review, no order execution
 
-The Quorum consumer MUST reject synthetic=true, observations arriving after its backtest cutoff, unknown source IDs, unreconciled NAV when portfolio data matter, and any payload requesting trading action.
+The consumer must refuse: `synthetic = true`, a failed edition, an observation that arrives after its own backtest cutoff, an unknown source id, a portfolio whose value does not reconcile, and any payload that asks for a trading action.
 
-Potential research: macro surprises vs pre-release consensus, sector rotation, oil/FX/rates sensitivity, event volatility, cross-sectional dispersion. These ideas have no proven alpha unless tested out of sample after realistic costs.
+## Point in time
 
-## Données as-of et disponibilité effective : exigence supplémentaire
+The collection keeps observation, publication, retrieval and vintage times apart, and never rewrites a document. Two limits remain:
+- some publication times are known to the day only (`published_precision: "date"`);
+- Yahoo's price adjustments are those of the day of reading, so a replay of a past date can differ.
 
-La politique temporelle détaillée figure dans [Collecte automatique et vérification des sources](COLLECTE_AUTOMATISEE.md). Le contrat v0.1 ne vérifie encore que l'heure du snapshot et l'heure asof : **cela ne prouve pas l'absence de fuite temporelle** pour une publication macro ou une statistique révisée.
+A backtest must set aside any item without a proven availability date. Nothing goes directly to an order executor. Yahoo data is for personal use and is not redistributed ([YAHOO_FINANCE.md](YAHOO_FINANCE.md)).
 
-Avant d'alimenter un backtest Alpha Lab, il faudra ajouter un stockage append-only et des champs distincts pour observation, publication, récupération, disponibilité et vintage. Le consommateur de recherche devra mettre en quarantaine toute information sans date de disponibilité démontrée, et empêcher le transfert direct vers un exécuteur d'ordres.
+Possible research subjects: macro surprises, sector rotation, sensitivity to oil, currencies and rates, event volatility, dispersion between stocks. None has a proven edge until it is tested out of sample, after realistic costs.
