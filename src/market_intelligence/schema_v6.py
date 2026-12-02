@@ -128,6 +128,10 @@ def _horizons(block, where):
         if row.get("unit") not in UNITS:
             raise ValueError(path + " : unité inconnue (" + str(row.get("unit")) + ")")
         _numbers(row, HORIZON_KEYS, path)
+        if row.get("session") is not None:
+            for inner, session in _objects([row["session"]], path + ".session"):
+                _texts(session, ("date",), inner)
+                _numbers(session, ("change", "close"), inner)
         if row.get("refs") is not None and not isinstance(row["refs"], dict):
             raise ValueError(path + " : refs : objet attendu")
 

@@ -8,6 +8,7 @@ from test_ai_support import (BUNDLE_ID, Clock, TempCase, clone, config, demo_sna
                              raw_store)
 
 from market_intelligence.ai import edition
+from market_intelligence.ai.dossier import build_dossier
 from market_intelligence.ai.engine import build_engine
 from market_intelligence.ai.taskdefs import WRITING, load_task
 from market_intelligence.engine import data_report
@@ -21,6 +22,37 @@ FACT = {"text": "Le Conseil relève son taux directeur de 25 points de base, à 
 EVENT = {"title": "Réunion de politique monétaire", "date": "2026-12-09", "time": "14:15", "zone_time": "Europe/Paris",
          "impact": "taux courts", "zone": "Zone euro", "importance": "high", "document": "D1",
          "extract": "The next meeting is on 9 December 2026 at 14:15 CET."}
+
+
+class SessionOfTheDayBeforeTest(unittest.TestCase):
+    """A market shown at its price of the morning also carries the session that ended the day before."""
+
+    def dossier(self, change):
+        snapshot = demo_snapshot()
+        row = next(r for r in snapshot["quant"]["horizons"] if r["instrument"] == "S&P 500")
+        row["session"] = {"date": "2026-11-30", "close": 60.0, "change": change, "reference_date": "2026-11-27"}
+        return build_dossier(snapshot, data_report(snapshot, config()), [], config())
+
+    def entry(self, dossier):
+        return next(e for e in dossier.of("market") if e.data["code"] == "S&P 500")
+
+    def names(self, dossier):
+        return {name for names, _sign in dossier.signs() for name in names}
+
+    def test_the_direction_is_in_words_and_the_figure_is_reserved(self):
+        entry = self.entry(self.dossier(4.81))
+        self.assertEqual(entry.view["seance_precedente"], "hausse (lundi 30 novembre)")
+        self.assertEqual(entry.levels["seance_precedente"].replace("\xa0", " "), "+4,81 %")
+        self.assertNotIn("4,81", str(entry.view))
+
+    def test_two_opposite_directions_leave_the_text_free(self):
+        shown = self.entry(self.dossier(0.0)).data["sign"]
+        self.assertIn(shown, (1, -1))
+        self.assertIn("s&p 500", self.names(self.dossier(4.81 * shown)))
+        self.assertNotIn("s&p 500", self.names(self.dossier(-4.81 * shown)))
+
+    def test_an_unreadable_session_is_left_out(self):
+        self.assertNotIn("seance_precedente", self.entry(self.dossier(None)).view)
 
 
 class NoAITest(unittest.TestCase):
