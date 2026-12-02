@@ -128,7 +128,7 @@ Une tâche planifiée de l'application Claude lance la commande ([consigne](../d
 4. **Rédaction (`write_edition`, étape 6).** Tous les blocs, à partir du dossier seul, sans ouvrir de page.
 5. **Ce que le code ne peut pas vérifier.** Il ne détient pas la page lue par la session : seul l'extrait est archivé. Quatre règles compensent :
    - une source « officielle » n'est admise que sur un hôte de `official_hosts` ; ailleurs, elle est traitée comme de la presse ;
-   - un document sans date, publié après l'arrêt ou venu d'un site interdit est refusé ;
+   - un document sans date, daté du jour de l'arrêt sans heure, publié après l'arrêt, venu d'un site interdit, mal formé ou au même identifiant qu'un autre est refusé ;
    - un document lu en résumé ne prouve rien ;
    - chaque chiffre d'un fait figure dans son extrait.
 6. **Réparations.** Un bloc refusé est redemandé par `<clé>.repair1`, puis `.repair2`, avec les erreurs, pour les seuls blocs en cause. Une réparation moins bonne que la réponse précédente est ignorée. Pour la recherche, une seule réparation de fond : si aucun fait n'est accepté, ou si les refus dépassent un tiers des faits proposés. Ensuite, ce qui est prouvé est gardé et le reste manque avec sa cause.
