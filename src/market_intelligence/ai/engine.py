@@ -146,6 +146,8 @@ def build_engine(cfg, env, *, journal_dir, bundle_id=None, now=None, exchange_di
     for name, reason in unusable.items():
         LOG.info("Fournisseur IA %s inutilisable : %s", name, reason)
     if not usable:
+        LOG.warning("IA activée mais sans fournisseur utilisable : %s",
+                    " ; ".join(name + " : " + reason for name, reason in unusable.items()))
         return None
     journal = CallJournal(journal_dir, clock=clock, bundle_id=bundle_id, secrets=_secrets(cfg, env))
     budget = Budget(conf.get("budget") or {}, journal, clock=clock)

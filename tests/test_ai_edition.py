@@ -1,6 +1,7 @@
 """The two stages without AI, and with an API provider replayed: extraction, dossier, writing, missing blocks."""
 import json
 import unittest
+from unittest import mock
 
 from test_ai_extraction import build as archived
 from test_ai_support import (BUNDLE_ID, Clock, TempCase, clone, config, demo_snapshot, finished, load, needs_jsonschema,
@@ -42,13 +43,22 @@ class NoAITest(unittest.TestCase):
         self.snapshot["edition"]["production"]["missing"] = [{"block": "events", "reason": "source_unavailable"}]
         self.assertEqual(edition.extract(self.snapshot, {}, None, None, self.cfg)["missing"], [])
 
+    def test_without_jsonschema_no_answer_can_be_controlled_and_the_log_says_so(self):
+        cfg = config({"ai": {"providers": {"session": {"enabled": True}}}})
+        with mock.patch("importlib.util.find_spec", return_value=None), \
+                self.assertLogs("market_intelligence.ai.engine", "WARNING") as logs:
+            self.assertIsNone(build_engine(cfg, {}, journal_dir="unused", exchange_dir="unused"))
+        self.assertIn("jsonschema", logs.output[0])
+
     def test_disabled_ai_or_no_usable_provider_gives_no_engine(self):
         import tempfile
         with tempfile.TemporaryDirectory() as folder:
             self.assertIsNone(build_engine(config({"ai": {"enabled": False}}), {}, journal_dir=folder))
-            self.assertIsNone(build_engine(config(), {}, journal_dir=folder), "no provider enabled")
-            cfg = config({"ai": {"providers": {"anthropic": {"enabled": True}}}})
-            self.assertIsNone(build_engine(cfg, {}, journal_dir=folder), "no key")
+            with self.assertLogs("market_intelligence.ai.engine", "WARNING") as logs:
+                self.assertIsNone(build_engine(config(), {}, journal_dir=folder), "no provider enabled")
+                cfg = config({"ai": {"providers": {"anthropic": {"enabled": True}}}})
+                self.assertIsNone(build_engine(cfg, {}, journal_dir=folder), "no key")
+            self.assertIn("désactivé dans la configuration", logs.output[0])
             self.assertIsNone(build_engine({}, {}, journal_dir=folder), "no [ai] section")
 
 

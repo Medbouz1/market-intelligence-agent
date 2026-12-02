@@ -113,7 +113,8 @@ class ResearchOrderTest(SessionCase):
     def test_the_provider_needs_the_exchange_directory(self):
         status = {s["name"]: s for s in provider_status(self.cfg, {})}
         self.assertIn("dossier d'échange", status["session"]["reason"])
-        self.assertIsNone(build_engine(self.cfg, {}, journal_dir=self.dir / "j", now=self.clock))
+        with self.assertLogs("market_intelligence.ai.engine", "WARNING"):
+            self.assertIsNone(build_engine(self.cfg, {}, journal_dir=self.dir / "j", now=self.clock))
 
 
 @needs_jsonschema

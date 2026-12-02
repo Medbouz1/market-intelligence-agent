@@ -72,7 +72,10 @@ def unusable_reason(name, table, env, *, exchange_dir=None):
     sdk = _SDK.get(adapter)
     if sdk and importlib.util.find_spec(sdk) is None:
         return "bibliothèque " + sdk + " absente (pip install \"market-intelligence-agent[ai]\")"
-    return _missing_key(table, env)
+    reason = _missing_key(table, env)
+    if reason is None and importlib.util.find_spec("jsonschema") is None:          # no answer could be controlled
+        return "bibliothèque jsonschema absente (pip install \"jsonschema>=4\")"
+    return reason
 
 
 def create(name, table, env, *, exchange_dir=None, wait=True, clock=None):
