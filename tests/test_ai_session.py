@@ -45,7 +45,7 @@ class SessionCase(TempCase):
                 "completed_at": "2026-12-01T08:21:00+01:00", "output": output} | wrapper
         path = self.run_dir / "answers" / (name + ".json")
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
+        path.write_text(json.dumps(body), encoding="utf-8")
 
     def researched(self):
         """The extraction stage completed with the fictitious research."""
@@ -139,6 +139,28 @@ class ResearchAnswerTest(SessionCase):
         texts = json.dumps(self.extract(), ensure_ascii=False)
         self.assertNotIn("sources proches", texts)
         self.assertNotIn("4,2 %", texts)
+
+    def test_a_malformed_document_or_log_entry_is_refused_alone(self):
+        facts = len(self.researched()["facts"])
+        self.snapshot["edition"]["period_start"] = "2026-11-30T07:00:00+01:00"          # another input, another order
+        key, answer = self.extract()["pending"][0], load("research_answer.json")
+        documents = [{"url": "https://"}, {"url": "https://[www.site.example]/a"}, {"title": "Titre \ud800 illisible"},
+                     {"published_at": "0001-01-01T00:00:00+14:00"}, {"published_at": "9999-12-31T23:30:00+00:00"}]
+        entries = [{"url": "https://"}, {"url": "https://[recherche] taux"}, {"note": "\udfff"},
+                   {"at": "0001-01-01T00:00:00+14:00"}, {"at": "9999-12-31T23:30:00+00:00"}]
+        answer["documents"] += [answer["documents"][0] | bad | {"id": "D9%d" % n} for n, bad in enumerate(documents)]
+        kept = len(answer["log"])
+        answer["log"] += [answer["log"][0] | bad for bad in entries]
+        self.answer(key, answer)
+        self.answer(self.extract()["pending"][0], answer)          # many refusals: one repair, then what is proven
+        result = self.extract()
+        self.assertEqual((result["pending"], len(result["facts"])), ([], facts))
+        details = {r["element"]: r["detail"] for r in self.journal("rejection")}
+        for n, word in enumerate(("adresse", "adresse", "illisible", "hors limites", "hors limites")):
+            self.assertIn(word, details["document D9%d" % n])
+        for n, word in enumerate(("adresse", "adresse", "illisible", "heure invalide", "heure invalide"), kept + 1):
+            self.assertIn(word, details["journal, entrée %d" % n])
+        data_report(result["snapshot"], self.cfg)
 
     def test_extracts_are_archived_in_the_raw_store(self):
         result = self.researched()

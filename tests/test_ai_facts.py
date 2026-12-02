@@ -131,6 +131,9 @@ class SourceTest(unittest.TestCase):
         self.assertIn("après l'arrêt", source_error(source(published_at="2026-12-02", published_precision="date",
                                                            retrieved_at="2026-12-02T09:00:00+01:00"), CUTOFF, CFG))
         self.assertIn("sans date", source_error(source(published_at=None, published_precision="unknown"), CUTOFF, CFG))
+        day = dict(published_precision="date", retrieved_at="2026-12-01T09:00:00+01:00")
+        self.assertIsNone(source_error(source(published_at="2026-11-30", **day), CUTOFF, CFG))
+        self.assertIn("jour de l'arrêt", source_error(source(published_at="2026-12-01", **day), CUTOFF, CFG))
         self.assertIn("avant sa publication", source_error(source(retrieved_at="2026-11-30T10:00:00+01:00"), CUTOFF, CFG))
         self.assertIn("agence", source_error(source(origin="Reuters", title="Bloomberg - Titre"), CUTOFF, CFG))
 
@@ -169,6 +172,13 @@ class ResearchTest(unittest.TestCase):
         details = self.details()
         self.assertIn("après l'arrêt", details["document D1"])
         self.assertIn("futur", details["document D2"])
+
+    def test_documents_that_share_an_id_are_all_refused(self):
+        self.answer["documents"].append(self.document("D1") | {"url": "https://autre.example/b"})
+        found = self.read()
+        self.assertNotIn("D1", found.documents)
+        self.assertEqual([r["detail"] for r in found.rejections if r["element"] == "document D1"],
+                         ["identifiant en double"] * 2)
 
     def test_an_official_kind_is_only_trusted_on_a_configured_host(self):
         self.document("D3")["url"] = "https://blog.example/compte-rendu"

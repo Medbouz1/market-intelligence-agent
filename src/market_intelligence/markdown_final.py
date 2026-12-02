@@ -87,7 +87,8 @@ def _surprise(row):
 def _headlines(out, v):
     out.h("### Communiqués officiels")
     out.table(("Publié (Paris)", "Organisme", "Communiqué", "Source"), [
-        (h["when_text"], h["publisher"], _badge(h) + h["title"] + (" (" + h["lang"] + ")" if h["lang"] else ""),
+        (h["when_text"], h["publisher"], _badge(h) + h["title"].translate({ord(c): "\\" + c for c in "\\<>[]!*`"})
+         + (" (" + h["lang"] + ")" if h["lang"] else ""),
          "[[%d]](%s)" % (h["number"], h["url"]) if h["number"] and h["url"] else None) for h in v["headlines"]])
     more = v["headlines_more"]
     _note(out, "Et %s dans market_intelligence.json (headlines)." % _others(more) if more else None, HEADLINES_NOTE)

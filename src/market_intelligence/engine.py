@@ -25,6 +25,10 @@ def parse_time(value):
         raise ValueError("Horodatage ISO 8601 invalide : " + str(value)) from exc
     if dt.tzinfo is None or dt.utcoffset() is None:
         raise ValueError("Fuseau horaire absent : " + str(value))
+    try:
+        dt.astimezone(PARIS)                    # a time of year 1 or 9999 may have none
+    except OverflowError as exc:
+        raise ValueError("Horodatage hors limites : " + str(value)) from exc
     return dt
 
 

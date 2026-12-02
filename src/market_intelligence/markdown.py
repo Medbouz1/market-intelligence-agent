@@ -559,7 +559,8 @@ def _sources(out, v):
     for group in v["sources"]:
         out.h("#### " + group["group"])
         for s in group["items"]:
-            head = ("**%s** — [%s](%s)" % (s["org"], s["title"], s["url"]) if s["title"]
+            head = ("**%s** — [%s](%s)" % (s["org"], s["title"].translate({ord(c): "\\" + c for c in "\\<>[]!*`"}), s["url"])
+                    if s["title"]
                     else "[**%s**](%s)" % (s["org"], s["url"]))
             origin = "origine : " + s["origin"] if s["origin"] else None
             number = "[%d] " % s["number"] if s["number"] else ""

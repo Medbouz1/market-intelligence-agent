@@ -20,6 +20,14 @@ TINY = {"%": 0.01, "pb": 1}      # below this a published move is probably in th
 MAX_MORNING, MAX_WATCHLIST, MAX_AGENDA = 6, 6, 5
 DIAGNOSTIC_LONG, KEY_EVENT_LONG = 650, 400
 
+_THE = (r"(?:\w+ment )?(?:l'|(?:les?|la|ce|cet|cette|ces|un|une|des?|son|sa|ses|leurs?|notre|nos|votre|vos|toute?) )?"
+        r"(?:\w+ )?")
+_HELD = r"(?:eviter|conserver|garder|fuir|delaisser)"
+_RATED = r"\b(?:releve|rehausse|abaisse|degrade|maintient|initie|confirme|reitere)\w*"
+_RATING = (r"(?:l')?(?:achat|vente|neutre|conserver|renforcer|alleger|(?:sur|sous)-?ponderation|(?:sur|sous)-?performance"
+           r"|buy|sell|hold|neutral|(?:out|under)perform|(?:over|under|equal[- ])weight)\b")
+_PRICE = r"(?:[$€£]|\d[\d., ]*(?:dollars?|euros?|points?|livres?|francs?|yens?|[$€£]))"
+# Infinitives, imperatives and broker wordings only: what the markets do (« les fonds réduisent leur exposition ») passes.
 _ADVICE = [re.compile(p) for p in (
     r"\b(acheter|achetez|achetons|achete|vendre|vendez|vendons|vends)\b",
     r"\ba l'achat\b",
@@ -28,6 +36,31 @@ _ADVICE = [re.compile(p) for p in (
     r"\bbuy\b(?![- ]?(back|side))",
     r"\bsell\b(?![- ]?(off|side))",
     r"\brecommand\w*",
+    # an action on an exposure, a position, a security, a portfolio
+    r"\b(?:eviter|reduire|diminuer|limiter|augmenter|accroitre|conserver|garder|maintenir|prendre) " + _THE + r"expositions?\b",
+    r"\b(?:reduire|diminuer|augmenter|accroitre) " + _THE + r"positions?\b",
+    r"\b(?:eviter|conserver|garder) (?:les|ces|des) (?:\w+ )?valeurs\b",
+    r"\beviter (?:les?|la|ces?|cette|un|des) (?:\w+ )?(?:titres?|valeur)\b",
+    r"\b(?:valeurs?|titres?|actions?|secteurs?)(?:(?: \w+){0,3} (?:est|sont|restent?|parait|paraissent))? a " + _HELD + r"\b",
+    r"\b(?:conserver|garder|mettre|reduire|merite\w*)\b[^.;:]{0,40}\b(?:en|dans (?:l[ea]s?|un|son|leurs?|votre|vos)) portefeuilles?\b",
+    r"\bsortir (?:du|des|de la|de ce|de cette|de ces|d'une?) (?:\w+ )?(?:valeurs?|titres?|positions?)\b",
+    r"\b(?:se|vous|nous) (?:re)?positionner\b|\bse (?:re)?placer sur\b|\b(?:rester|se tenir) a l'ecart\b",
+    r"\bs'exposer (?:a|aux?) (?:l'|les? |la )?(?:\w+ )?"
+    r"(?:valeurs?|titres?|actions?|obligations?|secteurs?|or|dollar|petrole|dette|credit)\b",
+    r"\b(?:evit|gard|conserv|sort|reduis|expos|(?:re)?positionn|rest|profit|mis|prefer|entr|plac|pren)ez\b",
+    # a moment, an opportunity
+    r"\b(?:mieux vaut|vaut mieux|mieux vaudrait|vaudrait mieux)\b(?! que\b)|\binvestisseurs? (?:ont|auraient) tout interet\b",
+    r"\bmoment\b(?: \w+){0,3} (?:opportun|ideal|propice) pour\b",
+    r"\b(?:achat|vente|position)s?\b[^.;:]{0,50}\b(?:opportune?s?|judicieu\w+)\b",
+    r"\b(?:points?|opportunites?) d'achat\b|\bopportunites? de vente\b|\bsurveiller\b[^.;:]{0,30}\bpour (?:un achat|une vente)\b",
+    r"\binvestors? (?:should|ought to|may want to)\b|\b(?:buying|selling) opportunit(?:y|ies)\b|\btop picks?\b",
+    # a rating, a target
+    r"\b(?:up|down)graded? (?:\w+ ){0,3}to " + _RATING + r"|\b(?:out|under)perform\b",
+    r"\b(?:de |d')" + _RATING + " a " + _RATING + "|" + _RATED + " (?:a|en) " + _RATING,
+    r"(?:" + _RATED + r"|\bpasse\w*)(?: \w+){0,4} (?:titre|valeur|action|conseil|opinion|note)s?(?: \w+){0,4} (?:a|en) " + _RATING,
+    _RATED + r" son (?:opinion|conseil)\b(?! d[e'])",
+    r"\bobjectif (?:sur [^.;:]{1,30} )?(?:(?:releve|porte|abaisse|rehausse|ramene|fixe)\w* )?(?:de \d[\d.,]* )?a " + _PRICE,
+    r"\btarget (?:raised|cut|lifted|lowered) to\b|\b(?:rais|cut|lift|lower)\w* (?:its |their |the )?target to\b",
 )]
 
 

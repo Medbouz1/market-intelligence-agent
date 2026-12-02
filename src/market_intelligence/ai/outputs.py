@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass, field
 
 MAX_ERRORS, MAX_ERROR = 5, 200
+UNREADABLE = "\ufffd"                           # a lone surrogate, which no file can hold, is read as this character
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$")
 _UNSUPPORTED = ("minLength", "maxLength", "minItems", "maxItems", "minimum", "maximum", "uniqueItems", "pattern",
                 "format", "$schema", "title")
@@ -42,8 +43,9 @@ def _json_text(raw):
 
 
 def load_json(text):
-    """JSON value of a text without NaN nor Infinity; ValueError otherwise."""
-    return json.loads(text, parse_constant=_reject_constant)
+    """JSON value of a text without NaN nor Infinity (ValueError otherwise), its lone surrogates ``UNREADABLE``."""
+    value = json.loads(text, parse_constant=_reject_constant)
+    return json.loads(json.dumps(value, ensure_ascii=False).encode("utf-8", "surrogatepass").decode("utf-8", "replace"))
 
 
 def _resolve(schema, root):
