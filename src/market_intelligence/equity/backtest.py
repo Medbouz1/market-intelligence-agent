@@ -11,8 +11,8 @@ from .maths import cagr, stdev
 from .technical import sma_series
 
 COST = 0.0010                             # per side, on the change of exposure
-RULES = {"hold": "Conserver", "trend": "Moyennes 50 / 200", "trend_vol": "Au-dessus de la moyenne 200, exposition "
-         "réduite de moitié quand la volatilité est élevée"}
+RULES = {"hold": "Conserver", "trend": "Moyennes 50 / 200",
+         "trend_vol": "Au-dessus de la moyenne 200, moitié quand la volatilité est élevée"}
 MINIMUM = 756
 
 
@@ -45,17 +45,13 @@ def signal(rule, closes):
 
 def simulate(rows, exposure, start=0):
     """Daily returns of a rule from ``start``: [(date, return, position, turnover)]."""
-    out = []
-    for i in range(max(start, 1), len(rows)):
-        now = exposure[i - 1]
-        before = exposure[i - 2] if i >= 2 and i - 1 >= start else 0.0
-        if i == max(start, 1):
-            before = 0.0
+    out, first = [], max(start, 1)
+    for i in range(first, len(rows)):
+        now, before = exposure[i - 1], exposure[i - 2] if i > first else 0.0
         night = rows[i]["open"] / rows[i - 1]["close"] - 1
         day = rows[i]["close"] / rows[i]["open"] - 1
         turnover = abs(now - before)
-        value = (1 + before * night) * (1 + now * day) - 1 - turnover * COST
-        out.append((rows[i]["date"], value, now, turnover))
+        out.append((rows[i]["date"], (1 + before * night) * (1 + now * day) - 1 - turnover * COST, now, turnover))
     return out
 
 
