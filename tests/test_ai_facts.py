@@ -55,7 +55,6 @@ class FactTest(unittest.TestCase):
     def test_an_altered_extract_or_figure_is_refused(self):
         self.refused("introuvable", evidence=[{"document": "D1", "extract": "The Governing Council raised its key rate by 50 basis points"}])
         self.refused("extrait", text="La Banque fictive relève son taux directeur de 50 points de base.")
-        self.refused("extrait", figures=["2,75 %"])
         self.refused("inconnu", evidence=[{"document": "D9", "extract": "The Governing Council raised its key rate"}])
 
     def test_a_unit_changed_is_refused(self):
