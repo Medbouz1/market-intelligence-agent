@@ -108,4 +108,4 @@ def risk_free(currency, asof, cfg, store, *, history_dir=None, fetcher=fetch, fa
         raise RateMissing("taux sans risque " + instrument + " indisponible : " + " ; ".join(reasons))
     if used != currency:
         found["note"] = "taux en " + used + " utilisé pour un titre coté en " + currency
-    return found | {"currency": used, "erp": table["erp"], "terminal_growth": table["terminal_growth"]}
+    return found | {"currency": used}

@@ -101,7 +101,8 @@ def estimates(revenue=None, eps=None, trend=None, revisions=None):
 
 def rate(value=0.04):
     return {"instrument": "UST 10Y", "value": value, "date": "2030-01-09", "source": "U.S. Department of the Treasury",
-            "kind": "official", "document": None, "note": None, "currency": "USD", "erp": 0.05, "terminal_growth": 0.02}
+            "kind": "official", "document": None, "note": None, "currency": "USD", "market_return": 0.085, "tax": 0.25,
+            "growth_cap": 0.03}
 
 
 def dataset(own=None, *, kind="standard", peers=(), est=None, benchmark=None, etf=None, earnings=(), dividends=(),

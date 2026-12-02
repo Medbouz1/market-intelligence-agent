@@ -21,6 +21,7 @@ INCOME = {
     "tax": ("Tax Provision",),
     "tax_rate": ("Tax Rate For Calcs",),
     "net_income": ("Net Income Common Stockholders", "Net Income"),
+    "minority_income": ("Minority Interests",),
     "normalized_income": ("Normalized Income",),
     "unusual": ("Total Unusual Items",),
     "shares_diluted": ("Diluted Average Shares",),

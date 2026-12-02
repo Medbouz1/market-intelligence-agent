@@ -268,7 +268,7 @@ class RateTests(unittest.TestCase):
         found = rates.risk_free("USD", NOW, self.cfg, store, history_dir=self.root, fetcher=broken,
                                 fallback=lambda ticker: ("2030-01-09", 4.5))
         self.assertAlmostEqual(found["value"], 0.045)
-        self.assertEqual((found["kind"], found["erp"]), ("aggregator", 0.045))
+        self.assertEqual((found["kind"], found["currency"]), ("aggregator", "USD"))
         with self.assertRaises(rates.RateMissing):
             rates.risk_free("EUR", NOW, self.cfg, store, history_dir=self.root, fetcher=broken)
 

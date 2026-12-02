@@ -148,8 +148,7 @@ def _rate(builder, folder, currency, zone, cfg):
     rows, _note = completed(rows, session_of(zone, cfg), builder.asof, builder.now())
     return {"instrument": table["rate"], "value": rows[-1]["close"] / 100.0, "date": rows[-1]["date"],
             "source": "Yahoo Finance (" + ticker + ")", "document": None, "kind": "aggregator",
-            "note": "taux du dossier figé", "currency": used, "erp": table["erp"],
-            "terminal_growth": table["terminal_growth"]}
+            "note": "taux du dossier figé", "currency": used}
 
 
 def collect(path, cfg, store, *, sector_etf=None):

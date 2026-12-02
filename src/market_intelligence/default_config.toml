@@ -1651,35 +1651,41 @@ bank = ["banks-diversified", "banks-regional", "mortgage-finance"]
 insurer = ["insurance-diversified", "insurance-life", "insurance-property-casualty", "insurance-reinsurance", "insurance-specialty"]
 financial = ["capital-markets", "credit-services", "financial-conglomerates"]
 reit_prefix = "reit-"
+financial_equity_share = 0.20          # société financière aux fonds propres supérieurs à 20 % de l'actif : cas général
 
-# Taux sans risque, prime de risque actions et croissance à long terme par devise de cotation. Le taux vient de
-# l'historique de la newsletter, sinon du collecteur officiel, sinon (dollar) de ^TNX. Les primes et les
-# croissances sont des HYPOTHÈSES de la méthode : inflation visée et croissance réelle modeste ; la prime est plus
-# forte en euro parce que le Bund est moins rémunéré que la moyenne des emprunts d'État de la zone.
+# Taux sans risque, rendement attendu du marché, impôt normatif et plafond de la croissance à long terme par devise de
+# cotation. Le taux vient de l'historique de la newsletter, sinon du collecteur officiel, sinon (dollar) de ^TNX.
+# HYPOTHÈSES de la méthode : le rendement attendu du marché à long terme (rendement réel des actions sur très longue
+# période, plus 2 % d'inflation), dont la prime de risque est déduite : rendement attendu − taux du jour, avec un
+# plancher (capm.erp_min) ; la croissance à long terme = taux à dix ans − terminal_growth_gap, plafonnée.
 [equity.currencies.USD]
 rate = "UST 10Y"
 collector = "ust_par_yield"
 fallback = "^TNX"
-erp = 0.045
-terminal_growth = 0.025
+market_return = 0.085
+growth_cap = 0.035
+tax = 0.21                             # impôt normatif, atteint à l'horizon
 
 [equity.currencies.EUR]
 rate = "Bund 10Y"
 collector = "bundesbank"
-erp = 0.055
-terminal_growth = 0.020
+market_return = 0.080
+growth_cap = 0.030
+tax = 0.25
 
 [equity.currencies.GBP]
 rate = "Gilt 10Y"
 collector = "boe_gilts"
-erp = 0.050
-terminal_growth = 0.020
+market_return = 0.085
+growth_cap = 0.035
+tax = 0.25
 
 [equity.currencies.JPY]
 rate = "JGB 10Y"
 collector = "mof_jgb"
-erp = 0.060
-terminal_growth = 0.010
+market_return = 0.065
+growth_cap = 0.015
+tax = 0.30
 
 # Devise sans taux officiel collecté : celui de « proxy », signalé, la confiance baisse.
 [equity.currencies.CHF]
@@ -1706,3 +1712,228 @@ consensus_base_warning = 0.05
 consensus_base_shift = 0.03            # écart au-delà duquel on cherche un décalage d'exercice
 stale_statement_days = 220
 thin_consensus = 3                     # moins d'analystes : consensus mince
+
+# Coût du capital (MEDAF). Bêta hebdomadaire sur 5 ans contre l'indice de référence ; bêta retenu = moyenne du bêta de
+# Blume du titre (poids × brut + 1 − poids) et du bêta du fonds sectoriel. Dette : intérêts / dette moyenne, bornés.
+[equity.capm]
+erp_min = 0.030                        # prime de risque actions, plancher
+beta_years = 5
+beta_min_weeks = 104
+blume_weight = 0.67
+beta_min = 0.50
+beta_max = 2.00
+beta_default = 1.00
+debt_spread_min = 0.005
+debt_spread_max = 0.040
+debt_spread_default = 0.015
+debt_weight_max = 0.40
+tax_min = 0.10
+tax_max = 0.35
+tax_default = 0.25
+
+# Scénarios par règle (dix exercices). Croissance : consensus, puis retour vers la croissance à long terme, d'autant
+# plus rapide que l'écart est grand : part conservée = bas + (haut − bas) × exp(−écart / échelle). Marge : dernier
+# exercice, plus la moitié de ce que le consensus implique, puis droite vers la marge de long terme.
+[equity.scenarios]
+horizon = 10
+thin_consensus = 3                     # moins d'analystes : moyenne ± thin_consensus_offset à la place des bornes
+thin_consensus_offset = 0.03
+consensus_gap_max = 0.25               # écart maximal d'une borne du consensus à sa moyenne
+persistence_low = 0.35
+persistence_high = 0.80
+persistence_scale = 0.15
+growth_floor = -0.35
+growth_sigma_min = 0.03
+growth_sigma_max = 0.30
+growth_sigma_default = 0.06
+margin_min_years = 3
+margin_history_weight = 0.50           # part de l'écart entre la marge actuelle et la médiane du titre qui se résorbe
+margin_floor = 0.02                    # médiane plus basse : marge de long terme des pairs, sinon méthode écartée
+margin_sigma_min = 0.010
+margin_sigma_max = 0.100
+margin_sigma_share = 0.25              # dispersion de marge : au plus 25 % de la marge de long terme
+implied_margin_weight = 0.50
+implied_margin_min = 0.80
+implied_margin_max = 1.25
+conversion_default = 0.75
+conversion_min = 0.30
+conversion_max = 1.00
+new_capital_excess_cap = 0.20          # excès de rentabilité du capital neuf sur le coût du capital, au plus
+terminal_growth_gap = 0.010            # croissance à long terme = taux à dix ans − 1 point (prime de terme), plafonnée
+terminal_growth_step = 0.005           # Bear et Bull : ± 0,5 point
+no_consensus_weight = 0.50
+no_consensus_cap = 0.15
+sensitivity_wacc = [-0.010, -0.005, 0.0, 0.005, 0.010]
+sensitivity_growth = [-0.010, -0.005, 0.0, 0.005, 0.010]
+
+[equity.scenarios.probabilities]
+bear = 0.25
+base = 0.50
+bull = 0.25
+
+# Décalage de la part conservée, choc du premier exercice non couvert (en écarts-types de la croissance passée), part
+# de l'excès de rentabilité gardée par le capital neuf.
+[equity.scenarios.persistence_shift]
+bear = -0.10
+base = 0.0
+bull = 0.10
+
+[equity.scenarios.growth_shock]
+bear = -1.0
+base = 0.0
+bull = 0.0
+
+[equity.scenarios.new_capital_excess]
+bear = 0.0
+base = 0.5
+bull = 1.0
+
+# Résultat résiduel (banques, assureurs, sociétés financières à bilan).
+[equity.residual]
+fallback = true                        # remplace les flux quand leur conversion n'est pas mesurable
+horizon = 10
+payout_min = 0.0
+payout_max = 0.95
+payout_default = 0.50
+roe_sigma_min = 0.010
+roe_sigma_max = 0.050
+roe_sigma_default = 0.020
+sensitivity_ke = [-0.010, -0.005, 0.0, 0.005, 0.010]
+sensitivity_persistence = [-0.20, -0.10, 0.0, 0.10, 0.20]
+
+[equity.residual.persistence]          # part de l'excès de ROE conservée d'une année sur l'autre
+bear = 0.65
+base = 0.80
+bull = 0.90
+
+[equity.residual.roe_shock]            # premier exercice non couvert, en écarts-types du ROE passé
+bear = -1.0
+base = 0.0
+bull = 0.5
+
+# Valeur relative : multiples du titre contre la médiane des pairs et contre sa propre médiane. Chaque rapport est
+# borné ; gap_weight est la part de l'écart tenue pour une anomalie (le reste : croissance, risque, qualité).
+[equity.relative]
+min_peers = 3
+max_multiple = 200
+ratio_cap = 2.0
+gap_weight = 0.50
+own_years = 5
+own_min_sessions = 250
+eps_scale_tolerance = 2.5
+dispersion_min = 0.05
+dispersion_max = 0.30
+dispersion_default = 0.15
+dispersion_loss = 0.35
+
+# Poids de la valeur intrinsèque quand les deux méthodes s'appliquent (plus faible quand le résultat résiduel remplace
+# des flux non mesurables). Valeur intrinsèque centrale ramenée entre intrinsic_min et intrinsic_max fois le cours :
+# au-delà, l'écart dit plus du modèle que du marché ; la borne atteinte est imprimée et baisse la confiance.
+[equity.weights]
+intrinsic = 0.50
+intrinsic_fallback = 0.25
+intrinsic_min = 0.50
+intrinsic_max = 2.00
+
+# Signes de dégradation : seuils (variation relative, points, niveau). Un chiffre absent donne « inconnu ».
+[equity.signals]
+revenue = -0.02                        # variation du chiffre d'affaires sur un an
+margin = -0.02                         # points de marge opérationnelle
+conversion_level = 0.80                # flux d'exploitation / résultat net : signe seulement sous ce niveau
+conversion_drop = -0.10                # et au moins cet écart à la médiane du titre
+receivables = 0.15
+inventory = 0.20
+leverage_level = 1.50                  # dette nette / EBITDA : signe seulement au-dessus de ce niveau
+leverage_rise = 0.75
+dilution = 0.03
+revisions = -0.05                      # consensus de bénéfice de l'exercice suivant sur 90 jours
+roe = -0.02
+solvency = -0.07
+
+# Scores de 0 à 10 : [chiffre qui vaut 0, chiffre qui vaut 10, poids].
+[equity.scores.quality]
+roic_spread = [-0.05, 0.20, 2.0]
+margin_peers = [-0.15, 0.15, 1.0]
+conversion = [0.50, 1.20, 1.0]
+accruals = [0.12, 0.00, 1.0]
+margin_stability = [0.10, 0.01, 1.0]
+dilution = [0.05, -0.02, 0.5]
+stock_pay = [0.15, 0.00, 0.5]
+roe_spread = [-0.06, 0.06, 2.0]
+roa = [0.000, 0.015, 1.0]
+roe_stability = [0.06, 0.01, 1.0]
+
+[equity.scores.growth]
+revenue_history = [-0.02, 0.20, 1.0]
+revenue_last = [-0.05, 0.25, 1.0]
+revenue_expected = [-0.02, 0.20, 1.5]
+eps_expected = [-0.05, 0.25, 1.5]
+income_history = [-0.05, 0.25, 0.5]
+revisions = [-0.10, 0.10, 1.0]
+
+[equity.scores.valuation]
+fair_gap = [-0.40, 0.40, 2.0]
+pe_peers = [0.60, 1.60, 1.0]
+own_percentile = [1.00, 0.00, 1.0]
+implied_return = [-0.06, 0.06, 1.0]
+fcf_yield = [-0.04, 0.03, 0.5]
+implied_roe = [0.04, -0.04, 1.0]
+
+[equity.scores.balance]
+net_debt = [4.5, -0.5, 2.0]
+coverage = [1.5, 15.0, 1.0]
+current = [0.6, 2.0, 0.5]
+equity_assets = [0.10, 0.60, 0.5]
+fcf_margin = [-0.05, 0.20, 1.0]
+equity_assets_bank = [0.025, 0.090, 1.0]
+capital_ratio = [0.09, 0.17, 1.0]
+equity_growth = [-0.05, 0.08, 1.0]
+
+[equity.scores.momentum]
+trend = [0.0, 4.0, 1.5]
+momentum = [-0.30, 0.40, 1.0]
+vs_market = [-0.30, 0.30, 1.0]
+vs_sector = [-0.15, 0.15, 0.5]
+gap_200 = [-0.25, 0.25, 0.5]
+revision_balance = [-1.0, 1.0, 0.5]
+
+[equity.scores.risk]
+volatility = [0.65, 0.15, 1.5]
+beta = [2.0, 0.6, 1.0]
+drawdown = [-0.70, -0.15, 1.0]
+shortfall = [0.070, 0.015, 0.5]
+reaction = [0.100, 0.015, 0.5]
+width = [1.50, 0.20, 1.0]
+liquidity = [6.0, 7.7, 0.5]            # logarithme décimal : 1 million par jour vaut 0, 50 millions valent 10
+
+# Règle de notation. Achat (vente) : rendement attendu au moins excess_return au-dessus (en dessous) du coût des fonds
+# propres ET cours sous la borne basse (au-dessus de la borne haute) de la fourchette de juste valeur. Rendement
+# attendu = (1 + Ke) × (1 + convergence × (juste valeur / cours − 1)) − 1.
+[equity.rating]
+excess_return = 0.05
+convergence = 0.50                     # part de l'écart à la juste valeur qui se résorbe en douze mois (hypothèse)
+quality_min = 4.0                      # portes d'un achat
+balance_min = 3.0
+gate_coverage = 0.50
+deterioration_max = 3                  # à partir de ce nombre de signes, pas d'achat
+deterioration_sell = 4                 # à partir de ce nombre, vente si le cours n'est pas sous la juste valeur centrale
+risk_min = 2.0
+turmoil_volatility = 0.60              # volatilité 60 séances : au moins ce niveau et turmoil_ratio × sa médiane de 3 ans
+turmoil_ratio = 1.6
+leverage_max = 5.0
+coverage_min = 1.5
+sell_quality = 5.0                     # confirmation d'une vente : une condition au moins
+sell_signs = 2
+sell_momentum = 4.0
+hysteresis_days = 365                  # une note précédente est gardée tant que le cours reste dans la marge
+hysteresis_excess = 0.03
+hysteresis_price = 0.05
+disagreement = 1.25                    # points de doute : rapport entre les deux méthodes (1 point, 2 points)
+disagreement_strong = 1.60
+terminal_share = 0.75
+wide_range = 1.00
+coverage_doubt = 0.70
+near_level = 0.03
+doubt_checks = ["market_value", "currency", "estimate_currency", "rate", "statement_age", "history", "analysts", "peers"]
+confidence_high = 1                    # points de doute au plus pour « élevée », « moyenne » ; au-delà « faible »
+confidence_medium = 3

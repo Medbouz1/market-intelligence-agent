@@ -12,7 +12,7 @@ from ..series import closed_at, load_ohlcv
 from . import bundle as bd
 from . import documents as docs
 from .lines import BALANCE, CASHFLOW, INCOME, merge, periods
-from .universe import days_between, epoch_day, major, settings
+from .universe import currency_table, days_between, epoch_day, major, settings
 
 
 @dataclass
@@ -183,14 +183,17 @@ def load(bundle, store, cfg):
         raise ValueError("Titre " + ticker + " : aucun cours archivé")
     actions = [row for row in reader.rows(ticker, "actions") if row["date"] <= company.prices[-1]["date"]]
     peers = [_company(reader, symbol, fx, full=False) for symbol in (bundle.get("peers") or {}).get("tickers") or []]
-    benchmark = bundle.get("benchmark") or {}
+    benchmark, rate = bundle.get("benchmark") or {}, bundle.get("rate")
+    if rate:
+        table = currency_table(rate["currency"], cfg)[0]
+        rate = rate | {key: table[key] for key in ("market_return", "tax", "growth_cap")}
     return Dataset(
         company=company, asof=reader.asof, mode=bundle["mode"], region=bundle["region"], kind=bundle["kind"],
         peers=peers, peers_origin=(bundle.get("peers") or {}).get("origin") or "", benchmark=_market(reader, benchmark),
         benchmark_label=benchmark.get("label") or "", sector_etf=_market(reader, bundle.get("sector_etf")),
         estimates=_estimates(reader, ticker), earnings=reader.rows(ticker, "earnings_dates"),
         dividends=[{"date": a["date"], "value": a["value"] * company.scale} for a in actions if a["kind"] == "dividend"],
-        splits=[a for a in actions if a["kind"] == "split"], rate=bundle.get("rate"), fx=fx,
+        splits=[a for a in actions if a["kind"] == "split"], rate=rate, fx=fx,
         missing=list(bundle["missing"]), bundle=bundle)
 
 
