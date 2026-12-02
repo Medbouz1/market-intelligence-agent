@@ -104,6 +104,24 @@ class DiagramTests(unittest.TestCase):
             self.assertGreaterEqual(lowest, -1e-6, name)
 
 
+class ShareTests(unittest.TestCase):
+    def amounts(self, name):
+        flow = diagram(name) | {"currency": "USD", "basis": "year", "end": "2029-12-31", "segments": None}
+        spec = sections._flow({"income_flow": flow, "checks": []})[0][1][0]
+        return spec["unit"], {node["id"]: node["amount"].replace("\xa0", " ") for node in spec["nodes"]}
+
+    def test_every_amount_has_its_share_of_the_revenue(self):
+        unit, found = self.amounts("standard")
+        self.assertIn("part du poste « Chiffre d'affaires »", unit)
+        self.assertTrue(found["gross"].endswith(" · 40 %") and found["tax"].endswith(" · 5,0 %"), found)
+        self.assertNotIn("%", found["revenue"])
+
+    def test_after_a_loss_the_share_is_that_of_what_was_spent(self):
+        unit, found = self.amounts("loss")
+        self.assertIn("part du poste « Total dépensé »", unit)
+        self.assertTrue(found["net"].endswith(" · 26 %") and found["revenue"].endswith(" · 71 %"), found)
+
+
 class SegmentTests(unittest.TestCase):
     def split(self, *texts):
         flow = diagram("standard") | {"segments": None}

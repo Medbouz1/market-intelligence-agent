@@ -77,10 +77,13 @@ def _flow(report):
     flow = report["income_flow"]
     if not flow:
         return [("note", "Compte de résultat en flux non dessiné : chiffre d'affaires ou résultat net absent des tableaux de Yahoo.")]
-    cur, nodes = flow["currency"], []
+    cur, nodes, whole = flow["currency"], [], "total" if flow["layout"] == "two_sides" else "revenue"
+    total = next(node for node in flow["nodes"] if node["id"] == whole)
     for node in flow["nodes"]:
+        share = node["value"] / total["value"]
+        part = "" if node is total else " · " + t.pct(share, 0 if share >= 0.1 else 1)
         points = None if node["growth"] is None else round(100 * node["growth"])
-        nodes.append(node | {"amount": t.billions(node["value"], cur, 2), "change": t.DASH if points is None else
+        nodes.append(node | {"amount": t.billions(node["value"], cur, 2) + part, "change": t.DASH if points is None else
                              ("▲ " if points > 0 else "▼ " if points < 0 else "") + t.pct(points / 100, 0, points != 0)})
     note = ("Largeur des bandes proportionnelle au montant, variation sur un an. « (solde) » : différence de deux lignes publiées. "
             "Montants sous 0,2 % du chiffre d'affaires non dessinés.")
@@ -92,7 +95,7 @@ def _flow(report):
     if any(c["id"] == "trailing_revenue" and c["status"] != "ok" for c in report["checks"]):
         note += " Chiffre d'affaires de Yahoo à lire avec prudence (voir les contrôles)."
     return [("charts", [{"kind": "flow", "title": "Le compte de résultat en flux : " + t.period(flow),
-                         "unit": "Yahoo, " + cur, "nodes": nodes, "links": flow["links"]}]), ("note", note)]
+                         "unit": "Yahoo, " + cur + " ; % après le montant : part du poste « " + total["label"] + " »", "nodes": nodes, "links": flow["links"]}]), ("note", note)]
 
 
 def accounts(report):
