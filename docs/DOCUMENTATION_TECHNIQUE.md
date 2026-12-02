@@ -25,8 +25,8 @@ Quand le code s'écarte du contrat cible, l'écart est signalé ici (« État ac
 COLLECTE (IA, recherche web)       research/D/snapshot.json + research_log.md   (hors git)
    │   gabarit : tools/new_research_workspace.py
    ▼
-VALIDATION                         engine.validate → schema_v2.validate_v2 → schema_v3.validate_v3
-   │                               (provenance + contrôles des modules)
+VALIDATION                         engine.validate → schema_v2 → schema_v3 → schema_v4
+   │                               (provenance + contrôles des modules ; 0.4 : production, mode dégradé)
    ▼
 ANALYSE                            engine.build_report : provenance et bloc analytics
    │                               (provenance, crossasset, macro, scenarios, sectors, technicals, portfolio_intel)
@@ -40,21 +40,21 @@ GÉNÉRATION                         view.build_view → markdown.render_markdow
 | Étage | Entrée | Sortie | Modules |
 |---|---|---|---|
 | Collecte | pages web publiques, lues par l'IA | snapshot JSON, journal de recherche | aucun code de collecte ; `tools/new_research_workspace.py` crée les gabarits |
-| Validation | snapshot | avertissements, ou `ValueError` | `engine.py`, `schema_v2.py`, `schema_v3.py`, `provenance.py`, contrôles de `macro.py`, `crossasset.py`, `scenarios.py`, `sectors.py`, `learning.py`, `portfolio_intel.py` |
+| Validation | snapshot | avertissements, ou `ValueError` | `engine.py`, `schema_v2.py`, `schema_v3.py`, `schema_v4.py`, `provenance.py`, contrôles de `macro.py`, `crossasset.py`, `scenarios.py`, `sectors.py`, `learning.py`, `portfolio_intel.py` |
 | Analyse | snapshot validé, historique et bloc du registre fournis par la CLI | rapport (dict) avec `provenance` et `analytics` | `engine.py`, `provenance.py`, `crossasset.py`, `macro.py`, `scenarios.py`, `sectors.py`, `technicals.py`, `portfolio_intel.py` |
-| Génération | rapport | modèle de présentation, Markdown, PDF | `view.py`, `markdown.py`, `pdf.py`, `pdf_widgets.py`, `fmt.py`, `fonts.py` |
-| Évaluation | rapport d'une édition réelle 0.3 | lignes d'historique, anticipations, résolutions, scores | `history.py`, `learning.py` |
+| Génération | rapport | modèle de présentation, Markdown, PDF | `view.py`, `view_production.py`, `markdown.py`, `pdf.py`, `pdf_production.py`, `pdf_widgets.py`, `fmt.py`, `fonts.py` |
+| Évaluation | rapport d'une édition réelle (0.3 et suivantes) | lignes d'historique, anticipations, résolutions, scores | `history.py`, `learning.py` |
 
 ### Déroulé d'une exécution de `market-intelligence`
 
 1. Lecture du snapshot (JSON illisible : statut 1).
 2. Refus d'une édition fictive (`synthetic: true`) sans `--allow-synthetic` : statut 2.
 3. Chargement de la configuration (`config.load_config`, `--config` ou `MI_CONFIG`).
-4. Édition 0.3 seulement : lecture de l'historique des instruments de l'édition (si le dossier existe) et calcul du bloc du registre : anticipations échues, scores, hypothèses (si le dossier du registre existe).
+4. Édition 0.3 et suivantes : lecture de l'historique des instruments de l'édition (si le dossier existe) et calcul du bloc du registre (`learning.block`) **à l'heure d'arrêt de l'édition** : anticipations échues, scores, hypothèses (si le dossier du registre existe).
 5. `engine.build_report` : validation, puis provenance et bloc `analytics`. Fonction pure : aucune lecture de fichier.
 6. Pose de `generated_at` (heure de Paris, à la seconde) et de `code_version` (`market_intelligence.__version__`).
 7. Écriture de `market_intelligence.json`, puis `.md`, puis `.pdf`.
-8. Édition réelle (`synthetic: false`) au schéma 0.3, sans `--no-record` : ajout à l'historique (`history.append_from_report`), puis au registre (`learning.record`, `learning.record_resolutions`).
+8. Édition réelle (`synthetic: false`) au schéma 0.3 ou suivant, qui n'est pas en échec, sans `--no-record` : ajout à l'historique (`history.append_from_report`), puis au registre (`learning.record`, `learning.record_resolutions`).
 
 Une édition invalide n'écrit rien. Les rapports sont écrits avant l'enregistrement : si l'enregistrement échoue (par exemple une résolution qui vise une anticipation absente du registre), la CLI sort en statut 1 alors que les rapports existent déjà, et une partie de l'historique a pu être ajoutée. Une nouvelle exécution reste idempotente.
 
@@ -77,9 +77,10 @@ Les signatures ci-dessous sont celles du code. Les fonctions dont le nom commenc
 
 | Module | Rôle | API publique |
 |---|---|---|
-| `engine.py` | règles 0.1, routage des versions, rapport | `engine.validate(data, cfg=None)` → avertissements ; `engine.parse_time(value)` (ISO 8601 avec fuseau obligatoire) ; constantes `engine.MARKETS`, `engine.STATES`, `engine.KINDS`, `engine.SCHEMA_VERSIONS`, `engine.V03_KEYS`, `engine.ANALYTICS_KEYS` |
-| `schema_v2.py` | règles 0.2 : page 1, variations numériques, « un chiffre, une seule place » | `schema_v2.validate_v2(data, sources, cutoff)`, `schema_v2.find_advice(text)` (garde anti-recommandation commune) ; `schema_v2.SOURCE_KINDS` |
-| `schema_v3.py` | orchestration des règles 0.3 | `schema_v3.validate_v3(data, sources, cutoff, cfg=None)` ; `schema_v3.MODULE_CHECKS` (liste ordonnée de couples bloc, contrôle) ; `schema_v3.RISK_TEXTS`, `schema_v3.EVENT_TEXTS` |
+| `engine.py` | règles 0.1, routage des versions, rapport | `engine.validate(data, cfg=None, stage="full")` → avertissements (`stage="data"` : données seules, étape ④) ; `engine.at_least(version, minimum)` ; `engine.parse_time(value)` (ISO 8601 avec fuseau obligatoire) ; constantes `engine.MARKETS`, `engine.STATES`, `engine.KINDS`, `engine.SCHEMA_VERSIONS`, `engine.V03_KEYS`, `engine.ANALYTICS_KEYS`, `engine.DATA_ANALYTICS_KEYS`, `engine.REPORT_KEYS` |
+| `schema_v2.py` | règles 0.2 : page 1, variations numériques, « un chiffre, une seule place » | `schema_v2.validate_v2(data, sources, cutoff, relaxed=frozenset())`, `schema_v2.find_advice(text)` (garde anti-recommandation commune) ; `schema_v2.SOURCE_KINDS` |
+| `schema_v4.py` | règles 0.4 et 0.5 (§4.16) : production, mode dégradé, documents, collecteurs, communiqués, catégories, extraction | contrôles : `schema_v4.check_structure(data, cfg=None, stage="full")`, `schema_v4.validate_v4(data, sources, cutoff, cfg=None, stage="full")` ; écriture par la chaîne : `schema_v4.mark_missing(snapshot, block, reason, items=None)`, `schema_v4.finalize_mode(snapshot)`, `schema_v4.settle_categories(snapshot, cfg=None)` ; décision : `schema_v4.decide_category(item, sources, cfg=None)` ; constantes `schema_v4.WRITTEN_BLOCKS`, `schema_v4.DATA_BLOCKS`, `schema_v4.REASONS`, `schema_v4.CATEGORIES`, `schema_v4.STAGES` |
+| `schema_v3.py` | orchestration des règles 0.3 | `schema_v3.validate_v3(data, sources, cutoff, cfg=None, citing=None)` ; `schema_v3.MODULE_CHECKS` (liste ordonnée de couples bloc, contrôle) ; `schema_v3.RISK_TEXTS`, `schema_v3.EVENT_TEXTS` |
 | `provenance.py` | origines, indépendance, vérification, confiance, point-in-time | contrôles : `provenance.check_edition(edition, cutoff)`, `provenance.check_sources(data, cutoff, cfg)`, `provenance.check_collection_log(edition)`, `provenance.check_observation(item, spec, sources, cutoff, cfg, where)`, `provenance.check_point_in_time(data, sources, cutoff)` ; calculs : `provenance.origin_of(source, cfg)`, `provenance.independent_origins(source_ids, sources, cfg)`, `provenance.evidence_origins(item, sources, cfg, unit=None)`, `provenance.agrees(a, b, unit, cfg)`, `provenance.change_agrees(a, b, unit, cfg)`, `provenance.confidence(item, sources, cfg)`, `provenance.data_class(item, sources)`, `provenance.describe(item, sources, cfg)`, `provenance.time_alignment(items)`, `provenance.value_in_extract(value, extract)`, `provenance.organisation(source)` |
 
 Chaque contrôle de `schema_v3.MODULE_CHECKS` a la signature `(data, sources, cutoff, cfg)` et lève `ValueError` ou rend des avertissements. Ordre : `releases` (`macro.check_releases`), `cross_asset` (`crossasset.check_readings`), `scenarios` (adaptateur transitoire, voir §4.11), `sectors` (adaptateur de `sectors.check_sectors`), `opportunities` (`sectors.check_opportunities`), `resolutions` (`learning.check_resolutions`), `portfolio` (`portfolio_intel.check_portfolio`).
@@ -89,17 +90,17 @@ Chaque contrôle de `schema_v3.MODULE_CHECKS` a la signature `(data, sources, cu
 | Module | Rôle | API publique |
 |---|---|---|
 | `macro.py` | publications, surprises | `macro.check_releases(data, sources, cutoff, cfg)`, `macro.surprise(release)`, `macro.change_vs_previous(release)`, `macro.release_rows(releases)` ; `macro.CALCULATED` |
-| `crossasset.py` | marchés étendus, écarts, régime, co-mouvements, lectures | `crossasset.check_markets_ext(data, sources, cutoff, cfg)`, `crossasset.check_readings(data, sources, cutoff=None, cfg=None)`, `crossasset.all_markets(report)`, `crossasset.coverage(data, cfg)`, `crossasset.signs(markets_by_code, cfg)`, `crossasset.derived(markets_by_code, cfg)`, `crossasset.regime(markets_by_code, cfg)`, `crossasset.comovements(markets_by_code, cfg, history=None, cutoff=None)`, `crossasset.correlation(xs, ys)` ; `crossasset.REGIME_NOTE`, `crossasset.COMOVEMENT_NOTE`, `crossasset.READING_KINDS` |
+| `crossasset.py` | marchés étendus, écarts, régime, co-mouvements, lectures | `crossasset.check_markets_ext(data, sources, cutoff, cfg)`, `crossasset.check_readings(data, sources, cutoff=None, cfg=None)`, `crossasset.all_markets(report)`, `crossasset.coverage(data, cfg)`, `crossasset.signs(markets_by_code, cfg)`, `crossasset.derived(markets_by_code, cfg)`, `crossasset.regime(markets_by_code, cfg, strict=False)`, `crossasset.comovements(markets_by_code, cfg, history=None, cutoff=None, strict=False)`, `crossasset.correlation(xs, ys)` ; `crossasset.REGIME_NOTE`, `crossasset.COMOVEMENT_NOTE`, `crossasset.READING_KINDS` |
 | `scenarios.py` | trois trajectoires, probabilités | `scenarios.check_scenarios(data, sources, cutoff, cfg)`, `scenarios.scenario_view(risk, schema_version)`, `scenarios.most_likely(risk, schema_version)` ; `scenarios.KEYS`, `scenarios.LABELS`, `scenarios.MIN_RATIONALE`, `scenarios.NO_PROBABILITY_NOTE`, `scenarios.LEGACY_NOTE` |
 | `sectors.py` | secteurs, hypothèses de marché | `sectors.check_sectors(data, sources, cfg)`, `sectors.check_opportunities(data, sources, cutoff, cfg)`, `sectors.sectors_view(data)`, `sectors.opportunities_view(data, cfg=None)` ; `sectors.OPPORTUNITY_LABEL`, `sectors.NO_RECOMMENDATION`, `sectors.NATURES`, `sectors.MOVES` |
 | `technicals.py` | indicateurs en fonctions pures (dernier point, sans regarder le futur) | `technicals.sma(xs, n)`, `technicals.ema(xs, n)`, `technicals.rsi(xs, n=14)` (Wilder), `technicals.macd(xs, fast=12, slow=26, signal=9)`, `technicals.atr(highs, lows, closes, n=14)`, `technicals.hist_vol(xs, n=20, kind='price', unit=None)`, `technicals.momentum(xs, n=20, kind='price', unit=None)`, `technicals.relative_strength(a, b, n=20)`, `technicals.support_resistance(xs, window=20)`, `technicals.drawdown(xs)`, `technicals.technical_summary(rows, kind, cfg, until=None)` ; `technicals.KINDS`, `technicals.MAX_GAP_DAYS`, `technicals.MAX_MEDIAN_GAP_DAYS` |
 | `portfolio_intel.py` | relevé fourni, conversions, expositions | `portfolio_intel.check_portfolio(data, sources, cutoff, cfg)`, `portfolio_intel.check_portfolio_v3(data, cutoff, cfg=None)`, `portfolio_intel.convert(amount, currency, base, fx_rates)`, `portfolio_intel.exposures(portfolio, fx_rates, *, cutoff=None, sources=None, cfg=None)`, `portfolio_intel.scenario_links(portfolio, risks)` ; `portfolio_intel.REGISTERS` |
-| `engine.py` | assemblage du rapport | `engine.build_report(data, cfg=None, history=None, ledger=None)`, `engine.portfolio_analysis(p)` |
+| `engine.py` | assemblage du rapport | `engine.build_report(data, cfg=None, history=None, ledger=None)` (rapport final), `engine.data_report(snapshot, cfg=None, history=None, ledger=None)` (étape ⑤ : données seules, mêmes fonctions), `engine.portfolio_analysis(p)` |
 
 Contenu des calculs :
 - `crossasset.derived` : chaque écart `[[derived]]` dont les deux valeurs existent ; deux rendements en % donnent des points de base ; `gap_hours` et `aligned` (tolérance `[time] alignment_tolerance_hours`).
-- `crossasset.regime` : première règle `[[regime.rules]]` vérifiée sur les signes affichés (seuil de chaque instrument), « Indéterminé » sous `[regime] min_inputs` entrées connues, sinon `default_label`.
-- `crossasset.comovements` : pour chaque `[[comovements]]`, `match` (oui, partiel, non, indéterminé), `concomitance` (écart d'heures des instruments qui ont bougé) et `statistics` : corrélation des variations quotidiennes de chaque instrument avec le premier listé, sur l'historique connu au cutoff et depuis la dernière rupture, publiée seulement à partir de `[history.min_points] correlation` intervalles communs.
+- `crossasset.regime` : première règle `[[regime.rules]]` vérifiée sur les signes affichés (seuil de chaque instrument), « Indéterminé » sous `[regime] min_inputs` entrées connues, sinon `default_label`. `strict` (0.4 et suivantes) : une règle qui cite un instrument non collecté, ou sans variation, ne peut pas être lue ; sauf si une règle précédente est vérifiée, le régime est « Indéterminé », et `rule` nomme les instruments manquants. En 0.3, rien ne change.
+- `crossasset.comovements` (`strict` : « indéterminé » dès qu'un instrument attendu n'est pas collecté ou n'a pas de variation) : pour chaque `[[comovements]]`, `match` (oui, partiel, non, indéterminé), `concomitance` (écart d'heures des instruments qui ont bougé) et `statistics` : corrélation des variations quotidiennes de chaque instrument avec le premier listé, sur l'historique connu au cutoff et depuis la dernière rupture, publiée seulement à partir de `[history.min_points] correlation` intervalles communs.
 - `macro.surprise` et `macro.change_vs_previous` : différences calculées sur les valeurs arrondies à `decimals` (arrondi au plus proche, moitié vers le haut), pour que l'écart affiché corresponde aux chiffres affichés.
 - `provenance.confidence` : élevée (source officielle à l'heure exacte ou conventionnelle, ou deux origines indépendantes concordantes), faible (estimée, non vérifiée, contradictoire, lue en résumé, ou agrégateur seul à l'heure estimée), moyenne sinon ; avec ses raisons.
 
@@ -108,14 +109,22 @@ Contenu des calculs :
 | Module | Rôle | API publique |
 |---|---|---|
 | `view.py` | modèle de présentation commun au texte et au PDF | `view.build_view(report, cfg=None)` ; `view.PART_TITLES`, `view.PART_BLOCKS`, `view.TILE_ROWS`, `view.ASSET_CLASSES`, `view.MISSING_SCENARIOS`, `view.NO_LEDGER`, `view.NO_TECHNICALS`, `view.NO_OPPORTUNITY` |
+| `view_production.py` | ce que 0.4 et 0.5 ajoutent au modèle : bandeau dégradé, causes, communiqués, catégories, production, échec | `view_production.degraded(report)`, `view_production.missing_lines(report, cfg)`, `view_production.headlines(report, sources, numbers, cfg)`, `view_production.production_lines(report)`, `view_production.failure(report, cfg)` ; libellés `BLOCK_LABELS`, `REASON_TEXTS`, `REASON_SHORT`, `CATEGORY_LABELS` |
 | `markdown.py` | version texte en six parties | `markdown.render_markdown(report, cfg=None)` ; `markdown.RENDER` (bloc → fonction de rendu) |
 | `pdf.py` | PDF A4 en six parties | `pdf.render_pdf(report, output, fonts=None, cfg=None)` → `{pages, sections}` (première page de chaque partie), `pdf.dashboard_overflows(layout)` ; `pdf.SECTIONS` (titres des parties), `pdf.RENDER` (bloc → méthode de rendu) |
+| `pdf_production.py` | blocs PDF de 0.4 et 0.5 (mixin de `pdf._Builder`) | `pdf_production.ProductionBlocks` |
 | `pdf_widgets.py` | éléments vectoriels du PDF | tuiles avec pastille de confiance, pastilles de la météo, barres, frise (`Tiles`, `Chips`, `Bars`, `Timeline`) |
 | `fonts.py` | polices : Segoe UI (Windows), DejaVu Sans (Linux, CI), sinon Helvetica | `fonts.register_fonts(candidates=None)`, `fonts.safe_text(text, fonts)` |
 
 `view.build_view` rend chaque bloc sous sa clé et `parts` : la liste des six parties `{number, title, blocks}`, où `blocks` ne contient que les blocs qui ont des données. Un bloc indisponible est omis sans titre vide. Le texte et le PDF parcourent tous deux `parts`, pour toutes les versions du snapshot.
 
 PDF : la partie 1 occupe la page 1 (bandeau avec données arrêtées, fenêtre de collecte et heure de génération ; mise en page plus dense si nécessaire) ; `pdf.dashboard_overflows` signale un débordement et la CLI avertit. Les parties 2 à 6 commencent sur une nouvelle page s'il reste moins de `[report] part_break_min_space_mm`. Les barres ne portent aucun chiffre ; un niveau de marché n'est imprimé qu'une fois (tuiles pour les 12, tableau étendu pour `markets_ext`).
+
+**Éditions dégradées (0.4).** Bandeau « ÉDITION DÉGRADÉE » en page 1 (et rappel en tête des pages suivantes), une ligne qui nomme les blocs absents, liste complète par cause en tête de « Limites des données ». Une tuile non collectée écrit « Non collecté » et sa cause courte. Aucun titre vide : un bloc absent disparaît ; la partie 2 suit la partie 1 sans saut de page forcé ; les instruments non collectés, les co-mouvements illisibles et les bases de comparaison communes sont dits une seule fois. `pdf.render_pdf` mesure aussi `overflow` (la partie 1 d'une édition dégradée tient-elle en page 1).
+
+**Édition en échec (0.4).** Une seule page : étape et cause de l'échec, autres étapes, blocs absents, sources en échec. Aucun tableau de marché.
+
+**Catégories (0.5).** Pastille colorée et mot (« Établi », « Attribué », « Non réalisé ») devant l'élément ; la légende est écrite une fois. Un élément `rumour` n'est jamais rendu, ni repris dans le JSON du rapport.
 
 La CLI transmet la configuration chargée (`--config`, sinon `MI_CONFIG`, sinon celle livrée) à la validation, à l'analyse et aux deux rendus (`render_markdown(report, cfg=…)`, `render_pdf(report, sortie, cfg=…)`). Appelés sans `cfg`, les rendus lisent `config.get_config()`.
 
@@ -126,7 +135,7 @@ Mise en page : les 12 tuiles forment trois lignes de quatre (Actions ; Taux ; Ch
 | Module | Rôle | API publique |
 |---|---|---|
 | `history.py` | historique local, import CSV, ruptures | `history.load(code, directory)`, `history.append_from_report(report, directory, allow_synthetic=False)`, `history.import_csv(code, path, directory, origin='user_csv', unit=None)`, `history.since_break(rows)`, `history.until(rows, day)`, `history.file_for(code, directory)`, `history.directory_from(cfg, override=None)`, `history.main(argv=None)` ; `history.COLUMNS`, `history.ORIGINS`, `history.BREAK_FIELDS`, `history.STORED_STATUSES` |
-| `learning.py` | registre, résolutions, scores, rendement hypothétique | `learning.forecast_id(day_iso, risk_index, key)`, `learning.hypothesis_id(day_iso, index)`, `learning.group_of(fid)`, `learning.forecasts_from_report(report)`, `learning.hypotheses_from_report(report)`, `learning.record(report, directory, allow_synthetic=False)`, `learning.check_resolutions(data, sources, cutoff, cfg=None)`, `learning.record_resolutions(report, directory, allow_synthetic=False)`, `learning.due(directory, day)`, `learning.score(directory, cfg)`, `learning.evaluate_hypotheses(directory, history_directory, cfg, day, loader=None)`, `learning.main(argv=None)` ; `learning.OUTCOMES`, `learning.FORECASTS`, `learning.HYPOTHESES`, `learning.RESOLUTIONS` |
+| `learning.py` | registre, résolutions, scores, rendement hypothétique | `learning.forecast_id(day_iso, risk_index, key)`, `learning.hypothesis_id(day_iso, index)`, `learning.group_of(fid)`, `learning.forecasts_from_report(report)`, `learning.hypotheses_from_report(report)`, `learning.record(report, directory, allow_synthetic=False)`, `learning.check_resolutions(data, sources, cutoff, cfg=None)`, `learning.record_resolutions(report, directory, allow_synthetic=False)`, `learning.due(directory, day, asof=None)`, `learning.score(directory, cfg, asof=None)`, `learning.evaluate_hypotheses(directory, history_directory, cfg, day, loader=None, asof=None)`, `learning.block(directory, history_directory, cfg, asof)` (bloc d'une édition, à son heure d'arrêt), `learning.main(argv=None)` ; `learning.OUTCOMES`, `learning.FORECASTS`, `learning.HYPOTHESES`, `learning.RESOLUTIONS` |
 | `cli.py` | ligne de commande | `cli.main(argv=None)` |
 
 ### 3.6 Outil de gabarit (`tools/new_research_workspace.py`)
@@ -144,10 +153,12 @@ Légende : **B** = bloquant (`ValueError`), **A** = avertissement, **—** = fac
 
 | Règle | Type |
 |---|---|
-| `schema_version` ∈ « 0.1 », « 0.2 », « 0.3 » ; absent = 0.1 | B |
+| `schema_version` ∈ « 0.1 », « 0.2 », « 0.3 », « 0.4 », « 0.5 » ; absent = 0.1. Chaque version est un sur-ensemble de la précédente (`engine.at_least`) | B |
 | Bloc 0.2 (`diagnostic`, `key_event`, `watchlist`, `morning`, `agenda`, `cross_signal`, variations numériques) sans `schema_version` | B |
 | Bloc 0.3 (`markets_ext`, `releases`, `sectors`, `opportunities`, `cross_asset`, `resolutions`, `fx_rates`) ou `risks[].scenarios` hors 0.3 | B |
-| Les règles 0.1 s'appliquent à toutes les versions, les règles 0.2 en 0.2 et 0.3, les règles 0.3 en 0.3 | — |
+| Blocs 0.5 (`edition.production.ai`, `extraction`, `category`) en 0.4 | B |
+| Les règles d'une version s'appliquent à cette version et aux suivantes | — |
+| `stage="data"` : réservé à 0.3 et suivantes ; les blocs écrits (`schema_v4.WRITTEN_BLOCKS`) sont ignorés | B |
 
 Rétrocompatibilité : une édition 0.1 ou 0.2 se valide et se rend toujours ; `analytics` vaut `None` et `provenance` `{}` avant 0.3.
 
@@ -232,6 +243,7 @@ Règles propres à `markets_ext` (`crossasset.check_markets_ext`) : liste (B) ; 
 | Source publiée après le cutoff et citée par un bloc « fort » (tout bloc sauf `events`, `agenda`, `key_event` et les publications à venir) | B |
 | Même source citée seulement par le calendrier, ou non citée | A |
 | Source citée par un bloc fort sans date de publication, ou publiée le jour du cutoff avec une date seule | A |
+| Communiqué (`headlines`, 0.4) daté : le contrôle porte sur sa propre publication, car le flux qui le contient change après l'arrêt. Sa source publiée après le cutoff, si rien d'autre ne la cite | A |
 
 Un bloc ajouté plus tard est couvert d'office : toute clé `source_id` ou `source_ids`, à toute profondeur, compte comme citation.
 
@@ -354,9 +366,11 @@ Avec un portefeuille `inaccessible`, `fx_rates` est accepté et sans effet.
 
 ### 4.15 Rapport produit (`market_intelligence.json`)
 
-Clés : `schema_version`, `edition`, `synthetic`, `sources`, `summary`, `markets`, `macro`, `risks`, `events`, `portfolio` (résultat de `engine.portfolio_analysis`), `quality_warnings`, `diagnostic`, `key_event`, `cross_signal`, `morning`, `watchlist`, `agenda`, `research_only` (toujours `true`), `orders_enabled` (toujours `false`), les sept clés 0.3 (`{}` ou `[]` si absentes), `provenance`, `analytics`, puis `generated_at` et `code_version` posés par la CLI.
+Clés : `schema_version`, `edition`, `synthetic`, `sources`, `summary`, `markets`, `macro`, `risks`, `events`, `portfolio` (résultat de `engine.portfolio_analysis`), `quality_warnings`, `diagnostic`, `key_event`, `cross_signal`, `morning`, `watchlist`, `agenda`, `research_only` (toujours `true`), `orders_enabled` (toujours `false`), les sept clés 0.3 (`{}` ou `[]` si absentes), `provenance`, `analytics`, `headlines` (0.4 et suivantes), puis `generated_at` et `code_version` posés par la CLI. Une édition en échec ne porte que son bloc `edition` : aucune donnée refusée n'est reprise.
 
-`analytics` (0.3 seulement, sinon `None`), dans l'ordre de `engine.ANALYTICS_KEYS` :
+`engine.data_report` (étape ⑤) rend les clés de données (`markets`, `markets_ext`, `releases`, `headlines`, `events`, `agenda`, `sources`, `portfolio`, `provenance`…) et les analyses de `engine.DATA_ANALYTICS_KEYS` : tout `analytics` sauf `scenarios`, `sectors`, `opportunities` et `scenario_links`, qui portent sur les blocs écrits (étape ⑦).
+
+`analytics` (0.3 et suivantes, sinon `None`), dans l'ordre de `engine.ANALYTICS_KEYS` :
 
 | Clé | Contenu |
 |---|---|
@@ -370,9 +384,30 @@ Clés : `schema_version`, `edition`, `synthetic`, `sources`, `summary`, `markets
 | `sectors`, `opportunities` | `sectors.sectors_view`, `sectors.opportunities_view` |
 | `technicals` | `{code: technicals.technical_summary}` pour chaque instrument configuré dont l'historique, coupé au cutoff, n'est pas vide |
 | `exposures`, `scenario_links` | seulement si le portefeuille est `verified`, sinon `None` |
-| `learning` | bloc du registre calculé par la CLI (`due`, `score`, `hypotheses`), sinon `None` |
+| `learning` | bloc du registre calculé par la CLI (`learning.block` : `due`, `score`, `hypotheses`), sinon `None`. Sous le seuil d'échantillon, les mesures (Brier, log-loss, taux, calibration, rendements, variations) n'y figurent pas : seuls restent les comptes et le message |
 
 Point-in-time des indicateurs techniques : jour retenu = le plus tôt de la veille du cutoff (heure de Paris) et de la date d'observation de l'instrument dans l'édition. Les lignes sont coupées à ce jour (`history.until`), puis limitées à la série ouverte par la dernière rupture (`history.since_break`). Une clôture datée du jour du cutoff n'entre donc pas dans les indicateurs de l'édition.
+
+### 4.16 Schémas 0.4 et 0.5 (`schema_v4`)
+
+| Élément | Règle | Type |
+|---|---|---|
+| `edition.production` | facultatif (édition de l'assistant) ; sinon `pipeline` (`automated`, `assistant`), `mode` (`complete`, `degraded`, `failed`), `bundle_id` (obligatoire en automatique, sauf échec), `stages[]` (noms et statuts connus, sans doublon, heures ordonnées), `missing[]` (`block`, `items` facultatif, `reason` de `REASONS`, sans doublon bloc et cause) | B |
+| Mode | il découle du contenu (`finalize_mode`) : `failed` si la collecte, la normalisation ou la validation des données échoue, ou sans aucune valeur de marché ; `degraded` si `missing` n'est pas vide ; `complete` sinon | B |
+| Règle dégradée | édition dégradée, ou automatique : chaque bloc de `WRITTEN_BLOCKS` est présent ou nommé dans `missing` ; `events` et `risks` peuvent alors compter moins de trois éléments ; un bloc unique (`diagnostic`, `key_event`, `cross_signal`, `opportunities`) nommé absent ne peut pas être présent | B |
+| Instruments | un instrument nommé dans `missing` existe et n'a pas de valeur ; en automatique, tout instrument du tableau sans valeur y est nommé | B |
+| `sources[].document` | empreinte SHA-256 ; obligatoire en automatique ; un identifiant terminé par 8 hexadécimaux porte ceux de son document | B |
+| `markets[].collector`, `markets_ext[].collector` | texte ; obligatoire pour une valeur en automatique | B |
+| `headlines[]` | titre, organisme, source connue, précision de publication, publication avant le cutoff ; langue sur deux lettres. Titre cité tel que publié, hors garde anti-recommandation | B |
+| `headlines[]` publié le jour du cutoff, heure inconnue | nombre dans les avertissements | A |
+| `edition.production.ai` (0.5) | `calls`, `cost_usd`, `models`, `budget_day_usd` et `mode` facultatifs | B |
+| `extraction` (0.5) | `call_id`, `task`, `task_version` non vides, partout où la clé figure | B |
+| `category` (0.5) de `summary`, `macro`, `headlines` | la catégorie décidée par le code (`decide_category`) est celle qui est écrite | B |
+| `category` = `rumour` | gardée dans le journal, jamais rendue | A |
+
+Décision des catégories : `established` exige une source officielle lue en entier, ou deux origines indépendantes ; à défaut `statement` si l'élément est attribué (`attributed_to`, organisme d'un communiqué, `kind` « interpretation », ou publication officielle) et sourcé ; à défaut il est refusé. `expectation` exige une source. Une hypothèse (`kind` « hypothesis ») garde sa nature : seule `expectation` y est admise. `settle_categories` applique ces décisions au snapshot et rend une ligne de journal par changement.
+
+Une édition en échec n'est contrôlée que pour ce que son diagnostic imprime.
 
 ## 5. Configuration
 
@@ -396,7 +431,7 @@ Un fichier introuvable, non UTF-8 ou TOML invalide lève `ValueError` ; chaque m
 | `[ledger]` | `dir`, `min_resolved` (20), `cost_bps` (5) | registre, scores, rendement hypothétique |
 | `[sectors]` | `names` | contrôle des secteurs |
 | `[portfolio]` | `max_age_days` (5) | âge du relevé et des taux |
-| `[report]` | `part_break_min_space_mm` (70) | PDF : une partie commence sur une nouvelle page s'il reste moins de cette hauteur |
+| `[report]` | `part_break_min_space_mm` (70) ; `max_headlines` (30, valeur du code si la clé est absente) | PDF : une partie commence sur une nouvelle page s'il reste moins de cette hauteur ; nombre de communiqués affichés |
 
 `kind` vaut `price`, `rate`, `spread` ou `vol` : il fixe le calcul des variations (rendement pour un prix, différence en pb pour un taux ou un écart, en points pour la volatilité).
 
@@ -421,7 +456,7 @@ market-intelligence --input research/AAAA-MM-JJ/snapshot.json --out reports/AAAA
 | `--ledger-dir` | registre des anticipations (défaut `[ledger] dir`) |
 | `--no-record` | n'alimente ni l'historique ni le registre |
 
-Statuts de sortie : 0 en cas de succès ; 2 pour une édition fictive sans `--allow-synthetic` ; 1 avec « ERREUR : … » sur la sortie d'erreur pour un snapshot illisible, une règle bloquante ou un échec d'enregistrement. Sorties imprimées : chemins des rapports, avertissement si la page 1 du PDF déborde, avertissements de qualité, puis le résumé de l'enregistrement ou la raison de son absence (« Édition fictive », « Édition au schéma 0.2 », « --no-record »).
+Statuts de sortie : 0 en cas de succès ; 2 pour une édition fictive sans `--allow-synthetic` ; 1 avec « ERREUR : … » sur la sortie d'erreur pour un snapshot illisible, une règle bloquante ou un échec d'enregistrement. Sorties imprimées : chemins des rapports, avertissement si la page 1 du PDF déborde, avertissements de qualité, puis le résumé de l'enregistrement ou la raison de son absence (« Édition fictive », « Édition au schéma 0.2 », « Édition en échec », « --no-record »).
 
 ### 6.2 `market-intelligence-history`
 
@@ -467,7 +502,7 @@ Crée `<out>/<date>/snapshot.json` et `research_log.md` (§3.6). Statut 1 avec u
 |---|---|---|
 | `forecasts.jsonl` | un enregistrement par scénario : `forecast_id`, `edition_date`, `edition_asof`, `risk_index`, `risk_title`, `scenario`, `probability`, `horizon_end`, `triggers`, `invalidation`, `reference_levels` (valeurs de `markets` et `markets_ext`), `created_at` | `forecast_id` |
 | `hypotheses.jsonl` | une ligne par hypothèse de marché (`opportunities.status = "some"`) : `hypothesis_id` (`AAAA-MM-JJ:o<n>`), actif, instrument, mouvement attendu, niveau, heure, type et contrat de la référence, `horizon_end`, `created_at` | `hypothesis_id` |
-| `resolutions.jsonl` | `forecast_id`, `group`, `outcome`, `resolved_at`, `evidence`, `source_ids`, `recorded_edition` | issue par groupe |
+| `resolutions.jsonl` | `forecast_id`, `group`, `outcome`, `resolved_at`, `evidence`, `source_ids`, `recorded_edition`, `recorded_at` (heure de génération de l'édition qui enregistre ; absent des premières lignes) | issue par groupe |
 
 - Identifiants : `AAAA-MM-JJ:r<risque>:<scénario>` (risques numérotés à partir de 1) ; un **groupe** est `AAAA-MM-JJ:r<risque>`.
 - Une édition fictive est refusée. Fichiers en UTF-8, une ligne JSON par enregistrement ; une ligne illisible lève « Registre corrompu ».
@@ -481,6 +516,13 @@ Crée `<out>/<date>/snapshot.json` et `research_log.md` (§3.6). Statut 1 avec u
   `sufficient` vaut vrai à partir de `[ledger] min_resolved` groupes ; sinon le message dit « Échantillon insuffisant (n = …) : aucune conclusion ». Les groupes `invalidated` et ceux sans probabilité sont comptés à part.
 - `learning.evaluate_hypotheses` : clôture de sortie = première ligne d'historique datée au plus tôt à `horizon_end`, strictement après l'édition et au plus tard au jour d'évaluation. Prix : rendement signé en %, coûts déduits (2 × `cost_bps`). Taux et écarts : variation signée en pb, sans coût, rapportée à part. Exclusions avec raison (instrument absent ou inconnu, niveau manquant, nature non évaluée, rupture de série entre la référence et la sortie). Même seuil d'échantillon.
 
+- **Lecture à l'heure d'arrêt** (`learning.block`, `asof`) : une édition ancienne régénérée plus tard donne le même bloc. Sont écartés :
+  - les anticipations et hypothèses de l'édition elle-même ou d'une édition postérieure, ou enregistrées (`created_at`) après l'arrêt ;
+  - les issues établies après l'arrêt, ou enregistrées par cette édition ou une édition postérieure (`recorded_edition`), ou après l'arrêt (`recorded_at`) ;
+  - les clôtures datées du jour de l'arrêt ou après, ou collectées (`collected_at`) après l'arrêt.
+
+  Sans `asof` (`market-intelligence-eval`), tout le registre est lu.
+
 ## 8. Tests et intégration continue
 
 ```bash
@@ -488,7 +530,7 @@ PYTHONPATH=src python -B -m unittest discover -s tests            # suite compl�
 PYTHONPATH=src python -B -m unittest tests.test_provenance       # un module
 ```
 
-Toutes les données de test sont fictives (« EXEMPLE FICTIF », URL `example.org`) ; les fichiers sont écrits en dossiers temporaires. `tests/helpers.py` fournit `DEMO` (0.2), `strip_v02(DEMO)` (0.1), `DEMO_V3` et `DEMO_V3_FULL` (chargé depuis `examples/demo_snapshot_v3.json`).
+Toutes les données de test sont fictives (« EXEMPLE FICTIF », URL `example.org`) ; les fichiers sont écrits en dossiers temporaires. `tests/helpers.py` fournit `DEMO` (0.2), `strip_v02(DEMO)` (0.1), `DEMO_V3`, `DEMO_V3_FULL` (chargé depuis `examples/demo_snapshot_v3.json`), `DEMO_V4` (édition automatique dégradée, `examples/demo_snapshot_v4_degraded.json`), `DEMO_V5` (édition automatique complète, `examples/demo_snapshot_v5.json`), `to_v04` et `failed_edition`.
 
 | Module de test | Objet |
 |---|---|
@@ -498,6 +540,8 @@ Toutes les données de test sont fictives (« EXEMPLE FICTIF », URL `example.or
 | `test_technicals`, `test_history`, `test_learning` | indicateurs, historique local, registre et scores |
 | `test_view`, `test_view_v3`, `test_markdown`, `test_pdf`, `test_pdf_widgets`, `test_fmt`, `test_fonts` | rendu |
 | `test_cli`, `test_research_workspace`, `test_demo_v3` | CLI, gabarit, démonstration 0.3 complète |
+| `test_schema_v4`, `test_report_v4`, `test_render_v4` | schémas 0.4 et 0.5 : contrôles, rapports (données, dégradé, complet, échec), rendu |
+| `test_learning_pit` | bloc du registre à l'heure d'arrêt, seuil d'échantillon |
 
 Intégration continue (`.github/workflows/tests.yml`, à chaque push et pull request) : Ubuntu, Python 3.11, polices DejaVu, `pip install -e .`, contrôle qu'une police Unicode est trouvée, suite complète, puis rendu de `examples/demo_snapshot.json` (schéma 0.2) avec `--allow-synthetic` et vérification que le PDF, le JSON et le Markdown existent. La démonstration 0.3 n'est pas encore rendue en CI (voir [ROADMAP.md](../ROADMAP.md)).
 

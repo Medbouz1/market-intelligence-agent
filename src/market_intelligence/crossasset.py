@@ -279,14 +279,40 @@ def _rule_text(rule, cfg):
     return " ; ".join(parts)
 
 
-def regime(markets_by_code, cfg):
-    """Market regime by the first configured rule that holds; « Indéterminé » below min_inputs known signs."""
+def _blind_rule(rules, inputs):
+    """First rule that cannot be read (an instrument it names has no sign), or None when an earlier rule
+    holds or when every rule can be read: the first rule that holds wins, so a blind one before it decides."""
+    for rule in rules:
+        if any(inputs.get(code) is None for code in _cited([rule])):
+            return rule
+        if _matches(rule, inputs):
+            return None
+    return None
+
+
+def _blind_text(rules, inputs, markets_by_code, cfg):
+    """« instruments non collectés : S&P 500, VIX ; sans variation : Or » for the rules that cannot be read."""
+    unread = [code for code in _cited(rules) if inputs.get(code) is None]
+    absent = [_label(code, cfg) for code in unread if not _valued(markets_by_code.get(code))]
+    still = [_label(code, cfg) for code in unread if _valued(markets_by_code.get(code))]
+    head = "instruments non collectés : " if len(absent) > 1 else "instrument non collecté : "
+    return " ; ".join(text for text in (head + ", ".join(absent) if absent else "",
+                                        "sans variation : " + ", ".join(still) if still else "") if text)
+
+
+def regime(markets_by_code, cfg, strict=False):
+    """Market regime by the first configured rule that holds; « Indéterminé » below min_inputs known signs.
+
+    ``strict`` (0.4 and later): a rule that names an instrument not collected, or without a change,
+    cannot be read; unless an earlier rule holds, the regime is « Indéterminé »."""
     conf = cfg["regime"]
     rules = conf.get("rules") or []
     sign_of = signs(markets_by_code, cfg)
     inputs = {code: sign_of.get(code) for code in _cited(rules)}
     known = sum(1 for sign in inputs.values() if sign is not None)
-    if known < conf["min_inputs"]:
+    if strict and _blind_rule(rules, inputs) is not None:
+        label, rule = UNDETERMINED, _blind_text(rules, inputs, markets_by_code, cfg)
+    elif known < conf["min_inputs"]:
         label = UNDETERMINED
         rule = "moins de " + str(conf["min_inputs"]) + " entrées disponibles (n = " + str(known) + ")"
     else:
@@ -425,9 +451,9 @@ def _concomitance(moved, cfg):
             "ok": span["spread_hours"] <= cfg["time"]["alignment_tolerance_hours"]}
 
 
-def _match(expected, observed):
+def _match(expected, observed, strict=False):
     known = {code: sign for code, sign in observed.items() if sign is not None}
-    if len(known) < 2:
+    if len(known) < 2 or (strict and len(known) < len(expected)):
         return "indéterminé"
     conform = sum(1 for code, sign in known.items() if sign == expected[code])
     if len(known) == len(expected) and conform == len(known):
@@ -444,12 +470,12 @@ def _expected(entry):
     return expected
 
 
-def _comovement(entry, markets_by_code, sign_of, cfg, history, cutoff):
+def _comovement(entry, markets_by_code, sign_of, cfg, history, cutoff, strict=False):
     expected = _expected(entry)
     observed = {code: sign_of.get(code) for code in expected}
     moved = [markets_by_code[code] for code, sign in observed.items() if sign is not None]
     return {"name": entry["name"], "expected": expected, "observed": observed,
-            "match": _match(expected, observed), "concomitance": _concomitance(moved, cfg),
+            "match": _match(expected, observed, strict), "concomitance": _concomitance(moved, cfg),
             "statistics": _statistics(list(expected), history, cfg, cutoff),
             "alternatives": list(entry.get("alternatives") or []), "note": COMOVEMENT_NOTE}
 
@@ -465,18 +491,19 @@ def _check_cutoff(history, cutoff):
         raise ValueError("Co-mouvements : cutoff avec fuseau horaire attendu")
 
 
-def comovements(markets_by_code, cfg, history=None, cutoff=None):
+def comovements(markets_by_code, cfg, history=None, cutoff=None, strict=False):
     """Each configured co-movement: observed or not, concomitant or not, and its correlation on the
     local history when it has enough points.
 
     ``history``: {code: points}, a point being a (date, close) pair or a ``history.load`` row (pass
     the rows themselves: the statistics never cross a break). ``cutoff`` (the edition time) is
     required with a history: a close dated on the cutoff day (Paris) or later is ignored, unless the
-    row gives its observation time (``asof``) and it precedes the cutoff.
+    row gives its observation time (``asof``) and it precedes the cutoff. ``strict`` (0.4 and later):
+    « indéterminé » as soon as one expected instrument was not collected or has no change.
     """
     _check_cutoff(history, cutoff)
     sign_of = signs(markets_by_code, cfg)
-    return [_comovement(entry, markets_by_code, sign_of, cfg, history, cutoff)
+    return [_comovement(entry, markets_by_code, sign_of, cfg, history, cutoff, strict)
             for entry in cfg.get("comovements") or []]
 
 

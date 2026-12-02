@@ -15,9 +15,10 @@ from collections import Counter
 from urllib.parse import urlparse
 from datetime import date, timedelta
 
+from . import view_production as prod_view
 from .config import get_config, instrument_spec
 from .crossasset import UNDETERMINED
-from .engine import MARKETS, parse_time
+from .engine import MARKETS, at_least, parse_time
 from .fmt import (
     _MONTHS, INSTRUMENTS, NB, WEATHER_GROUPS, abs_text, change_text, date_long, date_words, day_label,
     direction, edition_day, hour_text, month_abbr, morning_threshold, number, shown, status_text, to_paris, typo,
@@ -50,12 +51,13 @@ CALCULATED = "(calculé)"
 PART_TITLES = ("Tableau de bord", "Intelligence macroéconomique", "Analyse cross-asset",
                "Risques et scénarios", "Secteurs, valeurs et portefeuille", "Agenda, sources et limites")
 PART_BLOCKS = (
-    ("stamp", "diagnostic", "regime", "weather", "tile_rows", "morning", "key_event", "watchlist", "sectors_watch"),
-    ("releases", "macro", "upcoming"),
+    ("stamp", "degraded", "diagnostic", "regime", "weather", "tile_rows", "morning", "key_event", "watchlist",
+     "sectors_watch"),
+    ("releases", "headlines", "macro", "upcoming"),
     ("summary", "bars", "markets_ext", "coverage", "derived", "alignment", "comovements", "readings", "technicals"),
     ("scenarios", "cross_signal", "learning"),
     ("sectors", "opportunities", "registers", "portfolio", "exposures"),
-    ("timeline", "events", "provenance", "sources", "collection", "limits", "calendar", "warnings"),
+    ("timeline", "events", "provenance", "sources", "collection", "limits", "calendar", "production", "warnings"),
 )
 # Four tiles per row at most: a fifth leaves too little room for the badge, the data type and the Paris
 # time with the Linux font (DejaVu Sans), and texts would be cut.
@@ -89,6 +91,7 @@ MISSING_SCENARIOS = "Scénarios non renseignés pour ce risque : ni scénario ce
 NO_LEDGER = "Suivi des anticipations : registre non fourni pour cette génération."
 NO_TECHNICALS = "Indicateurs techniques : historique insuffisant pour cette édition (aucun indicateur calculé)."
 NO_OPPORTUNITY = "Aucune hypothèse de marché formulée pour cette édition."
+ABSENT_REGISTER = "bloc absent de cette édition (voir « Limites des données », partie 6)."
 _MONTH = re.compile(r"(\d{4})-(0[1-9]|1[0-2])")
 
 
@@ -219,7 +222,7 @@ def _header(report, asof, day):
         "period_text": ("Période couverte : depuis l'édition du " + date_words(to_paris(period).date())
                         + " (" + hour_text(to_paris(period)) + ")") if period else None,
         "produced_text": "Recherche terminée à " + _clock(research, day) if research else None,
-        "stamp": _stamp(report, asof, day),
+        "stamp": _stamp(report, asof, day), "safety": prod_view.safety(report, SAFETY),
     }
 
 
@@ -238,14 +241,27 @@ def _observed(item):
     return _day_hour(dt) if dt else None
 
 
-def _changes_text(item):
-    """« 1 sem. +1,80 % · 1 mois +3,10 % » from ``changes`` (a computed one says so)."""
+def _horizons(item):
+    """(word, entry) of the valued 1-week and 1-month changes."""
+    entries = [(word, (item.get("changes") or {}).get(key)) for key, word in HORIZON_WORDS]
+    return [(word, e) for word, e in entries
+            if isinstance(e, dict) and _num(e.get("value")) and e.get("unit") in CHANGE_UNITS]
+
+
+def _all_computed(report):
+    """True when a 0.4 edition holds 1-week or 1-month changes, all computed: said once, in the legend."""
+    items = report["markets"] + (report.get("markets_ext") or [])
+    found = [e for item in items for _word, e in _horizons(item)]
+    return (at_least(report.get("schema_version"), "0.4") and bool(found)
+            and all(e.get("origin") == "computed" for e in found))
+
+
+def _changes_text(item, said=False):
+    """« 1 sem. +1,80 % · 1 mois +3,10 % » from ``changes`` (a computed one says so, unless ``said`` once)."""
     parts = []
-    for key, word in HORIZON_WORDS:
-        entry = (item.get("changes") or {}).get(key)
-        if isinstance(entry, dict) and _num(entry.get("value")) and entry.get("unit") in CHANGE_UNITS:
-            text = word + " " + change_text(entry["value"], entry["unit"])
-            parts.append(text + (" " + CALCULATED if entry.get("origin") == "computed" else ""))
+    for word, entry in _horizons(item):
+        text = word + " " + change_text(entry["value"], entry["unit"])
+        parts.append(text + (" " + CALCULATED if entry.get("origin") == "computed" and not said else ""))
     return " · ".join(parts) or None
 
 
@@ -262,7 +278,7 @@ def _quality(item, prov):
             "changes_text": _changes_text(item) if valued else None}
 
 
-def _tile(item, sources, prov):
+def _tile(item, sources, prov, causes):
     code = item["instrument"]
     spec = INSTRUMENTS[code]
     src = sources.get(item.get("source_id"))
@@ -271,7 +287,7 @@ def _tile(item, sources, prov):
             "notes": _t(item.get("notes"))} | _quality(item, prov)
     if item.get("value") is None:
         return tile | {"value_text": "Indisponible", "unit": "", "direction": None, "change_text": "",
-                       "abs_text": "", "status_text": "Non vérifié"}
+                       "abs_text": "", "status_text": "Non vérifié"} | _uncollected(code, causes, "status_text")
     change = item.get("change_value")
     if change is None:
         tile.update(direction=None, change_text=_t(item.get("change")) or "")
@@ -285,6 +301,13 @@ def _tile(item, sources, prov):
     return tile
 
 
+def _uncollected(code, causes, key):
+    """« Non collecté » and its short cause, for an instrument the edition lists as missing (0.4); else nothing."""
+    if code not in causes:
+        return {}
+    return {"value_text": prod_view.NOT_COLLECTED, key: prod_view.REASON_SHORT[causes[code]]}
+
+
 def _tile_rows(tiles):
     """The tiles in three titled rows of four: equities; rates; currency and commodities."""
     by_code = {t["code"]: t for t in tiles}
@@ -292,7 +315,13 @@ def _tile_rows(tiles):
     return [row for row in rows if row["tiles"]]
 
 
-def _weather(markets):
+def _group_word(group, causes):
+    """« Non collecté » for a group whose instruments are all listed as missing (0.4), else « Indisponible »."""
+    codes = [code for code, spec in INSTRUMENTS.items() if spec.group == group]
+    return prod_view.NOT_COLLECTED if all(code in causes for code in codes) else DIRECTION_WORD[None]
+
+
+def _weather(markets, causes):
     by_group = {}
     for item in markets:
         spec = INSTRUMENTS.get(item["instrument"])
@@ -309,7 +338,8 @@ def _weather(markets):
         else:
             d = None
         # no figures here: the tiles right below already show each change
-        chips.append({"name": group, "direction": d, "main": DIRECTION_WORD[d], "detail": ""})
+        word = _group_word(group, causes) if d is None else DIRECTION_WORD[d]
+        chips.append({"name": group, "direction": d, "main": word, "detail": ""})
     return chips
 
 
@@ -385,19 +415,20 @@ def _sectors_watch(analytics):
 # --- part 2: macroeconomic intelligence -------------------------------------------------------
 
 def _blocks(items, sources):
-    """Claims; consecutive facts of one theme are merged, keeping every cited page."""
+    """Claims; consecutive facts of one theme (and one category) are merged, keeping every cited page."""
     merged = []
     for item in items:
-        kind, theme = item["kind"], item.get("theme") or None
+        kind, theme, category = item["kind"], item.get("theme") or None, prod_view.category(item)
         last = merged[-1] if merged else None
-        if kind == "fact" and theme and last and last["kind"] == "fact" and last["theme"] == theme:
+        if (kind == "fact" and theme and last and last["kind"] == "fact" and last["theme"] == theme
+                and last["category"] == category):
             last["text"] += " " + _t(item["text"])
             last["ids"] += list(item.get("source_ids") or [])
             continue
         merged.append({"kind": kind, "theme": theme if kind == "fact" else None, "text": _t(item["text"]),
-                       "ids": list(item.get("source_ids") or [])})
-    return [{"kind": b["kind"], "theme": b["theme"], "text": b["text"], "links": _links(b["ids"], sources)}
-            for b in merged]
+                       "ids": list(item.get("source_ids") or []), "category": category})
+    return [{"kind": b["kind"], "theme": b["theme"], "text": b["text"], "links": _links(b["ids"], sources),
+             "category": b["category"]} for b in merged]
 
 
 def _macro(items, sources):
@@ -507,7 +538,7 @@ def _ext_change(item, spec):
     return {"direction": direction(shown(change, unit), threshold), "change_text": change_text(change, unit)}
 
 
-def _ext_row(item, sources, prov, cfg):
+def _ext_row(item, sources, prov, cfg, causes, said):
     code = item["instrument"]
     spec = instrument_spec(code, cfg) or {"label": code}
     src = sources.get(item.get("source_id"))
@@ -515,13 +546,16 @@ def _ext_row(item, sources, prov, cfg):
            "source": _link(item["source_id"], src) if src else None, "type_text": _type_text(item),
            "notes": _t(item.get("notes"))} | _quality(item, prov)
     if item.get("value") is None:
-        return row | {"value_text": "Indisponible", "direction": None, "change_text": "", "type_text": None}
-    return row | {"value_text": _level_text(item["value"], spec)} | _ext_change(item, spec)
+        return (row | {"value_text": "Indisponible", "direction": None, "change_text": "", "type_text": None}
+                | _uncollected(code, causes, "type_text"))
+    return (row | {"value_text": _level_text(item["value"], spec), "changes_text": _changes_text(item, said)}
+            | _ext_change(item, spec))
 
 
-def _markets_ext(report, sources, prov, cfg):
+def _markets_ext(report, sources, prov, cfg, causes):
     """Extended markets grouped by asset class, in the configuration's class order."""
-    rows = [_ext_row(item, sources, prov, cfg) for item in report.get("markets_ext") or []]
+    said = _all_computed(report)
+    rows = [_ext_row(item, sources, prov, cfg, causes, said) for item in report.get("markets_ext") or []]
     known = [key for key, _ in ASSET_CLASSES]
     groups = [(title, [r for r in rows if r["asset_class"] == key]) for key, title in ASSET_CLASSES]
     groups.append((OTHER_CLASS, [r for r in rows if r["asset_class"] not in known]))
@@ -582,12 +616,27 @@ def _concomitance_text(conc):
     return ("oui" if conc["ok"] else "non") + " (" + _hours(conc["spread_hours"]) + " d'écart)"
 
 
-def _comovements(analytics, cfg):
+def _unreadable(move):
+    return move["match"] == "indéterminé" and any(sign is None for sign in move["observed"].values())
+
+
+def _comovements(moves, cfg):
     return [{"name": c["name"], "expected_text": _signs_text(c["expected"], cfg),
              "observed_text": _signs_text(c["observed"], cfg), "match_text": MATCH_WORDS.get(c["match"], c["match"]),
              "concomitance_text": _concomitance_text(c["concomitance"]),
              "statistics_text": _statistics_text(c["statistics"]), "alternatives": _texts(c["alternatives"]),
-             "note": c["note"]} for c in (analytics or {}).get("comovements") or []]
+             "note": c["note"]} for c in moves]
+
+
+def _comovements_part(report, analytics, cfg):
+    """Co-movements; from 0.4 on, those that cannot be read give one line with what they lack."""
+    moves = (analytics or {}).get("comovements") or []
+    blind = [c for c in moves if _unreadable(c)] if at_least(report.get("schema_version"), "0.4") else []
+    texts = [c["name"] + " (" + ", ".join(_label(code, cfg) for code, sign in c["observed"].items() if sign is None)
+             + ")" for c in blind]
+    return {"comovements": _comovements([c for c in moves if c not in blind], cfg),
+            "comovements_blind": ("Indéterminés, faute d'instrument collecté ou de variation : " + " ; ".join(texts) + "."
+                                  if texts else None)}
 
 
 def _readings(report, sources):
@@ -638,7 +687,7 @@ def _risk(sv, version, sources):
     """A risk and its paths; before 0.3 the two legacy paths without note (rendered as before)."""
     note = sv["note"]
     if sv["legacy"]:
-        note = MISSING_SCENARIOS if version == "0.3" else None
+        note = MISSING_SCENARIOS if at_least(version, "0.3") else None
     return {"title": sv["title"], "trigger": sv["trigger"], "invalidation": sv["invalidation"],
             "legacy": sv["legacy"], "probabilities_given": sv["probabilities_given"], "note": note,
             "scenarios": [_scenario(s, sources) for s in sv["scenarios"]]}
@@ -716,7 +765,7 @@ def _opportunity(item, raw, valued, sources):
 
 
 def _opportunities(report, analytics, sources):
-    if analytics is None:
+    if analytics is None or "opportunities" in prod_view.absent_blocks(report):
         return None
     opp = analytics["opportunities"]
     raw = (report.get("opportunities") or {}).get("items") or []
@@ -739,8 +788,11 @@ def _registers(report, opportunities, exposures):
     """The four registers of portfolio_intel.REGISTERS, each with what this edition holds."""
     count = len((opportunities or {}).get("items") or [])
     hypotheses = (str(count) + " hypothèse(s), chacune avec ses conditions et son invalidation." if count
+                  else ABSENT_REGISTER if "opportunities" in prod_view.absent_blocks(report)
                   else "aucune hypothèse formulée pour cette édition.")
-    texts = ("parties 1 à 4 : faits sourcés, lectures attribuées, corrélations observées et scénarios.",
+    written = {"summary", "macro", "risks"} - prod_view.absent_blocks(report)
+    texts = ("parties 1 à 4 : faits sourcés, lectures attribuées, corrélations observées et scénarios." if written
+             else "données sourcées et calculs ; les blocs rédigés absents sont listés en partie 6.",
              _portfolio_register(report["portfolio"], exposures), hypotheses,
              NO_RECOMMENDATION.removeprefix(REGISTERS[3] + ". "))
     return [{"name": name, "text": text} for name, text in zip(REGISTERS, texts)]
@@ -865,9 +917,34 @@ def _provenance_row(item, sources, prov, cfg):
                   "confidence": _confidence_text(p), "basis": _t(item.get("comparison_basis"))}
 
 
-def _provenance(report, sources, prov, cfg):
+def _provenance(report, sources, prov, cfg, causes):
+    """One row per market; an instrument listed as missing (0.4) has no provenance: named on one line apart."""
     items = report["markets"] + (report.get("markets_ext") or [])
-    return [_provenance_row(item, sources, prov, cfg) for item in items]
+    return [_provenance_row(item, sources, prov, cfg) for item in items if item["instrument"] not in causes]
+
+
+def _provenance_absent(report, cfg, causes):
+    items = report["markets"] + (report.get("markets_ext") or [])
+    labels = [_label(i["instrument"], cfg) for i in items if i["instrument"] in causes]
+    return ("Non collectés (causes ci-dessous, « Limites des données ») : " + ", ".join(labels) + "."
+            if labels else None)
+
+
+def _provenance_notes(rows, merged):
+    """(label, comparison basis and notes) per market; ``merged`` (automated edition) joins the markets
+    that share the same text, since the code writes one basis for a whole collection."""
+    notes = [(r["label"], _joined(r["basis"] and "Base : " + r["basis"], r["notes"])) for r in rows]
+    notes = [(label, text) for label, text in notes if text]
+    if not merged:
+        return notes
+    by_text = {}
+    for label, text in notes:
+        by_text.setdefault(text, []).append(label)
+    return [(", ".join(labels), text) for text, labels in by_text.items()]
+
+
+def _joined(*parts):
+    return " — ".join(p for p in parts if p)
 
 
 def _published_text(source, day):
@@ -893,8 +970,9 @@ def _source_item(s, cfg, day):
             "read_mode_text": READ_MODE_WORDS.get(s.get("read_mode"))}
 
 
-def _sources(items, cfg, day):
-    """Sources by class, each source id once, with its publication, consultation, read mode and origin."""
+def _sources(items, cfg, day, numbered=False):
+    """Sources by class, each source id once, with its publication, consultation, read mode and origin;
+    ``numbered`` (0.4 editions with headlines) numbers them in reading order."""
     unique, seen = [], set()
     for s in items:
         if s["id"] not in seen:
@@ -905,6 +983,8 @@ def _sources(items, cfg, day):
         members = [s for s in unique if (s.get("kind") if s.get("kind") in KNOWN_KINDS else None) == kind]
         if members:
             groups.append({"group": name, "items": [_source_item(s, cfg, day) for s in members]})
+    for n, item in enumerate([item for group in groups for item in group["items"]], 1):
+        item["number"] = n if numbered else None
     return groups
 
 
@@ -952,12 +1032,15 @@ def _failure_groups(failures, words):
 def _limits(report, cfg, prov, coverage, alignment):
     """What the edition lacks: unavailable or uncollected markets, weak data, timing gaps, summary reads."""
     items = report["markets"] + (report.get("markets_ext") or [])
-    lines = []
-    missing = [_label(i["instrument"], cfg) for i in items if i.get("value") is None]
+    lines, listed = prod_view.missing_lines(report, cfg), prod_view.missing_instruments(report)
+    missing = [_label(i["instrument"], cfg) for i in items
+               if i.get("value") is None and i["instrument"] not in listed]
     if missing:
         lines.append("Indisponibles : " + ", ".join(missing) + ".")
     if coverage and coverage["missing"]:
-        lines.append("Non collectés (univers étendu) : " + ", ".join(coverage["missing"]) + ".")
+        lines.append("Univers étendu : " + str(len(coverage["missing"])) + " instrument(s) non collecté(s), liste en "
+                     "partie 3." if prod_view.is_automated(report)
+                     else "Non collectés (univers étendu) : " + ", ".join(coverage["missing"]) + ".")
     weak = [_label(code, cfg) + " (" + " ; ".join(p["confidence"]["reasons"]) + ")"
             for code, p in prov.items() if p["confidence"]["level"] == "faible"]
     if weak:
@@ -1002,6 +1085,8 @@ def _calendar(report, asof, day):
 def _present(view, name):
     if name == "bars":
         return bool(view["bars_pct"] or view["bars_pb"])
+    if name == "comovements":
+        return bool(view["comovements"] or view["comovements_blind"])
     return bool(view.get(name))
 
 
@@ -1011,13 +1096,18 @@ def _parts(view):
 
 
 def _dashboard(report, ctx):
-    sources, markets = ctx["sources"], report["markets"]
+    sources, markets, causes = ctx["sources"], report["markets"], ctx["causes"]
     by_code = {m["instrument"]: m for m in markets}
-    tiles = [_tile(by_code[code], sources, ctx["prov"]) for code in MARKETS if code in by_code]
+    tiles = [_tile(by_code[code], sources, ctx["prov"], causes) for code in MARKETS if code in by_code]
     diag, watch, morning = report.get("diagnostic"), report.get("watchlist") or [], report.get("morning") or []
+    said = _all_computed(report)
+    for tile in tiles if said else ():
+        tile["changes_text"] = tile["changes_text"] and _changes_text(by_code[tile["code"]], said)
     return {
+        "tile_note": prod_view.COMPUTED_NOTE if said else None,
+        "degraded": prod_view.degraded(report),
         "diagnostic": {"text": _t(diag["text"]), "links": _links(diag.get("source_ids"), sources)} if diag else None,
-        "regime": _regime(ctx["analytics"], ctx["cfg"]), "weather": _weather(markets),
+        "regime": _regime(ctx["analytics"], ctx["cfg"]), "weather": _weather(markets, causes),
         "tiles": tiles, "tile_rows": _tile_rows(tiles), "morning": _morning(morning),
         "morning_links": _links([ref for m in morning for ref in m.get("source_ids", [])], sources),
         "key_event": _key_event(report, ctx["day"], sources),
@@ -1032,18 +1122,30 @@ def _dashboard(report, ctx):
 
 def _macro_part(report, ctx):
     published, upcoming = _releases(ctx["analytics"], ctx["sources"])
-    return {"releases": published, "macro": _macro(report["macro"], ctx["sources"]), "upcoming": upcoming}
+    numbers = {s["id"]: s["number"] for group in ctx["source_groups"] for s in group["items"]}
+    headlines, more = prod_view.headlines(report, ctx["sources"], numbers, ctx["cfg"])
+    automated = prod_view.is_automated(report)
+    bare = automated and all(not (r["details"] or r["reading"]) for r in published)
+    release_links = _links([ref for r in (ctx["analytics"] or {}).get("releases") or [] if r["status_label"] == PUBLISHED
+                            for ref in r["source_ids"]], ctx["sources"]) if bare else []
+    for row in published if bare else ():
+        row["links"] = []                       # named once, under the table
+    no_consensus = automated and all(r["consensus"] is None for r in published)
+    return {"releases": published, "release_links": release_links, "no_consensus": no_consensus,
+            "headlines": headlines, "headlines_more": more, "macro": _macro(report["macro"], ctx["sources"]), "upcoming": upcoming}
 
 
 def _cross_part(report, ctx):
     sources, analytics, cfg = ctx["sources"], ctx["analytics"], ctx["cfg"]
     bars_pct, bars_pb = _bars(report["markets"])
+    if prod_view.is_automated(report):          # one bar compares nothing
+        bars_pct, bars_pb = (bars if len(bars) > 1 else [] for bars in (bars_pct, bars_pb))
     current = analytics is not None
     return {"summary": _blocks(report["summary"], sources), "bars_pct": bars_pct, "bars_pb": bars_pb,
-            "markets_ext": _markets_ext(report, sources, ctx["prov"], cfg) if current else [],
+            "markets_ext": _markets_ext(report, sources, ctx["prov"], cfg, ctx["causes"]) if current else [],
             "coverage": _coverage(analytics), "derived": _derived(analytics), "alignment": _alignment(analytics, cfg),
-            "comovements": _comovements(analytics, cfg), "readings": _readings(report, sources) if current else [],
-            "technicals": _technicals(analytics, cfg)}
+            "readings": _readings(report, sources) if current else [],
+            "technicals": _technicals(analytics, cfg)} | _comovements_part(report, analytics, cfg)
 
 
 def _risk_part(report, ctx):
@@ -1068,24 +1170,41 @@ def _portfolio_part(report, ctx):
 
 def _sources_part(report, ctx, cross):
     sources, cfg, day = ctx["sources"], ctx["cfg"], ctx["day"]
-    return {"timeline": _timeline(report, day), "events": _events(report, sources),
-            "provenance": _provenance(report, sources, ctx["prov"], cfg),
-            "sources": _sources(report["sources"], cfg, day), "collection": _collection(report["edition"], day),
+    provenance = _provenance(report, sources, ctx["prov"], cfg, ctx["causes"])
+    return {"timeline": _timeline(report, day), "events": _events(report, sources), "provenance": provenance,
+            "provenance_absent": _provenance_absent(report, cfg, ctx["causes"]),
+            "provenance_notes": _provenance_notes(provenance, prod_view.is_automated(report)),
+            "sources": ctx["source_groups"], "collection": _collection(report["edition"], day),
             "limits": _limits(report, cfg, ctx["prov"], cross["coverage"], cross["alignment"]),
-            "calendar": _calendar(report, ctx["asof"], day), "warnings": report.get("quality_warnings", [])}
+            "calendar": _calendar(report, ctx["asof"], day), "production": prod_view.production_lines(report),
+            "warnings": report.get("quality_warnings", [])}
+
+
+def _failed(report, asof, day, cfg):
+    """Display model of a failed edition (0.4): the header and its diagnosis, nothing else."""
+    view = _header(report, asof, day) | {"degraded": None, "failure": prod_view.failure(report, cfg),
+                                         "collection": _collection(report["edition"], day)}
+    view["parts"] = [{"number": None, "title": prod_view.FAILED_PART, "blocks": ["failure"]}]
+    return view
 
 
 def build_view(report, cfg=None):
     """Display model of a validated report: every block by key, plus ``parts`` (the six parts of
     ARCHITECTURE_CIBLE §4 in order, each with its number, title and the names of its present blocks).
-    ``cfg`` (labels, units, tolerances, origins) defaults to ``config.get_config()``."""
+    ``cfg`` (labels, units, tolerances, origins) defaults to ``config.get_config()``. A failed edition
+    has one part, its diagnosis (``failure``)."""
     asof, day = to_paris(report["edition"]["asof"]), edition_day(report["edition"]["asof"])
-    version = report.get("schema_version", "0.1")
-    ctx = {"asof": asof, "day": day, "version": version, "cfg": get_config() if cfg is None else cfg,
+    version, cfg = report.get("schema_version", "0.1"), get_config() if cfg is None else cfg
+    if prod_view.is_failed(report):
+        return _failed(report, asof, day, cfg)
+    ctx = {"asof": asof, "day": day, "version": version, "cfg": cfg,
            "sources": {s["id"]: s for s in report["sources"]}, "prov": report.get("provenance") or {},
-           "analytics": report.get("analytics") if version == "0.3" else None}
+           "analytics": report.get("analytics") if at_least(version, "0.3") else None,
+           "causes": prod_view.missing_instruments(report),
+           "source_groups": _sources(report["sources"], cfg, day, numbered=at_least(version, "0.4") and bool(report.get("headlines")))}
     cross = _cross_part(report, ctx)
     view = (_header(report, asof, day) | _dashboard(report, ctx) | _macro_part(report, ctx) | cross
             | _risk_part(report, ctx) | _portfolio_part(report, ctx) | _sources_part(report, ctx, cross))
+    view["category_legend"] = prod_view.category_legend(view)
     view["parts"] = _parts(view)
     return view
