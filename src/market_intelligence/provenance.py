@@ -232,8 +232,16 @@ def _page_count(collection, key):
     return value
 
 
+def _automated(edition):
+    """True for the automated pipeline (0.4), which starts at the cutoff: collecting after it is normal,
+    the point-in-time rule rests on ``published_at`` and ``asof`` (DATA_CONTRACT §1)."""
+    production = edition.get("production")
+    return isinstance(production, dict) and production.get("pipeline") == "automated"
+
+
 def check_edition(edition, cutoff):
-    """0.3 edition rules: collection window present and ordered, research ending after the cutoff noted."""
+    """0.3 edition rules: collection window present and ordered, research ending after the cutoff noted
+    (except in the automated pipeline)."""
     coll = edition.get("collection")
     if not isinstance(coll, dict) or not coll.get("started_at") or not coll.get("ended_at"):
         raise ValueError("Édition : collection.started_at et collection.ended_at obligatoires en 0.3")
@@ -247,7 +255,7 @@ def check_edition(edition, cutoff):
     if opened is not None and budget is not None and opened > budget:
         warnings.append("budget de recherche dépassé (" + str(opened) + " pages ouvertes, "
                         + str(budget) + " prévues)")
-    if ended > cutoff:
+    if ended > cutoff and not _automated(edition):
         warnings.append("recherche terminée après le cutoff (données arrêtées à "
                         + hour_text(cutoff.astimezone(PARIS)) + ", collecte jusqu'à "
                         + hour_text(ended.astimezone(PARIS)) + ")")
@@ -535,13 +543,19 @@ def _refs(value):
             yield from _refs(inner)
 
 
-def _cited(data):
-    """(ids cited by a market, a fact, an analysis or a realised value; ids cited by the calendar only).
+def _dated(item):
+    """True for a headline with its own publication time (checked by ``schema_v4.check_headlines``)."""
+    return isinstance(item, dict) and item.get("published_precision") in ("exact", "date")
 
-    Every block cites strongly except the calendar (``CALENDAR_BLOCKS``) and the upcoming releases,
-    so a block added by a later module is covered without being listed here.
+
+def _cited(data):
+    """(ids cited by a market, a fact, an analysis or a realised value; ids cited by the calendar only;
+    ids cited by dated headlines only).
+
+    Every block cites strongly except the calendar (``CALENDAR_BLOCKS``), the upcoming releases and the
+    dated headlines (0.4), so a block added by a later module is covered without being listed here.
     """
-    strong, weak = set(), set()
+    strong, weak, dated = set(), set(), set()
     for key, block in data.items():
         if key in _NOT_CITING:
             continue
@@ -549,9 +563,12 @@ def _cited(data):
             for item in block:
                 upcoming = isinstance(item, dict) and item.get("status") == "upcoming"
                 (weak if upcoming else strong).update(_refs(item))
+        elif key == "headlines" and isinstance(block, list):
+            for item in block:
+                (dated if _dated(item) else strong).update(_refs(item))
         else:
             (weak if key in CALENDAR_BLOCKS else strong).update(_refs(block))
-    return strong, weak - strong
+    return strong, weak - strong, dated - strong - weak
 
 
 def _undated(sid, published, precision, cutoff):
@@ -566,15 +583,16 @@ def _undated(sid, published, precision, cutoff):
 def check_point_in_time(data, sources, cutoff):
     """A source published after the cutoff may not support a market, a fact, an analysis or a realised
     value; a strongly cited source with an unknown time or published on the cutoff day is flagged."""
-    strong, weak = _cited(data)
+    strong, weak, dated = _cited(data)
     warnings = []
     for sid, source in sources.items():
         published, precision = _publication(source)
         if published is not None and _later(published, precision, cutoff):
             if sid in strong:
                 raise ValueError("source publiée après le cutoff : " + sid)
-            warnings.append("source publiée après le cutoff, " + ("citée seulement par l'agenda : " if sid in weak
-                                                                   else "non citée : ") + sid)
+            by = ("citée seulement par l'agenda : " if sid in weak else
+                  "citée seulement par des communiqués datés : " if sid in dated else "non citée : ")
+            warnings.append("source publiée après le cutoff, " + by + sid)
         elif sid in strong:
             message = _undated(sid, published, precision, cutoff)
             warnings += [message] if message else []

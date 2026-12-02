@@ -1,6 +1,6 @@
 """Snapshot 0.3 rules: edition timestamps, source and market provenance, point-in-time, module blocks.
 
-Called by ``engine.validate`` after the 0.1 and 0.2 rules, only for ``schema_version "0.3"``.
+Called by ``engine.validate`` after the 0.1 and 0.2 rules, for ``schema_version "0.3"`` and later.
 Raises ``ValueError`` on a blocking problem, returns quality warnings otherwise.
 """
 from __future__ import annotations
@@ -102,15 +102,16 @@ def _check_advice(data):
             raise ValueError("Recommandation interdite dans " + path + " : " + word)
 
 
-def validate_v3(data, sources, cutoff, cfg=None):
-    """Check the 0.3 provenance and blocks. ``sources`` maps id → source, ``cutoff`` is the edition time."""
+def validate_v3(data, sources, cutoff, cfg=None, citing=None):
+    """Check the 0.3 provenance and blocks. ``sources`` maps id → source, ``cutoff`` is the edition time;
+    ``citing`` (default ``data``) is what cites them for the point-in-time rule."""
     cfg = get_config() if cfg is None else cfg
     warnings = check_edition(data["edition"], cutoff)
     warnings += check_sources(data, cutoff, cfg)
     warnings += check_collection_log(data["edition"])
     warnings += _check_markets(data, sources, cutoff, cfg)
     warnings += _check_markets_ext(data, sources, cutoff, cfg)
-    warnings += check_point_in_time(data, sources, cutoff)
+    warnings += check_point_in_time(data if citing is None else citing, sources, cutoff)
     _check_advice(data)
     for _block, check in MODULE_CHECKS:
         warnings += check(data, sources, cutoff, cfg)

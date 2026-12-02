@@ -1,0 +1,1401 @@
+{
+  "schema_version": "0.5",
+  "edition": {
+    "date": "2026-12-01",
+    "asof": "2026-12-01T08:00:00+01:00",
+    "timezone": "Europe/Paris",
+    "period_start": "2026-11-30T08:00:00+01:00",
+    "collection": {
+      "started_at": "2026-12-01T08:00:04+01:00",
+      "ended_at": "2026-12-01T08:06:30+01:00",
+      "pages_opened": 41,
+      "budget_pages": 60,
+      "log": [
+        {"url": "https://example.org/agregateur-gamma/cotations", "at": "2026-12-01T08:04:00+01:00", "status": "ok"},
+        {"url": "https://example.org/tresor-fictif/courbe", "at": "2026-12-01T08:04:00+01:00", "status": "ok"},
+        {
+          "url": "https://example.org/journal-fictif/abonnes/marches",
+          "at": "2026-12-01T08:04:00+01:00",
+          "status": "paywall",
+          "note": "EXEMPLE FICTIF : article réservé aux abonnés, non contourné ; une source ouverte a été lue à la place."
+        },
+        {
+          "url": "https://example.org/bourse-asie-fictive/kospi",
+          "at": "2026-12-01T08:04:00+01:00",
+          "status": "failed",
+          "note": "EXEMPLE FICTIF : échec de chargement, Kospi non collecté."
+        },
+        {
+          "url": "https://example.org/agregateur-gamma/wti",
+          "at": "2026-12-01T08:04:00+01:00",
+          "status": "stale",
+          "note": "EXEMPLE FICTIF : cotation du WTI datée de la semaine précédente, non retenue."
+        },
+        {
+          "url": "https://example.org/credit-fictif/ig",
+          "at": "2026-12-01T08:04:00+01:00",
+          "status": "not_found",
+          "note": "EXEMPLE FICTIF : série de l'écart de crédit IG introuvable."
+        },
+        {
+          "url": "https://example.org/lettre-sectorielle-fictive/flux",
+          "at": "2026-12-01T08:04:00+01:00",
+          "status": "summary_only",
+          "note": "EXEMPLE FICTIF : seul le résumé de l'outil de lecture était lisible ; aucun chiffre n'en est tiré."
+        }
+      ]
+    },
+    "production": {
+      "mode": "complete",
+      "pipeline": "automated",
+      "bundle_id": "2026-12-01_0800_5ad0c3e1",
+      "stages": [
+        {"name": "collect", "status": "ok", "started_at": "2026-12-01T08:00:04+01:00", "ended_at": "2026-12-01T08:06:30+01:00", "note": null},
+        {"name": "normalize", "status": "ok", "started_at": "2026-12-01T08:06:30+01:00", "ended_at": "2026-12-01T08:06:33+01:00", "note": null},
+        {"name": "extract", "status": "ok", "started_at": "2026-12-01T08:06:33+01:00", "ended_at": "2026-12-01T08:11:05+01:00", "note": null},
+        {"name": "validate_data", "status": "ok", "started_at": "2026-12-01T08:11:05+01:00", "ended_at": "2026-12-01T08:11:06+01:00", "note": null},
+        {"name": "analyse", "status": "ok", "started_at": "2026-12-01T08:11:06+01:00", "ended_at": "2026-12-01T08:11:08+01:00", "note": null},
+        {"name": "write", "status": "ok", "started_at": "2026-12-01T08:11:08+01:00", "ended_at": "2026-12-01T08:15:40+01:00", "note": null},
+        {"name": "final_check", "status": "ok", "started_at": "2026-12-01T08:15:40+01:00", "ended_at": "2026-12-01T08:15:42+01:00", "note": null}
+      ],
+      "missing": [],
+      "ai": {"calls": 46, "cost_usd": 0.82, "models": ["modele-fictif-rapide", "modele-fictif-redaction"], "budget_day_usd": 2.5}
+    }
+  },
+  "synthetic": true,
+  "sources": [
+    {
+      "id": "OFF-TRESOR-b898d130",
+      "kind": "official",
+      "title": "Trésor fictif - Courbe des rendements de démonstration (EXEMPLE FICTIF)",
+      "url": "https://example.org/tresor-fictif/courbe",
+      "origin": "Trésor fictif",
+      "published_at": "2026-11-30T18:30:00-05:00",
+      "published_precision": "exact",
+      "retrieved_at": "2026-12-01T08:05:00+01:00",
+      "read_mode": "verbatim",
+      "document": "b898d1306aeba5c09ade3ec75bc5cff81c6e5095684a19b02917becf16e025ba"
+    },
+    {
+      "id": "OFF-BUND-888ce3b5",
+      "kind": "official",
+      "title": "Banque centrale nationale fictive - Rendements des emprunts d'État (EXEMPLE FICTIF)",
+      "url": "https://example.org/banque-nationale-fictive/rendements",
+      "origin": "Banque centrale nationale fictive",
+      "published_at": "2026-11-30T18:00:00+01:00",
+      "published_precision": "exact",
+      "retrieved_at": "2026-12-01T08:05:40+01:00",
+      "read_mode": "verbatim",
+      "document": "888ce3b5f22feb27fdfde0a6e4c6c4e2d7185694ae7b52f488e36286650acc2f"
+    },
+    {
+      "id": "OFF-BC-c036f86f",
+      "kind": "official",
+      "title": "Banque centrale fictive - Taux de change de référence (EXEMPLE FICTIF)",
+      "url": "https://example.org/banque-centrale-fictive/change",
+      "origin": "Banque centrale fictive",
+      "published_at": "2026-11-30T16:00:00+01:00",
+      "published_precision": "exact",
+      "retrieved_at": "2026-12-01T08:05:40+01:00",
+      "read_mode": "verbatim",
+      "document": "c036f86ff582e876bcacb17b3feb09bc01c72bbb9ce2f3144db50ee193f7d067"
+    },
+    {
+      "id": "OFF-INDEX-fbb3b272",
+      "kind": "official",
+      "title": "Opérateur boursier fictif - Clôtures des indices (EXEMPLE FICTIF)",
+      "url": "https://example.org/operateur-boursier-fictif/clotures",
+      "origin": "Opérateur boursier fictif",
+      "published_at": "2026-11-30T18:00:00+01:00",
+      "published_precision": "exact",
+      "retrieved_at": "2026-12-01T08:05:40+01:00",
+      "read_mode": "verbatim",
+      "document": "fbb3b272e1620fd6165c975d93a540a8653dce43605919de0469d81a515f399a"
+    },
+    {
+      "id": "OFF-VOL-160b8e02",
+      "kind": "official",
+      "title": "Bourse d'options fictive - Indice de volatilité (EXEMPLE FICTIF)",
+      "url": "https://example.org/bourse-options-fictive/volatilite",
+      "origin": "Bourse d'options fictive",
+      "published_at": "2026-11-30T16:30:00-05:00",
+      "published_precision": "exact",
+      "retrieved_at": "2026-12-01T08:05:40+01:00",
+      "read_mode": "verbatim",
+      "document": "160b8e027c4edb8de27a07b91ffb027546673f2f4fad5fe05521cabc0c67b436"
+    },
+    {
+      "id": "OFF-STAT-EZ-e3d59424",
+      "kind": "official",
+      "title": "Office statistique fictif de la zone euro - Estimation rapide de l'inflation (EXEMPLE FICTIF)",
+      "url": "https://example.org/office-statistique-fictif/inflation",
+      "origin": "Office statistique fictif de la zone euro",
+      "published_at": "2026-11-30T11:00:00+01:00",
+      "published_precision": "exact",
+      "retrieved_at": "2026-12-01T08:05:40+01:00",
+      "read_mode": "verbatim",
+      "document": "e3d594245f651841e3b5d60a117ec9ecf822ab4e40e901e086778f3a35bf3ab6"
+    },
+    {
+      "id": "OFF-PMI-29af1a30",
+      "kind": "official",
+      "title": "Institut fictif des directeurs d'achat - Indice manufacturier américain (EXEMPLE FICTIF)",
+      "url": "https://example.org/institut-achats-fictif/manufacturier",
+      "origin": "Institut fictif des directeurs d'achat",
+      "published_at": "2026-11-30T16:00:00+01:00",
+      "published_precision": "exact",
+      "retrieved_at": "2026-12-01T08:05:40+01:00",
+      "read_mode": "verbatim",
+      "document": "29af1a30ac8cce606d43a22cc0f810fb6df91704a1b4c5b420f43b129a6e11e7"
+    },
+    {
+      "id": "OFF-STAT-DE-011af219",
+      "kind": "official",
+      "title": "Office statistique fictif, Allemagne - Ventes au détail (EXEMPLE FICTIF)",
+      "url": "https://example.org/office-statistique-allemand-fictif/commerce",
+      "origin": "Office statistique fictif, Allemagne",
+      "published_at": "2026-11-30T08:30:00+01:00",
+      "published_precision": "exact",
+      "retrieved_at": "2026-12-01T08:05:40+01:00",
+      "read_mode": "verbatim",
+      "document": "011af219ec72a07a5bc820d157454b96016e76866488338887c6a78bc2a34a90"
+    },
+    {
+      "id": "OFF-SOC-A-3a76e867",
+      "kind": "official",
+      "title": "Société A (fictive) - Communiqué sur les prévisions annuelles (EXEMPLE FICTIF)",
+      "url": "https://example.org/societe-a-fictive/communique",
+      "origin": "Société A (fictive)",
+      "published_at": "2026-11-30T07:00:00+01:00",
+      "published_precision": "exact",
+      "retrieved_at": "2026-12-01T08:05:40+01:00",
+      "read_mode": "verbatim",
+      "document": "3a76e867fb7fd4ceed8f35a7e465e06385fa74d78c4e9f67e088883b2586fbed"
+    },
+    {
+      "id": "RELAIS-1-ba47a98a",
+      "kind": "press",
+      "title": "Relais Un (fictif) - Les actions américaines terminent en hausse, selon l'Agence Alpha (EXEMPLE FICTIF)",
+      "url": "https://example.org/relais-un/actions-americaines",
+      "origin": "Agence Alpha (fictive)",
+      "published_at": "2026-11-30T22:20:00+01:00",
+      "published_precision": "exact",
+      "retrieved_at": "2026-12-01T08:00:00+01:00",
+      "read_mode": "verbatim",
+      "document": "ba47a98a960ef7bd054a6118b1c8c8e42cf82d1f6fd410dcae522623033b7323"
+    },
+    {
+      "id": "RELAIS-2-b450d323",
+      "kind": "press",
+      "title": "Relais Deux (fictif) - Le pétrole recule pour la deuxième séance, selon l'Agence Alpha (EXEMPLE FICTIF)",
+      "url": "https://example.org/relais-deux/petrole",
+      "origin": "Agence Alpha (fictive)",
+      "published_at": "2026-12-01T07:40:00+01:00",
+      "published_precision": "exact",
+      "retrieved_at": "2026-12-01T08:01:00+01:00",
+      "read_mode": "verbatim",
+      "document": "b450d323b3c19f2e651127f1ea0d05b0bd19b90ff882a9317854ce3ff362356c"
+    },
+    {
+      "id": "PRESS-BETA-be28c4cc",
+      "kind": "press",
+      "title": "Agence Bêta (fictive) - Consensus des économistes pour la semaine (EXEMPLE FICTIF)",
+      "url": "https://example.org/agence-beta/consensus",
+      "origin": "Agence Bêta (fictive)",
+      "published_at": "2026-11-27T12:00:00+01:00",
+      "published_precision": "exact",
+      "retrieved_at": "2026-12-01T08:01:00+01:00",
+      "read_mode": "verbatim",
+      "document": "be28c4cc878a1d93da6bea45247133383cc971bddc169bfb5bc97a000e7adf61"
+    },
+    {
+      "id": "PRESS-JOURNAL-ee5c5044",
+      "kind": "press",
+      "title": "Journal fictif - Ce que les marchés anticipaient (EXEMPLE FICTIF)",
+      "url": "https://example.org/journal-fictif/anticipations",
+      "origin": "Journal fictif",
+      "published_at": "2026-11-30T00:00:00+01:00",
+      "published_precision": "date",
+      "retrieved_at": "2026-12-01T08:02:00+01:00",
+      "read_mode": "verbatim",
+      "document": "ee5c5044561e45f44b00e586045c310228c4846ae87a185d064981e3d4fc54dd"
+    },
+    {
+      "id": "AGG-cae7b326",
+      "kind": "aggregator",
+      "title": "Agrégateur Gamma (fictif) - Cotations de démonstration (EXEMPLE FICTIF)",
+      "url": "https://example.org/agregateur-gamma/cotations",
+      "origin": "Agrégateur Gamma (fictif)",
+      "published_at": "2026-12-01T07:46:00+01:00",
+      "published_precision": "exact",
+      "retrieved_at": "2026-12-01T08:02:00+01:00",
+      "read_mode": "verbatim",
+      "document": "cae7b3264798ad93e7d7cd0b920a112878b59459f0c375ccd97afc0035e5e85e"
+    },
+    {
+      "id": "CAL-14b98082",
+      "kind": "calendar",
+      "title": "Calendrier fictif - Agenda économique de démonstration (EXEMPLE FICTIF)",
+      "url": "https://example.org/calendrier-fictif/agenda",
+      "origin": "Calendrier fictif",
+      "published_precision": "unknown",
+      "retrieved_at": "2026-12-01T08:03:00+01:00",
+      "read_mode": "verbatim",
+      "document": "14b9808296ee14b840625875a04f2e1c8f9e5d2695f9c7af2c5a5849e2ee3274"
+    },
+    {
+      "id": "EST-CREDIT-f17b9f71",
+      "kind": "estimate",
+      "title": "Courtier fictif - Estimation des écarts de crédit (EXEMPLE FICTIF)",
+      "url": "https://example.org/courtier-fictif/credit",
+      "origin": "Courtier fictif",
+      "published_at": "2026-11-30T23:30:00+01:00",
+      "published_precision": "exact",
+      "retrieved_at": "2026-12-01T08:03:00+01:00",
+      "read_mode": "verbatim",
+      "document": "f17b9f71abc4e0302b33a1b70ad3a586bc9ed7d08396e36cb91fb8ff092974fc"
+    },
+    {
+      "id": "LETTRE-SUM-ae3bb0fa",
+      "kind": "press",
+      "title": "Lettre sectorielle fictive - Flux des fonds sectoriels (EXEMPLE FICTIF)",
+      "url": "https://example.org/lettre-sectorielle-fictive/flux",
+      "origin": "Lettre sectorielle fictive",
+      "published_at": "2026-11-29T00:00:00+01:00",
+      "published_precision": "date",
+      "retrieved_at": "2026-12-01T08:04:00+01:00",
+      "read_mode": "verbatim",
+      "document": "ae3bb0fab0697a1e0b8d532bc7c6c455c3c2cef8195ea0027055da8992ea0c34"
+    }
+  ],
+  "diagnostic": {
+    "text": "EXEMPLE FICTIF : Wall Street a progressé lundi, menée par la technologie, tandis que l'Europe a fini sans direction nette. L'inflation de la zone euro est ressortie au-dessus du consensus et les taux courts ont monté. Le pétrole a reculé. L'emploi américain de vendredi est le prochain rendez-vous.",
+    "source_ids": ["RELAIS-1-ba47a98a", "OFF-STAT-EZ-e3d59424"],
+    "extraction": {"call_id": "FIC-2026-12-01-0091", "task": "write_diagnostic", "task_version": "1"}
+  },
+  "summary": [
+    {
+      "kind": "fact",
+      "theme": "Actions",
+      "text": "EXEMPLE FICTIF : Wall Street a terminé en hausse lundi, menée par la technologie ; l'Europe a fini sans direction nette.",
+      "source_ids": ["RELAIS-1-ba47a98a", "OFF-INDEX-fbb3b272"],
+      "extraction": {"call_id": "FIC-2026-12-01-0001", "task": "write_summary", "task_version": "1"},
+      "category": "established"
+    },
+    {
+      "kind": "fact",
+      "theme": "Taux",
+      "text": "EXEMPLE FICTIF : les taux courts ont monté des deux côtés de l'Atlantique et la pente américaine s'est aplatie.",
+      "source_ids": ["OFF-TRESOR-b898d130", "OFF-BUND-888ce3b5"],
+      "extraction": {"call_id": "FIC-2026-12-01-0002", "task": "write_summary", "task_version": "1"},
+      "category": "established"
+    },
+    {
+      "kind": "fact",
+      "theme": "Matières premières",
+      "text": "EXEMPLE FICTIF : le pétrole a reculé pour la deuxième séance ; l'or est en léger repli ce matin, avec un écart entre deux origines.",
+      "source_ids": ["RELAIS-2-b450d323", "AGG-cae7b326"],
+      "extraction": {"call_id": "FIC-2026-12-01-0003", "task": "write_summary", "task_version": "1"},
+      "category": "established"
+    },
+    {
+      "kind": "fact",
+      "theme": "Attentes",
+      "source_ids": ["PRESS-BETA-be28c4cc"],
+      "category": "expectation",
+      "text": "EXEMPLE FICTIF : le consensus de l'Agence Bêta attend un emploi américain en ralentissement vendredi.",
+      "extraction": {"call_id": "FIC-2026-12-01-0090", "task": "write_summary", "task_version": "1"}
+    },
+    {
+      "kind": "interpretation",
+      "text": "EXEMPLE FICTIF : selon le journal de démonstration, la hausse des taux courts reflète une inflation européenne plus forte qu'attendu.",
+      "source_ids": ["PRESS-JOURNAL-ee5c5044"],
+      "extraction": {"call_id": "FIC-2026-12-01-0004", "task": "write_summary", "task_version": "1"},
+      "category": "statement"
+    },
+    {
+      "kind": "hypothesis",
+      "text": "EXEMPLE FICTIF : si l'emploi américain surprenait à la hausse, les valorisations technologiques pourraient être sous pression.",
+      "source_ids": [],
+      "extraction": {"call_id": "FIC-2026-12-01-0005", "task": "write_summary", "task_version": "1"},
+      "category": "expectation"
+    }
+  ],
+  "markets": [
+    {
+      "instrument": "S&P 500",
+      "id": "SPX",
+      "value": 1100.5,
+      "unit": "points",
+      "change_value": 0.62,
+      "change_unit": "%",
+      "change_abs": 6.78,
+      "change_abs_unit": "pts",
+      "change_origin": "published",
+      "changes": {
+        "1w": {"value": 1.8, "unit": "%", "origin": "published", "source_id": "RELAIS-1-ba47a98a"},
+        "1m": {"value": 3.1, "unit": "%", "origin": "published", "source_id": "RELAIS-1-ba47a98a"}
+      },
+      "status": "close",
+      "status_label": null,
+      "data_type": "close",
+      "asof": "2026-11-30T16:00:00-05:00",
+      "asof_precision": "convention",
+      "source_id": "RELAIS-1-ba47a98a",
+      "verification": {
+        "status": "confirmed",
+        "checks": [
+          {
+            "source_id": "AGG-cae7b326",
+            "value": 1100.6,
+            "asof": "2026-11-30T16:00:00-05:00",
+            "agrees": true,
+            "note": "EXEMPLE FICTIF : même clôture, origine indépendante"
+          }
+        ],
+        "discrepancy": null
+      },
+      "extract": "EXEMPLE FICTIF : le S&P 500 a terminé à 1 100,50 points, en hausse de 0,62 %",
+      "collector": "collecteur_fictif_spx"
+    },
+    {
+      "instrument": "Nasdaq 100",
+      "id": "NDX",
+      "value": 1205.75,
+      "unit": "points",
+      "change_value": 0.95,
+      "change_unit": "%",
+      "change_abs": 11.35,
+      "change_abs_unit": "pts",
+      "change_origin": "published",
+      "status": "close",
+      "status_label": null,
+      "data_type": "close",
+      "asof": "2026-11-30T16:00:00-05:00",
+      "asof_precision": "convention",
+      "source_id": "AGG-cae7b326",
+      "verification": {"status": "single_source", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : Nasdaq 100 1 205,75 (+0,95 %)",
+      "collector": "collecteur_fictif_ndx"
+    },
+    {
+      "instrument": "CAC 40",
+      "id": "PX1",
+      "value": 1010.2,
+      "unit": "points",
+      "change_value": -0.08,
+      "change_unit": "%",
+      "change_abs": -0.81,
+      "change_abs_unit": "pts",
+      "change_origin": "published",
+      "status": "close",
+      "status_label": null,
+      "data_type": "close",
+      "asof": "2026-11-30T17:35:00+01:00",
+      "asof_precision": "convention",
+      "source_id": "OFF-INDEX-fbb3b272",
+      "verification": {"status": "confirmed", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : CAC 40, clôture 1 010,20 (−0,08 %)",
+      "collector": "collecteur_fictif_px1"
+    },
+    {
+      "instrument": "Euro Stoxx 50",
+      "id": "SX5E",
+      "value": 1015.4,
+      "unit": "points",
+      "change_value": 0.12,
+      "change_unit": "%",
+      "change_origin": "computed",
+      "comparison_basis": "EXEMPLE FICTIF : variation calculée entre les clôtures du 27/11 et du 30/11 publiées par la même source.",
+      "status": "close",
+      "status_label": null,
+      "data_type": "close",
+      "asof": "2026-11-30T17:50:00+01:00",
+      "asof_precision": "convention",
+      "source_id": "AGG-cae7b326",
+      "verification": {"status": "single_source", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : Euro Stoxx 50 à 1 015,40 points",
+      "collector": "collecteur_fictif_sx5e"
+    },
+    {
+      "instrument": "UST 2Y",
+      "id": "US2Y",
+      "value": 3.06,
+      "unit": "%",
+      "change_value": 6,
+      "change_unit": "pb",
+      "change_origin": "published",
+      "status": "reference",
+      "status_label": null,
+      "data_type": "yield_curve",
+      "asof": "2026-11-30T16:00:00-05:00",
+      "asof_precision": "convention",
+      "source_id": "OFF-TRESOR-b898d130",
+      "verification": {"status": "confirmed", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : 2 ans 3,06 %",
+      "collector": "collecteur_fictif_us2y"
+    },
+    {
+      "instrument": "UST 10Y",
+      "id": "US10Y",
+      "value": 3.23,
+      "unit": "%",
+      "change_value": 3,
+      "change_unit": "pb",
+      "change_origin": "published",
+      "changes": {
+        "1w": {"value": -4, "unit": "pb", "origin": "published", "source_id": "OFF-TRESOR-b898d130"},
+        "1m": {"value": 12, "unit": "pb", "origin": "published", "source_id": "OFF-TRESOR-b898d130"}
+      },
+      "status": "reference",
+      "status_label": null,
+      "data_type": "yield_curve",
+      "asof": "2026-11-30T16:00:00-05:00",
+      "asof_precision": "convention",
+      "source_id": "OFF-TRESOR-b898d130",
+      "verification": {"status": "confirmed", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : 10 ans 3,23 %",
+      "collector": "collecteur_fictif_us10y"
+    },
+    {
+      "instrument": "Bund 2Y",
+      "id": "DE2Y",
+      "value": 2.04,
+      "unit": "%",
+      "change_value": 4,
+      "change_unit": "pb",
+      "change_origin": "published",
+      "status": "reference",
+      "status_label": null,
+      "data_type": "bond_yield",
+      "asof": "2026-11-30T17:00:00+01:00",
+      "asof_precision": "convention",
+      "source_id": "OFF-BUND-888ce3b5",
+      "verification": {"status": "confirmed", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : Bund 2 ans 2,04 %",
+      "collector": "collecteur_fictif_de2y"
+    },
+    {
+      "instrument": "Bund 10Y",
+      "id": "DE10Y",
+      "value": 2.27,
+      "unit": "%",
+      "change_value": 1,
+      "change_unit": "pb",
+      "change_origin": "published",
+      "status": "reference",
+      "status_label": null,
+      "data_type": "bond_yield",
+      "asof": "2026-11-30T17:00:00+01:00",
+      "asof_precision": "convention",
+      "source_id": "OFF-BUND-888ce3b5",
+      "verification": {"status": "confirmed", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : Bund 10 ans 2,27 %",
+      "collector": "collecteur_fictif_de10y"
+    },
+    {
+      "instrument": "EUR/USD",
+      "id": "EURUSD",
+      "value": 1.0965,
+      "unit": "USD/EUR",
+      "change_value": -0.35,
+      "change_unit": "%",
+      "change_abs": -0.0039,
+      "change_abs_unit": "",
+      "change_origin": "published",
+      "status": "fixing",
+      "status_label": null,
+      "data_type": "reference_rate",
+      "asof": "2026-11-30T14:15:00+01:00",
+      "asof_precision": "convention",
+      "source_id": "OFF-BC-c036f86f",
+      "verification": {"status": "confirmed", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : 1 euro = 1,0965 dollar",
+      "collector": "collecteur_fictif_eurusd"
+    },
+    {
+      "instrument": "Gold",
+      "id": "XAU",
+      "value": 2015.3,
+      "unit": "$/oz",
+      "change_value": -0.4,
+      "change_unit": "%",
+      "change_abs": -8.1,
+      "change_abs_unit": "USD",
+      "change_origin": "published",
+      "status": "intraday",
+      "status_label": null,
+      "data_type": "spot",
+      "asof": "2026-12-01T07:30:00+01:00",
+      "asof_precision": "exact",
+      "source_id": "AGG-cae7b326",
+      "verification": {
+        "status": "contradicted",
+        "checks": [
+          {
+            "source_id": "RELAIS-2-b450d323",
+            "value": 2031.8,
+            "asof": "2026-12-01T07:30:00+01:00",
+            "agrees": false,
+            "note": "EXEMPLE FICTIF : même heure, valeur plus haute"
+          }
+        ],
+        "discrepancy": {
+          "source_id": "RELAIS-2-b450d323",
+          "value": 2031.8,
+          "note": "EXEMPLE FICTIF : écart non résolu entre deux origines à la même heure ; la valeur de la source primaire est affichée sans être préférée."
+        }
+      },
+      "extract": "EXEMPLE FICTIF : once d'or 2 015,30 $ à 7h30",
+      "notes": "EXEMPLE FICTIF : deux origines divergent à la même heure, écart documenté.",
+      "collector": "collecteur_fictif_xau"
+    },
+    {
+      "instrument": "Brent",
+      "id": "BRN",
+      "value": 78.4,
+      "unit": "$/b",
+      "change_value": -1.2,
+      "change_unit": "%",
+      "change_abs": -0.95,
+      "change_abs_unit": "USD",
+      "change_origin": "published",
+      "changes": {
+        "1w": {"value": -3.5, "unit": "%", "origin": "published", "source_id": "RELAIS-2-b450d323"},
+        "1m": {"value": -8.9, "unit": "%", "origin": "published", "source_id": "RELAIS-2-b450d323"}
+      },
+      "status": "close",
+      "status_label": "Règlement 30/11",
+      "data_type": "settlement",
+      "contract": {"month": "2027-02", "exchange": "Bourse à terme fictive"},
+      "asof": "2026-11-30T19:30:00+00:00",
+      "asof_precision": "convention",
+      "source_id": "RELAIS-2-b450d323",
+      "verification": {
+        "status": "single_source",
+        "checks": [
+          {
+            "source_id": "RELAIS-1-ba47a98a",
+            "value": 78.4,
+            "asof": "2026-11-30T19:30:00+00:00",
+            "agrees": true,
+            "note": "EXEMPLE FICTIF : même dépêche reprise par un autre relais, même origine"
+          }
+        ],
+        "discrepancy": null
+      },
+      "extract": "EXEMPLE FICTIF : le Brent (échéance février 2027) a réglé à 78,40 $ le baril",
+      "notes": "EXEMPLE FICTIF : contrat de février 2027 ; deux relais de la même dépêche, une seule origine.",
+      "collector": "collecteur_fictif_brn"
+    },
+    {
+      "instrument": "WTI",
+      "id": "WTI",
+      "value": 74.85,
+      "unit": "$/b",
+      "change_value": -1.05,
+      "change_unit": "%",
+      "change_abs": -0.79,
+      "change_abs_unit": "USD",
+      "change_origin": "published",
+      "changes": {
+        "1w": {"value": -3.5, "unit": "%", "origin": "published", "source_id": "RELAIS-2-b450d323"},
+        "1m": {"value": -8.9, "unit": "%", "origin": "published", "source_id": "RELAIS-2-b450d323"}
+      },
+      "status": "close",
+      "status_label": "Règlement 30/11",
+      "data_type": "settlement",
+      "contract": {"month": "2027-02", "exchange": "NYMEX"},
+      "asof": "2026-11-30T19:30:00+00:00",
+      "asof_precision": "convention",
+      "source_id": "RELAIS-2-b450d323",
+      "verification": {"status": "single_source", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : WTI, contrat de février 2027, règlement à 74,85 $",
+      "notes": null,
+      "collector": "collecteur_fictif_wti"
+    }
+  ],
+  "markets_ext": [
+    {
+      "instrument": "DXY",
+      "id": "DXY",
+      "value": 100.2,
+      "unit": "",
+      "change_value": 0.3,
+      "change_unit": "%",
+      "change_origin": "published",
+      "changes": {"1w": {"value": 0.8, "unit": "%", "origin": "published", "source_id": "AGG-cae7b326"}, "1m": null},
+      "status": "close",
+      "data_type": "close",
+      "asof": "2026-11-30T17:00:00-05:00",
+      "asof_precision": "convention",
+      "source_id": "AGG-cae7b326",
+      "verification": {"status": "single_source", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : indice dollar 100,20 (+0,30 %)",
+      "collector": "collecteur_fictif_dxy"
+    },
+    {
+      "instrument": "UST 30Y",
+      "id": "US30Y",
+      "value": 3.41,
+      "unit": "%",
+      "change_value": 1,
+      "change_unit": "pb",
+      "change_origin": "published",
+      "status": "reference",
+      "data_type": "yield_curve",
+      "asof": "2026-11-30T16:00:00-05:00",
+      "asof_precision": "convention",
+      "source_id": "OFF-TRESOR-b898d130",
+      "verification": {"status": "confirmed", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : 30 ans 3,41 %",
+      "collector": "collecteur_fictif_us30y"
+    },
+    {
+      "instrument": "VIX",
+      "id": "VIX",
+      "value": 15.2,
+      "unit": "",
+      "change_value": -0.8,
+      "change_unit": "pts",
+      "change_origin": "published",
+      "status": "close",
+      "data_type": "close",
+      "asof": "2026-11-30T16:15:00-05:00",
+      "asof_precision": "convention",
+      "source_id": "OFF-VOL-160b8e02",
+      "verification": {"status": "confirmed", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : indice de volatilité 15,20 (−0,80 point)",
+      "collector": "collecteur_fictif_vix"
+    },
+    {
+      "instrument": "US HY OAS",
+      "id": "US-HY-OAS",
+      "value": 320,
+      "unit": "pb",
+      "change_value": -6,
+      "change_unit": "pb",
+      "change_origin": "published",
+      "status": "reference",
+      "data_type": "estimate",
+      "asof": "2026-11-30T17:00:00-05:00",
+      "asof_precision": "date",
+      "source_id": "EST-CREDIT-f17b9f71",
+      "verification": {"status": "estimated", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : écart high yield estimé à 320 pb (−6 pb)",
+      "collector": "collecteur_fictif_us_hy_oas"
+    },
+    {
+      "instrument": "USD/JPY",
+      "id": "USDJPY",
+      "value": 150.25,
+      "unit": "",
+      "change_value": 0.22,
+      "change_unit": "%",
+      "change_origin": "published",
+      "status": "intraday",
+      "data_type": "spot",
+      "asof": "2026-12-01T07:30:00+01:00",
+      "asof_precision": "exact",
+      "source_id": "AGG-cae7b326",
+      "verification": {"status": "single_source", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : USD/JPY 150,25 à 7h30",
+      "collector": "collecteur_fictif_usdjpy"
+    },
+    {
+      "instrument": "GBP/USD",
+      "id": "GBPUSD",
+      "value": 1.271,
+      "unit": "",
+      "change_value": -0.15,
+      "change_unit": "%",
+      "change_origin": "published",
+      "status": "intraday",
+      "data_type": "spot",
+      "asof": "2026-12-01T07:00:00+01:00",
+      "asof_precision": "estimated",
+      "source_id": "AGG-cae7b326",
+      "verification": {"status": "unverified", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : GBP/USD 1,2710",
+      "notes": "EXEMPLE FICTIF : page sans heure affichée ; heure d'observation estimée, valeur non recoupée.",
+      "collector": "collecteur_fictif_gbpusd"
+    },
+    {
+      "instrument": "DAX",
+      "id": "DAX",
+      "value": 2050.3,
+      "unit": "",
+      "change_value": 0.4,
+      "change_unit": "%",
+      "change_origin": "published",
+      "status": "close",
+      "data_type": "close",
+      "asof": "2026-11-30T17:30:00+01:00",
+      "asof_precision": "convention",
+      "source_id": "OFF-INDEX-fbb3b272",
+      "verification": {"status": "confirmed", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : DAX, clôture 2 050,30",
+      "collector": "collecteur_fictif_dax"
+    },
+    {
+      "instrument": "Nikkei 225",
+      "id": "NKY",
+      "value": 3080.5,
+      "unit": "",
+      "change_value": 1.1,
+      "change_unit": "%",
+      "change_origin": "published",
+      "status": "close",
+      "data_type": "close",
+      "asof": "2026-12-01T07:00:00+01:00",
+      "asof_precision": "convention",
+      "source_id": "AGG-cae7b326",
+      "verification": {"status": "single_source", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : le Nikkei 225 termine à 3 080,50",
+      "collector": "collecteur_fictif_nky"
+    },
+    {
+      "instrument": "Copper",
+      "id": "HG",
+      "value": 4.125,
+      "unit": "$/lb",
+      "change_value": 0.55,
+      "change_unit": "%",
+      "change_origin": "published",
+      "status": "intraday",
+      "data_type": "future_last",
+      "contract": {"month": "2027-03", "exchange": "Bourse à terme fictive"},
+      "asof": "2026-12-01T07:45:00+01:00",
+      "asof_precision": "exact",
+      "source_id": "AGG-cae7b326",
+      "verification": {"status": "single_source", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : cuivre échéance mars 2027 à 4,125 $ la livre",
+      "collector": "collecteur_fictif_hg"
+    },
+    {
+      "instrument": "Natural gas",
+      "id": "NG",
+      "value": 3.412,
+      "unit": "$/MMBtu",
+      "change_value": -2.1,
+      "change_unit": "%",
+      "change_origin": "published",
+      "status": "close",
+      "data_type": "settlement",
+      "contract": {"month": "2027-01", "exchange": "Bourse à terme fictive"},
+      "asof": "2026-11-30T14:30:00-05:00",
+      "asof_precision": "convention",
+      "source_id": "RELAIS-2-b450d323",
+      "verification": {"status": "single_source", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : gaz naturel (échéance janvier 2027) réglé à 3,412 $",
+      "collector": "collecteur_fictif_ng"
+    },
+    {
+      "instrument": "US IG OAS",
+      "id": "US-IG-OAS",
+      "value": null,
+      "change_value": null,
+      "status": "unavailable",
+      "asof": null,
+      "source_id": null,
+      "notes": "EXEMPLE FICTIF : série introuvable à l'heure de la collecte."
+    },
+    {
+      "instrument": "Kospi",
+      "id": "KOSPI",
+      "value": null,
+      "change_value": null,
+      "status": "unavailable",
+      "asof": null,
+      "source_id": null,
+      "notes": "EXEMPLE FICTIF : page de cotation en échec de chargement."
+    }
+  ],
+  "morning": [
+    {
+      "label": "Future S&P 500 (décembre)",
+      "value_text": "1 103",
+      "change_value": 0.15,
+      "change_unit": "%",
+      "note": "EXEMPLE FICTIF : contrat de décembre",
+      "asof": "2026-12-01T07:45:00+01:00",
+      "source_ids": ["AGG-cae7b326"]
+    },
+    {
+      "label": "Future Euro Stoxx 50 (décembre)",
+      "value_text": "1 016",
+      "change_value": -0.1,
+      "change_unit": "%",
+      "note": "EXEMPLE FICTIF : contrat de décembre",
+      "asof": "2026-12-01T07:45:00+01:00",
+      "source_ids": ["AGG-cae7b326"]
+    },
+    {
+      "label": "ASX 200",
+      "value_text": "8 120",
+      "change_value": 0.45,
+      "change_unit": "%",
+      "note": "EXEMPLE FICTIF : Sydney, clôture",
+      "asof": "2026-12-01T06:10:00+01:00",
+      "source_ids": ["AGG-cae7b326"]
+    }
+  ],
+  "key_event": {
+    "event_index": 0,
+    "why": "EXEMPLE FICTIF : dernier chiffre d'emploi avant la réunion du 9 décembre ; il peut déplacer les anticipations de taux.",
+    "watch": "EXEMPLE FICTIF : un écart net avec le consensus pèserait d'abord sur les taux à deux ans et sur le dollar.",
+    "extraction": {"call_id": "FIC-2026-12-01-0091", "task": "write_diagnostic", "task_version": "1"}
+  },
+  "watchlist": [
+    {
+      "name": "Société A (fictive)",
+      "move_text": "+4,2 % lundi",
+      "direction": 1,
+      "reason": "EXEMPLE FICTIF : relève ses prévisions annuelles.",
+      "source_ids": ["OFF-SOC-A-3a76e867"]
+    },
+    {
+      "name": "Société B (fictive)",
+      "move_text": "-3,1 % lundi",
+      "direction": -1,
+      "reason": "EXEMPLE FICTIF : avertissement sur ses marges, selon l'Agence Alpha.",
+      "source_ids": ["RELAIS-1-ba47a98a"]
+    },
+    {
+      "name": "Société C (fictive)",
+      "move_text": "Résultats trimestriels ce soir",
+      "direction": 0,
+      "reason": "EXEMPLE FICTIF : première publication depuis le changement de direction.",
+      "source_ids": ["PRESS-JOURNAL-ee5c5044"]
+    }
+  ],
+  "macro": [
+    {
+      "kind": "fact",
+      "section": "Zone euro",
+      "text": "EXEMPLE FICTIF : l'inflation de novembre est ressortie au-dessus du consensus, selon l'estimation rapide.",
+      "source_ids": ["OFF-STAT-EZ-e3d59424", "PRESS-BETA-be28c4cc"],
+      "extraction": {"call_id": "FIC-2026-12-01-0006", "task": "write_summary", "task_version": "1"},
+      "category": "established"
+    },
+    {
+      "kind": "interpretation",
+      "section": "Zone euro",
+      "text": "EXEMPLE FICTIF : le journal de démonstration y voit un argument contre une baisse de taux rapide.",
+      "source_ids": ["PRESS-JOURNAL-ee5c5044"],
+      "extraction": {"call_id": "FIC-2026-12-01-0007", "task": "write_summary", "task_version": "1"},
+      "category": "statement"
+    },
+    {
+      "kind": "fact",
+      "section": "États-Unis",
+      "text": "EXEMPLE FICTIF : l'indice manufacturier s'améliore sur un mois mais reste sous l'attente du marché.",
+      "source_ids": ["OFF-PMI-29af1a30", "PRESS-BETA-be28c4cc"],
+      "extraction": {"call_id": "FIC-2026-12-01-0008", "task": "write_summary", "task_version": "1"},
+      "category": "established"
+    },
+    {
+      "kind": "hypothesis",
+      "section": "États-Unis",
+      "text": "EXEMPLE FICTIF : tester la sensibilité des taux courts à un chiffre d'emploi supérieur au consensus.",
+      "source_ids": [],
+      "extraction": {"call_id": "FIC-2026-12-01-0009", "task": "write_summary", "task_version": "1"},
+      "category": "expectation"
+    },
+    {
+      "kind": "fact",
+      "section": "Allemagne",
+      "text": "EXEMPLE FICTIF : les ventes au détail rebondissent et le mois précédent a été révisé en baisse.",
+      "source_ids": ["OFF-STAT-DE-011af219"],
+      "extraction": {"call_id": "FIC-2026-12-01-0010", "task": "write_summary", "task_version": "1"},
+      "category": "established"
+    }
+  ],
+  "releases": [
+    {
+      "id": "EZ-HICP-FLASH-2026-11",
+      "indicator": "Inflation (IPCH, estimation rapide)",
+      "zone": "Zone euro",
+      "period": "2026-11",
+      "status": "published",
+      "released_at": "2026-11-30T11:00:00+01:00",
+      "scheduled_at": null,
+      "source_id": "OFF-STAT-EZ-e3d59424",
+      "unit": "%",
+      "decimals": 1,
+      "actual": 2.3,
+      "previous": 2.1,
+      "revised_previous": null,
+      "consensus": {"value": 2.2, "source_id": "PRESS-BETA-be28c4cc", "asof": "2026-11-27T12:00:00+01:00", "range": [2.1, 2.3]},
+      "higher_means": "EXEMPLE FICTIF : plus d'inflation, pression sur la banque centrale fictive",
+      "importance": "high",
+      "why_it_matters": "EXEMPLE FICTIF : mesure suivie par la banque centrale fictive pour son objectif de stabilité des prix.",
+      "sensitive_assets": ["Bund 2 ans", "EUR/USD"],
+      "priced_in": {
+        "text": "EXEMPLE FICTIF : selon le journal de démonstration, les contrats sur taux n'intégraient aucune hausse avant le printemps.",
+        "source_ids": ["PRESS-JOURNAL-ee5c5044"]
+      },
+      "reaction": {
+        "text": "EXEMPLE FICTIF : selon l'Agence Alpha, les taux courts allemands ont monté dans la demi-heure suivant la publication.",
+        "source_ids": ["RELAIS-1-ba47a98a"],
+        "window": "11h00-11h30"
+      },
+      "interpretation": {
+        "kind": "interpretation",
+        "text": "EXEMPLE FICTIF : le journal de démonstration y voit un argument contre une baisse de taux rapide.",
+        "source_ids": ["PRESS-JOURNAL-ee5c5044"]
+      }
+    },
+    {
+      "id": "US-PMI-MANUF-2026-11",
+      "indicator": "Indice manufacturier des directeurs d'achat",
+      "zone": "États-Unis",
+      "period": "2026-11",
+      "status": "published",
+      "released_at": "2026-11-30T16:00:00+01:00",
+      "scheduled_at": null,
+      "source_id": "OFF-PMI-29af1a30",
+      "unit": "pts",
+      "decimals": 1,
+      "actual": 49.0,
+      "previous": 48.2,
+      "revised_previous": 48.4,
+      "consensus": {"value": 49.5, "source_id": "PRESS-BETA-be28c4cc", "asof": "2026-11-27T12:00:00+01:00", "range": [48.8, 50.2]},
+      "higher_means": "EXEMPLE FICTIF : activité industrielle plus dynamique",
+      "importance": "high",
+      "why_it_matters": "EXEMPLE FICTIF : premier indicateur du mois sur l'industrie américaine.",
+      "sensitive_assets": ["UST 2Y", "S&P 500"],
+      "priced_in": {
+        "text": "EXEMPLE FICTIF : selon le journal de démonstration, le marché attendait un retour au-dessus du seuil d'expansion.",
+        "source_ids": ["PRESS-JOURNAL-ee5c5044"]
+      },
+      "reaction": {
+        "text": "EXEMPLE FICTIF : selon l'Agence Alpha, les taux courts américains ont brièvement reculé après la publication.",
+        "source_ids": ["RELAIS-1-ba47a98a"],
+        "window": "16h00-16h30"
+      },
+      "interpretation": {
+        "kind": "interpretation",
+        "text": "EXEMPLE FICTIF : selon le journal de démonstration, l'indice s'améliore sur le mois mais déçoit par rapport à l'attente du marché.",
+        "source_ids": ["PRESS-JOURNAL-ee5c5044"]
+      }
+    },
+    {
+      "id": "DE-RETAIL-2026-10",
+      "indicator": "Ventes au détail (volume, sur un mois)",
+      "zone": "Allemagne",
+      "period": "2026-10",
+      "status": "published",
+      "released_at": "2026-11-30T08:30:00+01:00",
+      "scheduled_at": null,
+      "source_id": "OFF-STAT-DE-011af219",
+      "unit": "%",
+      "decimals": 1,
+      "actual": 0.4,
+      "previous": -0.2,
+      "revised_previous": -0.4,
+      "consensus": {"value": 0.3, "source_id": "PRESS-BETA-be28c4cc", "asof": "2026-11-27T12:00:00+01:00", "range": [0.0, 0.6]},
+      "higher_means": "EXEMPLE FICTIF : consommation des ménages plus ferme",
+      "importance": "medium",
+      "why_it_matters": "EXEMPLE FICTIF : indication sur la demande intérieure allemande.",
+      "sensitive_assets": ["Bund 2Y", "DAX"],
+      "priced_in": {
+        "text": "EXEMPLE FICTIF : selon le journal de démonstration, un rebond modéré était attendu après un mois faible.",
+        "source_ids": ["PRESS-JOURNAL-ee5c5044"]
+      },
+      "reaction": {
+        "text": "EXEMPLE FICTIF : selon l'Agence Alpha, aucune réaction notable des taux allemands dans la demi-heure.",
+        "source_ids": ["RELAIS-1-ba47a98a"],
+        "window": "08h30-09h00"
+      },
+      "interpretation": {
+        "kind": "interpretation",
+        "text": "EXEMPLE FICTIF : selon le journal de démonstration, la révision du mois précédent compte autant que le rebond.",
+        "source_ids": ["PRESS-JOURNAL-ee5c5044"]
+      }
+    },
+    {
+      "id": "US-NFP-2026-11",
+      "indicator": "Emploi non agricole (créations mensuelles)",
+      "zone": "États-Unis",
+      "period": "2026-11",
+      "status": "upcoming",
+      "released_at": null,
+      "scheduled_at": "2026-12-04T14:30:00+01:00",
+      "source_id": "CAL-14b98082",
+      "unit": "milliers",
+      "decimals": 0,
+      "actual": null,
+      "previous": 150,
+      "revised_previous": null,
+      "consensus": {"value": 160, "source_id": "PRESS-BETA-be28c4cc", "asof": "2026-11-27T12:00:00+01:00", "range": [110, 210]},
+      "higher_means": "EXEMPLE FICTIF : marché du travail plus tendu",
+      "importance": "high",
+      "why_it_matters": "EXEMPLE FICTIF : dernier chiffre d'emploi avant la réunion de la banque centrale fictive.",
+      "sensitive_assets": ["UST 2Y", "EUR/USD", "Gold"],
+      "priced_in": {
+        "text": "EXEMPLE FICTIF : selon le journal de démonstration, le marché attend des créations proches du mois précédent.",
+        "source_ids": ["PRESS-JOURNAL-ee5c5044"]
+      },
+      "reaction": null,
+      "interpretation": {
+        "kind": "hypothesis",
+        "text": "EXEMPLE FICTIF : un chiffre nettement supérieur au consensus pourrait relancer la hausse des taux courts.",
+        "source_ids": []
+      }
+    },
+    {
+      "id": "US-CPI-2026-11",
+      "indicator": "Inflation (IPC, sur un an)",
+      "zone": "États-Unis",
+      "period": "2026-11",
+      "status": "upcoming",
+      "released_at": null,
+      "scheduled_at": "2026-12-10T14:30:00+01:00",
+      "source_id": "CAL-14b98082",
+      "unit": "%",
+      "decimals": 1,
+      "actual": null,
+      "previous": 2.8,
+      "revised_previous": null,
+      "consensus": null,
+      "importance": "high",
+      "why_it_matters": "EXEMPLE FICTIF : consensus pas encore publié par la source de démonstration au cutoff.",
+      "sensitive_assets": ["UST 2Y", "Gold"]
+    },
+    {
+      "id": "EZ-PMI-SERV-2026-11",
+      "indicator": "Indice des directeurs d'achat des services (final)",
+      "zone": "Zone euro",
+      "period": "2026-11",
+      "status": "upcoming",
+      "released_at": null,
+      "scheduled_at": "2026-12-03T10:00:00+01:00",
+      "source_id": "CAL-14b98082",
+      "unit": "pts",
+      "decimals": 1,
+      "actual": null,
+      "previous": 51.0,
+      "revised_previous": null,
+      "consensus": {"value": 51.2, "source_id": "PRESS-BETA-be28c4cc", "asof": "2026-11-27T12:00:00+01:00"},
+      "importance": "medium",
+      "why_it_matters": "EXEMPLE FICTIF : confirmation ou révision de l'estimation flash des services.",
+      "sensitive_assets": ["EUR/USD"]
+    }
+  ],
+  "headlines": [
+    {
+      "title": "EXAMPLE ONLY: fictitious statistics office publishes the flash inflation estimate",
+      "publisher": "Office statistique fictif de la zone euro",
+      "published_at": "2026-11-30T11:00:00+01:00",
+      "published_precision": "exact",
+      "lang": "en",
+      "source_id": "OFF-STAT-EZ-e3d59424",
+      "category": "established"
+    },
+    {
+      "title": "EXAMPLE ONLY: a fictitious governor says the demonstration rates are at the right level",
+      "publisher": "Banque centrale fictive",
+      "published_at": "2026-11-30T17:30:00+01:00",
+      "published_precision": "exact",
+      "lang": "en",
+      "source_id": "OFF-BC-c036f86f",
+      "category": "statement"
+    },
+    {
+      "title": "EXEMPLE FICTIF : la Société A relève ses prévisions annuelles",
+      "publisher": "Société A (fictive)",
+      "published_at": "2026-11-30T07:00:00+01:00",
+      "published_precision": "exact",
+      "lang": "fr",
+      "source_id": "OFF-SOC-A-3a76e867",
+      "category": "expectation"
+    }
+  ],
+  "cross_asset": {
+    "readings": [
+      {
+        "kind": "correlation",
+        "computed": true,
+        "comovement": "Révision monétaire restrictive",
+        "text": "EXEMPLE FICTIF : taux courts américains, euro/dollar et or confrontés à la configuration « révision monétaire restrictive » ; la statistique affichée vient de l'historique local."
+      },
+      {
+        "kind": "attributed",
+        "text": "EXEMPLE FICTIF : selon l'Agence Alpha, le recul du pétrole s'explique par la hausse des stocks annoncée la veille.",
+        "source_ids": ["RELAIS-2-b450d323"]
+      },
+      {
+        "kind": "hypothesis",
+        "text": "EXEMPLE FICTIF : si la hausse des taux courts américains traduisait une révision des anticipations monétaires, le dollar pourrait rester ferme face à l'euro.",
+        "alternatives": ["EXEMPLE FICTIF : flux de fin de mois sur le dollar", "EXEMPLE FICTIF : données propres à la zone euro"],
+        "source_ids": ["OFF-TRESOR-b898d130", "OFF-BC-c036f86f"]
+      }
+    ]
+  },
+  "risks": [
+    {
+      "title": "Politique monétaire américaine",
+      "trigger": "EXEMPLE FICTIF : emploi et inflation de novembre au-dessus du consensus.",
+      "upside": "EXEMPLE FICTIF : désinflation confirmée, détente des taux courts",
+      "downside": "EXEMPLE FICTIF : nouvelle hausse des taux courts",
+      "invalidation": "EXEMPLE FICTIF : emploi et inflation conformes au consensus.",
+      "scenarios": {
+        "central": {
+          "hypothesis": "EXEMPLE FICTIF : la banque centrale fictive maintient ses taux le 9 décembre et garde un ton prudent.",
+          "catalysts": ["EXEMPLE FICTIF : emploi américain du 4 décembre", "EXEMPLE FICTIF : inflation américaine du 10 décembre"],
+          "triggers": [{"indicator": "Emploi non agricole", "condition": "écart au consensus inférieur à 50 000 postes"}],
+          "horizon": "jusqu'à la réunion du 9 décembre",
+          "horizon_end": "2026-12-09",
+          "assets": ["UST 2Y", "EUR/USD", "Gold"],
+          "impacts": "EXEMPLE FICTIF : taux à deux ans proches de leur niveau actuel, dollar sans tendance nette.",
+          "confirmations": ["EXEMPLE FICTIF : discours des membres du comité fictif"],
+          "invalidation": "EXEMPLE FICTIF : emploi ou inflation hors de la fourchette du consensus.",
+          "probability": 55,
+          "rationale": "EXEMPLE FICTIF : probabilités implicites des contrats sur taux citées par l'Agence Bêta (maintien majoritaire).",
+          "source_ids": ["PRESS-BETA-be28c4cc"]
+        },
+        "favorable": {
+          "hypothesis": "EXEMPLE FICTIF : l'emploi et l'inflation ralentissent ; le marché avance la première baisse de taux.",
+          "catalysts": ["EXEMPLE FICTIF : inflation américaine du 10 décembre"],
+          "triggers": [{"indicator": "Inflation américaine (IPC)", "condition": "< consensus"}],
+          "horizon": "jusqu'à la réunion du 9 décembre",
+          "horizon_end": "2026-12-09",
+          "assets": ["UST 2Y", "S&P 500"],
+          "impacts": "EXEMPLE FICTIF : détente des taux courts, dollar plus faible.",
+          "confirmations": ["EXEMPLE FICTIF : recul des anticipations d'inflation"],
+          "invalidation": "EXEMPLE FICTIF : inflation au-dessus du consensus.",
+          "probability": 20,
+          "rationale": "EXEMPLE FICTIF : part des contrats sur taux qui intègrent une baisse dès décembre, selon l'Agence Bêta.",
+          "source_ids": ["PRESS-BETA-be28c4cc"]
+        },
+        "adverse": {
+          "hypothesis": "EXEMPLE FICTIF : emploi et inflation au-dessus du consensus ; le marché repousse toute baisse de taux.",
+          "catalysts": ["EXEMPLE FICTIF : emploi américain du 4 décembre"],
+          "triggers": [{"indicator": "Treasury 2 ans", "condition": "au-dessus de 3,25 % en clôture"}],
+          "horizon": "jusqu'à la réunion du 9 décembre",
+          "horizon_end": "2026-12-09",
+          "assets": ["UST 2Y", "EUR/USD", "Nasdaq 100"],
+          "impacts": "EXEMPLE FICTIF : hausse des taux courts, pression sur les valorisations de croissance.",
+          "confirmations": ["EXEMPLE FICTIF : salaires horaires au-dessus du consensus"],
+          "invalidation": "EXEMPLE FICTIF : emploi sous le consensus.",
+          "probability": 25,
+          "rationale": "EXEMPLE FICTIF : part des contrats sur taux qui intègrent un ton plus restrictif, selon l'Agence Bêta.",
+          "source_ids": ["PRESS-BETA-be28c4cc"]
+        }
+      },
+      "extraction": {"call_id": "FIC-2026-12-01-0092", "task": "write_risks", "task_version": "1"}
+    },
+    {
+      "title": "Prix de l'énergie",
+      "trigger": "EXEMPLE FICTIF : perturbation durable de l'offre de pétrole.",
+      "upside": "EXEMPLE FICTIF : approvisionnement stable",
+      "downside": "EXEMPLE FICTIF : choc d'offre",
+      "invalidation": "EXEMPLE FICTIF : retour des stocks à leur moyenne de cinq ans.",
+      "scenarios": {
+        "central": {
+          "hypothesis": "EXEMPLE FICTIF : l'organisation fictive des producteurs reconduit ses quotas le 7 décembre ; le pétrole reste dans sa fourchette récente.",
+          "catalysts": ["EXEMPLE FICTIF : réunion des producteurs du 7 décembre"],
+          "triggers": [{"indicator": "Brent", "condition": "entre 72 et 85 $ le baril en clôture"}],
+          "horizon": "jusqu'à la réunion du 7 décembre",
+          "horizon_end": "2026-12-07",
+          "assets": ["Brent", "WTI"],
+          "impacts": "EXEMPLE FICTIF : peu d'effet sur les anticipations d'inflation.",
+          "confirmations": ["EXEMPLE FICTIF : communiqué de reconduction des quotas"],
+          "invalidation": "EXEMPLE FICTIF : changement de quotas annoncé.",
+          "probability": 50,
+          "rationale": "EXEMPLE FICTIF : fréquence de reconduction des quotas sur les réunions récentes, relevée par l'Agence Alpha.",
+          "source_ids": ["RELAIS-2-b450d323"]
+        },
+        "favorable": {
+          "hypothesis": "EXEMPLE FICTIF : hausse des quotas et détente des prix de l'énergie.",
+          "catalysts": ["EXEMPLE FICTIF : réunion des producteurs du 7 décembre"],
+          "triggers": [{"indicator": "Quotas de production", "condition": "relevés le 7 décembre"}],
+          "horizon": "jusqu'à la réunion du 7 décembre",
+          "horizon_end": "2026-12-07",
+          "assets": ["Brent", "Natural gas"],
+          "impacts": "EXEMPLE FICTIF : recul des anticipations d'inflation.",
+          "confirmations": ["EXEMPLE FICTIF : hausse des exportations annoncée"],
+          "invalidation": "EXEMPLE FICTIF : quotas inchangés.",
+          "probability": 30,
+          "rationale": "EXEMPLE FICTIF : part des réunions récentes conclues par une hausse des quotas, relevée par l'Agence Alpha.",
+          "source_ids": ["RELAIS-2-b450d323"]
+        },
+        "adverse": {
+          "hypothesis": "EXEMPLE FICTIF : perturbation d'une route maritime et tension sur l'offre.",
+          "catalysts": ["EXEMPLE FICTIF : incident sur une route maritime"],
+          "triggers": [{"indicator": "Brent", "condition": "au-dessus de 90 $ le baril en clôture"}],
+          "horizon": "jusqu'à la réunion du 7 décembre",
+          "horizon_end": "2026-12-07",
+          "assets": ["Brent", "Gold", "UST 10Y"],
+          "impacts": "EXEMPLE FICTIF : hausse des anticipations d'inflation et des primes de terme.",
+          "confirmations": ["EXEMPLE FICTIF : hausse des primes d'assurance maritime"],
+          "invalidation": "EXEMPLE FICTIF : route rouverte avant l'échéance.",
+          "probability": 20,
+          "rationale": "EXEMPLE FICTIF : fréquence des perturbations comparables sur les cinq dernières années, selon l'Agence Alpha.",
+          "source_ids": ["RELAIS-2-b450d323"]
+        }
+      },
+      "extraction": {"call_id": "FIC-2026-12-01-0092", "task": "write_risks", "task_version": "1"}
+    },
+    {
+      "title": "Valorisations technologiques",
+      "trigger": "EXEMPLE FICTIF : révision des budgets d'investissement des grands clients.",
+      "upside": "EXEMPLE FICTIF : trésorerie et commandes solides",
+      "downside": "EXEMPLE FICTIF : révision des budgets",
+      "invalidation": "EXEMPLE FICTIF : commandes confirmées au trimestre suivant.",
+      "scenarios": {
+        "central": {
+          "hypothesis": "EXEMPLE FICTIF : les résultats du trimestre confirment la demande liée aux centres de données, sans nouvelle révision des multiples.",
+          "catalysts": ["EXEMPLE FICTIF : résultats de la Société A (fictive)"],
+          "triggers": [{"indicator": "Chiffre d'affaires de la Société A (fictive)", "condition": "conforme à ses prévisions"}],
+          "horizon": "jusqu'à la fin des publications trimestrielles",
+          "horizon_end": "2027-01-31",
+          "assets": ["Nasdaq 100", "S&P 500"],
+          "impacts": "EXEMPLE FICTIF : valorisations stables.",
+          "confirmations": ["EXEMPLE FICTIF : carnets de commandes publiés"],
+          "invalidation": "EXEMPLE FICTIF : prévisions abaissées par deux grands clients.",
+          "probability": null,
+          "rationale": null,
+          "source_ids": ["OFF-SOC-A-3a76e867"]
+        },
+        "favorable": {
+          "hypothesis": "EXEMPLE FICTIF : nouvelles hausses des budgets d'investissement annoncées.",
+          "catalysts": ["EXEMPLE FICTIF : journées investisseurs des grands clients"],
+          "triggers": [{"indicator": "Budgets d'investissement annoncés", "condition": "en hausse sur un an"}],
+          "horizon": "jusqu'à la fin des publications trimestrielles",
+          "horizon_end": "2027-01-31",
+          "assets": ["Nasdaq 100"],
+          "impacts": "EXEMPLE FICTIF : poursuite de la hausse des valorisations.",
+          "confirmations": ["EXEMPLE FICTIF : commandes de composants en hausse"],
+          "invalidation": "EXEMPLE FICTIF : budgets stables ou en baisse.",
+          "probability": null,
+          "rationale": null,
+          "source_ids": ["PRESS-JOURNAL-ee5c5044"]
+        },
+        "adverse": {
+          "hypothesis": "EXEMPLE FICTIF : révision des budgets d'investissement des grands clients et compression des multiples.",
+          "catalysts": ["EXEMPLE FICTIF : avertissements sur résultats"],
+          "triggers": [{"indicator": "Budgets d'investissement annoncés", "condition": "en baisse sur un an"}],
+          "horizon": "jusqu'à la fin des publications trimestrielles",
+          "horizon_end": "2027-01-31",
+          "assets": ["Nasdaq 100", "S&P 500"],
+          "impacts": "EXEMPLE FICTIF : baisse des valorisations de croissance.",
+          "confirmations": ["EXEMPLE FICTIF : annulations de commandes publiées"],
+          "invalidation": "EXEMPLE FICTIF : budgets confirmés.",
+          "probability": null,
+          "rationale": null,
+          "source_ids": ["PRESS-JOURNAL-ee5c5044"]
+        }
+      },
+      "extraction": {"call_id": "FIC-2026-12-01-0092", "task": "write_risks", "task_version": "1"}
+    }
+  ],
+  "cross_signal": "EXEMPLE FICTIF : si les taux courts et le dollar montaient ensemble, les valeurs de croissance pourraient en pâtir.",
+  "sectors": [
+    {
+      "name": "Semi-conducteurs",
+      "catalysts": ["EXEMPLE FICTIF : commandes liées aux centres de données"],
+      "risks": ["EXEMPLE FICTIF : restrictions d'exportation"],
+      "relative_performance": {
+        "text": "EXEMPLE FICTIF : le secteur fait mieux que l'indice large sur un mois, selon le journal de démonstration.",
+        "source_ids": ["PRESS-JOURNAL-ee5c5044"]
+      },
+      "flows": {
+        "text": "EXEMPLE FICTIF : entrées dans les fonds sectoriels signalées par une lettre lue en résumé seulement, à confirmer sur le texte brut.",
+        "source_ids": ["LETTRE-SUM-ae3bb0fa"]
+      },
+      "exposed": ["Société A (fictive)", "Société D (fictive)"],
+      "nature": "structurel",
+      "nature_rationale": "EXEMPLE FICTIF : révisions de résultats à la hausse sur plusieurs trimestres, selon le journal de démonstration.",
+      "source_ids": ["PRESS-JOURNAL-ee5c5044", "OFF-SOC-A-3a76e867"]
+    },
+    {
+      "name": "Énergie",
+      "catalysts": ["EXEMPLE FICTIF : réunion des producteurs du 7 décembre"],
+      "risks": ["EXEMPLE FICTIF : stocks au-dessus de leur moyenne"],
+      "relative_performance": {"text": "EXEMPLE FICTIF : le secteur recule avec le pétrole sur la séance, selon l'Agence Alpha.", "source_ids": ["RELAIS-2-b450d323"]},
+      "exposed": ["Société E (fictive)"],
+      "nature": "conjoncturel",
+      "nature_rationale": "EXEMPLE FICTIF : mouvement d'une séance, sans révision des résultats publiée.",
+      "source_ids": ["RELAIS-2-b450d323"]
+    },
+    {
+      "name": "Banques et services financiers",
+      "catalysts": ["EXEMPLE FICTIF : marges d'intérêt favorisées par des taux courts élevés"],
+      "risks": ["EXEMPLE FICTIF : aplatissement de la courbe des taux"],
+      "relative_performance": {
+        "text": "EXEMPLE FICTIF : performance proche de celle du marché sur la semaine, selon le journal de démonstration.",
+        "source_ids": ["PRESS-JOURNAL-ee5c5044"]
+      },
+      "exposed": ["Banque F (fictive)"],
+      "nature": "conjoncturel",
+      "nature_rationale": "EXEMPLE FICTIF : mouvement lié aux taux courts, sans changement réglementaire durable.",
+      "source_ids": ["PRESS-JOURNAL-ee5c5044"]
+    },
+    {
+      "name": "Défense",
+      "catalysts": ["EXEMPLE FICTIF : budgets de défense en discussion"],
+      "risks": ["EXEMPLE FICTIF : retards de commandes publiques"],
+      "exposed": ["Société G (fictive)"],
+      "nature": "indetermine",
+      "nature_rationale": "EXEMPLE FICTIF : trop peu d'éléments publiés pour trancher.",
+      "source_ids": ["PRESS-JOURNAL-ee5c5044"]
+    }
+  ],
+  "opportunities": {
+    "status": "none",
+    "statement": "EXEMPLE FICTIF : aucune configuration ne présente aujourd'hui un rapport rendement/risque assez lisible pour formuler une hypothèse de marché.",
+    "items": []
+  },
+  "events": [
+    {
+      "title": "Emploi américain de novembre (EXEMPLE FICTIF)",
+      "date": "2026-12-04",
+      "asof": "2026-12-04T14:30:00+01:00",
+      "impact": "EXEMPLE FICTIF : taux courts américains et dollar",
+      "verified": true,
+      "source_ids": ["CAL-14b98082"]
+    },
+    {
+      "title": "Réunion de la banque centrale fictive (EXEMPLE FICTIF)",
+      "date": "2026-12-09",
+      "asof": null,
+      "impact": "EXEMPLE FICTIF : ensemble de la courbe des taux",
+      "verified": false,
+      "source_ids": ["CAL-14b98082"]
+    },
+    {
+      "title": "Inflation américaine de novembre (EXEMPLE FICTIF)",
+      "date": "2026-12-10",
+      "asof": "2026-12-10T14:30:00+01:00",
+      "impact": "EXEMPLE FICTIF : taux réels et or",
+      "verified": true,
+      "source_ids": ["CAL-14b98082"]
+    }
+  ],
+  "agenda": [
+    {
+      "date": "2026-12-01",
+      "title": "PMI manufacturier final, zone euro (EXEMPLE FICTIF)",
+      "when": "10h00",
+      "time_verified": true,
+      "source_ids": ["CAL-14b98082"]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Discours d'un gouverneur fictif (EXEMPLE FICTIF)",
+      "when": "",
+      "time_verified": false,
+      "source_ids": ["CAL-14b98082"]
+    },
+    {
+      "date": "2026-12-03",
+      "title": "PMI des services final, zone euro (EXEMPLE FICTIF)",
+      "when": "10h00",
+      "time_verified": true,
+      "source_ids": ["CAL-14b98082"]
+    }
+  ],
+  "portfolio": {"status": "inaccessible", "positions": [], "nav": null, "cash": null, "asof": null}
+}

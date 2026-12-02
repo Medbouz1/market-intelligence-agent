@@ -182,6 +182,8 @@ def _check_key_event(data):
     index = ke.get("event_index")
     if not isinstance(index, int) or isinstance(index, bool) or index not in (0, 1, 2):
         raise ValueError("Rendez-vous clé : event_index doit valoir 0, 1 ou 2")
+    if index >= len(data["events"]):            # only a degraded edition may hold fewer than three events
+        raise ValueError("Rendez-vous clé : event_index désigne un événement absent")
     for field in ("why", "watch"):
         if not _text(ke.get(field)):
             raise ValueError("Rendez-vous clé : champ " + field + " vide")
@@ -323,14 +325,15 @@ def _check_edition(data):
             parse_time(data["edition"][key])
 
 
-def validate_v2(data, sources, cutoff):
-    """Check the 0.2 blocks. ``sources`` maps id → source, ``cutoff`` is the edition time."""
+def validate_v2(data, sources, cutoff, relaxed=frozenset()):
+    """Check the 0.2 blocks. ``sources`` maps id → source, ``cutoff`` is the edition time; ``relaxed``
+    names the blocks this edition may lack (0.4: listed in ``production.missing``, or stage « data »)."""
     _check_edition(data)
     _check_sources(data)
-    warnings = _check_diagnostic(data, sources)
+    warnings = [] if "diagnostic" in relaxed else _check_diagnostic(data, sources)
     warnings += _check_markets(data)
     warnings += _check_morning(data, sources, cutoff)
-    warnings += _check_key_event(data)
+    warnings += [] if "key_event" in relaxed else _check_key_event(data)
     warnings += _check_watchlist(data, sources)
     warnings += _check_events(data, edition_day(data["edition"]["asof"]))
     _check_agenda(data, sources)
