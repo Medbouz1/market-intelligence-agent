@@ -142,6 +142,33 @@ class TestSpot(unittest.TestCase):
         self.assertAlmostEqual(row["1d"], 100 * (1.19 / 1.17 - 1))
 
 
+class TestDailyClose(unittest.TestCase):
+    """Without an intraday price, the observation is the daily close of the same series (its settlement, a close)."""
+
+    def row(self, item_type, series_type, value=2005.0, **contract):
+        world = World().market(item("Gold", value, data_type=item_type, contract=contract.get("shown")))
+        world.ohlcv("GC", bars([2000.0, 2000.0, 2005.0]), instrument="Gold", data_type=series_type,
+                    contract=contract.get("held"))
+        world.history = {"Gold": stored({"2030-01-08": 1.0}, item_type, "$/oz")}
+        return rows_of(world)["Gold"]
+
+    def test_a_settlement_belongs_to_the_series_of_its_future(self):
+        month = {"month": "2030-02"}
+        row = self.row("settlement", "future_last", shown=month, held=month)
+        self.assertEqual((row["1d"], row["data_type"], row["streak"], row["note"]), (0.25, "settlement", 1, None))
+
+    def test_a_close_belongs_to_the_spot_series(self):
+        row = self.row("close", "spot")
+        self.assertEqual((row["1d"], row["data_type"]), (0.25, "close"))
+
+    def test_another_contract_does_not(self):
+        row = self.row("settlement", "future_last", shown={"month": "2030-04"}, held={"month": "2030-02"})
+        self.assertIn("observation affichée", row["note"])
+
+    def test_a_value_that_is_not_that_close_is_refused(self):
+        self.assertIn("contredit", self.row("close", "spot", value=2050.0)["reason"])
+
+
 class TestCoherence(unittest.TestCase):
     def test_a_series_that_contradicts_the_observation_of_the_same_day(self):
         world = World().market(item("S&P 500", 120.0))

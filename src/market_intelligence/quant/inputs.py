@@ -32,6 +32,7 @@ NO_SERIES = "série absente de la collecte"
 NO_SESSION = "aucune séance connue à l'heure d'arrêt"
 # Types whose observation is a finished value; a spot or a last price of a future is not a close.
 COMPLETED = frozenset({"close", "settlement", "fixing", "reference_rate", "yield_curve", "bond_yield"})
+DAILY_CLOSE = {"future_last": "settlement", "spot": "close"}    # type of a daily close, by type of the series
 ETF_ROLES = ("sector_us", "sector_eu", "style")
 TICKER_SPEC = {"kind": "price", "unit": "", "change_unit": "%", "decimals": 2}
 MAX_AGE = 3                         # [instruments.staleness] default_business_days
@@ -237,6 +238,7 @@ class Inputs:
         self._sources = {item["id"]: item for item in snapshot.get("sources") or []}
         self._read, self._tracks, self._cited, self._observations = {}, {}, {}, None
         self.boards = {}                             # index -> board or Missing (``panels``)
+        self.members_issue = None                    # why names and sectors are not known
 
     def spec(self, code):
         return instrument_spec(code, self.cfg)
@@ -463,8 +465,9 @@ def _stored(day, close, row=None):
 
 
 def same_series(entry, item):
-    """True when a series has the data type and the contract month of a market item."""
-    return (entry.get("data_type"), contract_month(entry)) == (item.get("data_type"), contract_month(item))
+    """True when a market item belongs to a series: same contract month, and its type or that of its daily closes."""
+    types = (entry.get("data_type"), DAILY_CLOSE.get(entry.get("data_type")))
+    return item.get("data_type") in types and contract_month(entry) == contract_month(item)
 
 
 def _chosen(found, unit, cfg):

@@ -54,10 +54,13 @@ class Board:
 
     def jumps(self):
         """« couverture : XXX (−50,0 %) » of the suspicious changes of the session, or None."""
-        found = [line.ticker + " (" + number(100 * (line.closes[-1] / line.closes[-2] - 1), 1, sign=True) + " %)"
-                 for line in self.lines if line.reason == JUMP]
+        found = [line.ticker + " (" + _move(*line.closes[-2:]) + ")" for line in self.lines if line.reason == JUMP]
         return JUMP + ", " + ("titres écartés" if len(found) > 1 else "titre écarté") + " : " + listed(found) \
             if found else None
+
+
+def _move(before, after):
+    return number(100 * (after / before - 1), 1, sign=True) + " %" if before > 0 else "prix nul"
 
 
 def count(n, noun):

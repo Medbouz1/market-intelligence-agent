@@ -70,4 +70,5 @@ def _group(inputs, board):
 def movers(inputs):
     """(groups, note): one group per index whose volumes are known."""
     groups, refused = each(inputs, lambda board: _group(inputs, board))
-    return groups, by_reason(refused)
+    notes = [text for text in (by_reason(refused), inputs.members_issue) if text]
+    return groups, " ; ".join(notes) or None

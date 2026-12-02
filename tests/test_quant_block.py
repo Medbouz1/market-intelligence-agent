@@ -300,5 +300,43 @@ class TestLoaders(unittest.TestCase):
         self.assertEqual(set(map(id, seen)), {id(store)})
 
 
+class TestMembers(unittest.TestCase):
+    """Names and sectors of the members: the lists of the Yahoo collector, read when it is there."""
+
+    def world(self):
+        days = weekdays(30)
+        world = World()
+        world.panel("S&P 500", "close", {"T1": [(d, 100.0 + i) for i, d in enumerate(days)]})
+        world.panel("S&P 500", "volume", {"T1": [(d, 1e6) for d in days]})
+        return world
+
+    def run_with(self, module):
+        with mock.patch.dict(sys.modules, {"market_intelligence.yahoo": types.ModuleType("market_intelligence.yahoo"),
+                                           "market_intelligence.yahoo.constituents": module}):
+            return run(self.world(), members=None)[0]
+
+    def module(self, members):
+        found = types.ModuleType("market_intelligence.yahoo.constituents")
+        found.members = members
+        return found
+
+    def test_read_from_the_lists(self):
+        found = self.run_with(self.module(lambda cfg: {"S&P 500": {"T1": {"name": "Société T1", "sector": "Énergie"}}}))
+        row = found["movers"][0]["up"][0]
+        self.assertEqual((row["name"], row["sector"], found["meta"]["movers"]["note"]), ("Société T1", "Énergie", None))
+
+    def test_unreadable_lists_are_said(self):
+        def broken(cfg):
+            raise ValueError("Liste de membres introuvable : x.csv")
+        found = self.run_with(self.module(broken))
+        self.assertIsNone(found["movers"][0]["up"][0]["name"])
+        self.assertIn("Liste de membres introuvable", found["meta"]["movers"]["note"])
+
+    def test_no_collector(self):
+        found = self.run_with(None)
+        self.assertIsNone(found["movers"][0]["up"][0]["name"])
+        self.assertIn("noms et secteurs", found["meta"]["movers"]["note"])
+
+
 if __name__ == "__main__":
     unittest.main()

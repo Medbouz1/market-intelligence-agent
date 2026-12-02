@@ -223,6 +223,11 @@ class TestJumps(unittest.TestCase):
         self.assertIn("FFF (−49,8 %)", row["note"])
         self.assertIn("saut de cours suspect", row["note"])
 
+    def test_a_null_price_is_set_aside_without_a_percentage(self):
+        row = row_of(world(lines(FFF=line(0.0, 10.0), GGG=line(10.0, 0.0))))
+        self.assertEqual((row["members"], row["covered"]), (7, 5))
+        self.assertIn("FFF (prix nul), GGG (−100,0 %)", row["note"])
+
     def test_a_large_but_possible_move_is_counted(self):
         self.assertEqual(row_of(world(lines(FFF=line(100.0, 56.0))))["decliners"], 3)
 

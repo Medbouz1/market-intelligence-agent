@@ -77,8 +77,10 @@ def compute(bundle, snapshot, cfg, *, store=None, history=None, load_ohlcv=None,
     from the packaged lists by default. ValueError when the bundle and the snapshot are not of one edition.
     """
     load_ohlcv, load_panel = _loaders(load_ohlcv, load_panel)
+    members, issue = constituents.load(cfg) if members is None else (members, None)
     inputs = open_inputs(bundle, snapshot, cfg, store=store, history=history, load_ohlcv=load_ohlcv,
-                         load_panel=load_panel, members=constituents.load(cfg) if members is None else members)
+                         load_panel=load_panel, members=members)
+    inputs.members_issue = issue
     block, meta = {}, {}
     for name, compute_one in COMPUTED.items():
         value, note, ids = _one(inputs, compute_one)
