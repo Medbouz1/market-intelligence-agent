@@ -193,10 +193,13 @@ def seed_history(bundle, cfg, history_dir, *, store=None):
     dict of ``history.append_from_report``.
     """
     ctx = build_context(bundle, cfg, store=store)
-    result = {"added": 0, "skipped": 0, "enriched": 0, "conflicts": [], "breaks": [], "excluded": []}
+    result = {"added": 0, "skipped": 0, "enriched": 0, "conflicts": [], "breaks": [], "excluded": [], "unreadable": []}
     rows, archived = usable_rows(bundle, ctx), load_archived(bundle, ctx)
     for code in dict.fromkeys(list(rows) + list(archived)):
-        _seed(code, rows.get(code, []), archived.get(code, []), ctx, result, history_dir)
+        try:
+            _seed(code, rows.get(code, []), archived.get(code, []), ctx, result, history_dir)
+        except ValueError as exc:                       # a damaged file stops its instrument only
+            result["unreadable"].append(code + " (" + str(exc) + ")")
     for (_what, why), details in ctx.notes.items():
         result["excluded"] += [str(detail or UNREAD) + " : " + why for detail in details]
     return result

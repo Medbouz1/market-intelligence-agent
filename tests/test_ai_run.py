@@ -29,7 +29,7 @@ class SessionRunTest(TempCase):
 
     def run_edition(self, **kw):
         stubs = {"collect": mock.Mock(return_value=COLLECTED), "validate_bundle": mock.Mock(return_value=[]),
-                 "seed_history": mock.Mock(), "normalize": mock.Mock(return_value=demo_snapshot()),
+                 "seed_history": mock.Mock(return_value={"unreadable": ["LQD (illisible)"]}), "normalize": mock.Mock(return_value=demo_snapshot()),
                  "quant": mock.Mock(**{"build.return_value": None})}
         # Fictitious data never enter the history nor the ledger: the last stage records nothing.
         with mock.patch.multiple(run, **stubs), mock.patch.object(run.cli, "_record", return_value=[]):
@@ -88,7 +88,9 @@ class SessionRunTest(TempCase):
         self.assertIn("Société A (fictive)", text)
         for word in ("{{", "niveaux_reserves", "MK1", "acheter"):
             self.assertNotIn(word, text)
+        (self.folders.reports / "2026-12-01" / (run.REPORT + ".md")).unlink()
         self.assertIn("rien à refaire", self.run_edition()[1])
+        self.assertTrue((self.folders.reports / "2026-12-01" / (run.REPORT + ".md")).is_file())      # delivered again
 
     def test_without_waiting_the_edition_comes_out_without_its_texts(self):
         self.assertEqual(self.run_edition()[0], "waiting")
@@ -111,6 +113,9 @@ class SessionRunTest(TempCase):
             self.assertEqual(outcome, "degraded", text)
             state = json.loads((sorted(self.run_dir.parent.glob("run-*"))[-1] / "state.json").read_text(encoding="utf-8"))
             self.assertIn("date value out of range", state["stages"][stage]["note"])
+            report = json.loads((sorted(self.run_dir.parent.glob("run-*"))[-1] / "report.json").read_text(encoding="utf-8"))
+            missing = {m["block"]: m["reason"] for m in report["edition"]["production"]["missing"]}
+            self.assertEqual(missing["summary"], "invalid_output" if stage == "write" else "provider_unavailable")
 
     def test_the_cause_of_refused_texts_is_in_the_report(self):
         real, calls = run.build_report, []
@@ -153,7 +158,7 @@ class SessionRunTest(TempCase):
         (self.folders.ledger / "forecasts.jsonl").write_text('{"id": "a', encoding="utf-8")
         outcome, text = self.run_edition(wait=False)
         self.assertEqual(outcome, "degraded", text)
-        for word in ("bundle", "UST_10Y", "registre"):
+        for word in ("bundle", "UST_10Y", "registre", "LQD"):
             self.assertIn(word, text.lower() if word == "registre" else text)
 
     def test_the_period_starts_at_the_last_edition_that_came_out(self):

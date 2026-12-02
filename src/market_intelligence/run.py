@@ -198,10 +198,9 @@ class Edition:
 
     def normalize(self):
         bundle = load_bundle(self.file("bundle.json"))
-        seed_history(bundle, self.cfg, self.folders.history, store=self.store)
+        broken = seed_history(bundle, self.cfg, self.folders.history, store=self.store)["unreadable"]
         codes = {item["instrument"] for key in ("observations", "series") for item in bundle.get(key, [])
                  if item.get("instrument")}
-        broken = []
         rows = history_series.load_codes(sorted(codes), self.folders.history, unreadable=broken) or None
         for text in broken:
             self.set_aside("historique illisible, laissé de côté : " + text)
@@ -260,6 +259,7 @@ class Edition:
         except Exception as exc:
             problem = "rédaction abandonnée : " + cause(exc)
             result = ai_edition.write(snapshot, report, facts["facts"], None, self.cfg)
+            result["missing"] = [entry | {"reason": "invalid_output"} for entry in result["missing"]]
         if result.get("pending"):
             raise Waiting(result["pending"])
         snapshot = result["snapshot"]
@@ -383,6 +383,7 @@ class Edition:
         if resumed and self.state.outcome in ("complete", "degraded"):
             self.lines.append("Édition " + self.name + " déjà terminée (" + self.state.folder.name
                               + ") : rien à refaire.")
+            self._deliver(self.file("report"))                       # only what a first delivery could not copy
             return self.state.outcome
         for name in self.STAGES:
             try:
