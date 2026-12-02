@@ -16,9 +16,9 @@ from urllib.parse import urlparse
 from datetime import date, timedelta
 
 from . import view_production as prod_view
-from .config import get_config, instrument_spec
+from .config import instrument_spec
 from .crossasset import UNDETERMINED
-from .engine import MARKETS, at_least, parse_time
+from .engine import MARKETS, at_least, config_for, parse_time
 from .fmt import (
     _MONTHS, INSTRUMENTS, NB, WEATHER_GROUPS, abs_text, change_text, date_long, date_words, day_label,
     direction, edition_day, hour_text, month_abbr, morning_threshold, number, shown, status_text, to_paris, typo,
@@ -65,7 +65,8 @@ TILE_ROWS = (("Actions", ("S&P 500", "Nasdaq 100", "CAC 40", "Euro Stoxx 50")),
              ("Taux", ("UST 2Y", "UST 10Y", "Bund 2Y", "Bund 10Y")),
              ("Change et matières premières", ("EUR/USD", "Gold", "Brent", "WTI")))
 ASSET_CLASSES = (("actions", "Actions"), ("taux", "Taux"), ("devises", "Devises"),
-                 ("matieres_premieres", "Matières premières"), ("volatilite", "Volatilité"), ("credit", "Crédit"))
+                 ("matieres_premieres", "Matières premières"), ("volatilite", "Volatilité"), ("credit", "Crédit"),
+                 ("cryptoactifs", "Cryptoactifs"))
 OTHER_CLASS = "Autres"
 PRECISION_WORDS = {"exact": "heure exacte", "convention": "heure conventionnelle", "date": "date seule",
                    "estimated": "heure estimée"}
@@ -206,7 +207,9 @@ def _stamp(report, asof, day):
     parts = ["Données arrêtées à " + hour_text(asof)]
     if start and end:
         parts.append("collecte " + _clock(start, day) + "–" + _clock(end, day))
-    if generated:
+    if generated and generated.date() != day and at_least(report.get("schema_version"), "0.4"):
+        parts.append("rapport généré le " + _moment(generated, day))
+    elif generated:
         parts.append("rapport généré à " + _clock(generated, day))
     research = "Recherche terminée à " + _clock(research, day) if research and not (start and end) else None
     return {"text": " · ".join(parts), "produced": research}
@@ -348,10 +351,18 @@ def _regime(analytics, cfg):
     reg = (analytics or {}).get("regime")
     if not reg:
         return None
-    inputs = [{"code": code, "label": _label(code, cfg), "direction": sign, "word": SIGN_WORD.get(sign)}
-              for code, sign in reg["inputs"].items()]
+    stand_in = {s["code"]: s["label"] for s in reg.get("substituted") or []}
+    inputs = [{"code": code, "label": stand_in.get(code) or _label(code, cfg), "direction": sign,
+               "word": SIGN_WORD.get(sign)} for code, sign in reg["inputs"].items()]
     return {"label": reg["label"], "rule": reg["rule"], "inputs": inputs, "known": reg["known"],
-            "undetermined": reg["label"] == UNDETERMINED, "note": reg["note"]}
+            "undetermined": reg["label"] == UNDETERMINED, "note": reg["note"],
+            "substitutes": _substitutes_text(reg, cfg)}
+
+
+def _substitutes_text(block, cfg):
+    """« X tient lieu de Y, non collecté. » for the stand-ins a regime or a co-movement used (0.4), else None."""
+    used = block.get("substituted") or []
+    return " ".join(s["label"] + " tient lieu de « " + _label(s["code"], cfg) + " », non collecté." for s in used) or None
 
 
 def _morning(items):
@@ -553,9 +564,10 @@ def _ext_row(item, sources, prov, cfg, causes, said):
 
 
 def _markets_ext(report, sources, prov, cfg, causes):
-    """Extended markets grouped by asset class, in the configuration's class order."""
+    """Extended markets grouped by asset class, in the configuration's class order (without those of the morning
+    band, already on page 1)."""
     said = _all_computed(report)
-    rows = [_ext_row(item, sources, prov, cfg, causes, said) for item in report.get("markets_ext") or []]
+    rows = [_ext_row(item, sources, prov, cfg, causes, said) for item in prod_view.table_markets(report)]
     known = [key for key, _ in ASSET_CLASSES]
     groups = [(title, [r for r in rows if r["asset_class"] == key]) for key, title in ASSET_CLASSES]
     groups.append((OTHER_CLASS, [r for r in rows if r["asset_class"] not in known]))
@@ -625,7 +637,7 @@ def _comovements(moves, cfg):
              "observed_text": _signs_text(c["observed"], cfg), "match_text": MATCH_WORDS.get(c["match"], c["match"]),
              "concomitance_text": _concomitance_text(c["concomitance"]),
              "statistics_text": _statistics_text(c["statistics"]), "alternatives": _texts(c["alternatives"]),
-             "note": c["note"]} for c in moves]
+             "note": c["note"], "substitutes": _substitutes_text(c, cfg)} for c in moves]
 
 
 def _comovements_part(report, analytics, cfg):
@@ -970,9 +982,18 @@ def _source_item(s, cfg, day):
             "read_mode_text": READ_MODE_WORDS.get(s.get("read_mode"))}
 
 
-def _sources(items, cfg, day, numbered=False):
+def _by_org(members):
+    """The sources, those of one organisation together (its first one gives the place)."""
+    order = {}
+    for s in members:
+        order.setdefault(_org(s), len(order))
+    return sorted(members, key=lambda s: order[_org(s)])
+
+
+def _sources(items, cfg, day, numbered=False, by_org=False):
     """Sources by class, each source id once, with its publication, consultation, read mode and origin;
-    ``numbered`` (0.4 editions with headlines) numbers them in reading order."""
+    ``numbered`` (0.4 editions with headlines) numbers them in reading order, ``by_org`` (0.6) keeps the
+    pages of one organisation together."""
     unique, seen = [], set()
     for s in items:
         if s["id"] not in seen:
@@ -981,6 +1002,7 @@ def _sources(items, cfg, day, numbered=False):
     groups = []
     for kind, name in SOURCE_GROUPS:
         members = [s for s in unique if (s.get("kind") if s.get("kind") in KNOWN_KINDS else None) == kind]
+        members = _by_org(members) if by_org else members
         if members:
             groups.append({"group": name, "items": [_source_item(s, cfg, day) for s in members]})
     for n, item in enumerate([item for group in groups for item in group["items"]], 1):
@@ -1070,11 +1092,13 @@ def _calendar(report, asof, day):
     edition = report["edition"]
     period, produced = _paris(edition.get("period_start")), _paris(edition.get("produced_at"))
     generated = _paris(report.get("generated_at"))
+    shown = (lambda dt: "le " + _moment(dt, day) if dt.date() != day and at_least(report.get("schema_version"), "0.4")
+             else _clock(dt, day))
     rows = [("Données arrêtées (cutoff)", date_words(day) + " " + str(day.year) + " à " + hour_text(asof)),
             ("Période couverte", "depuis le " + date_words(period.date()) + " à " + hour_text(period) if period else None),
             ("Collecte", _collection_text(edition.get("collection") or {}, day)),
-            ("Rédaction terminée", _clock(produced, day) if produced else None),
-            ("Rapport généré", _clock(generated, day) if generated else None),
+            ("Rédaction terminée", shown(produced) if produced else None),
+            ("Rapport généré", shown(generated) if generated else None),
             ("Version du code", report.get("code_version")),
             ("Schéma du snapshot", report.get("schema_version", "0.1"))]
     return [{"label": label, "value": value} for label, value in rows if value]
@@ -1090,9 +1114,9 @@ def _present(view, name):
     return bool(view.get(name))
 
 
-def _parts(view):
+def _parts(view, part_blocks=PART_BLOCKS):
     return [{"number": n, "title": title, "blocks": [b for b in blocks if _present(view, b)]}
-            for n, (title, blocks) in enumerate(zip(PART_TITLES, PART_BLOCKS), 1)]
+            for n, (title, blocks) in enumerate(zip(PART_TITLES, part_blocks), 1)]
 
 
 def _dashboard(report, ctx):
@@ -1194,17 +1218,26 @@ def build_view(report, cfg=None):
     ``cfg`` (labels, units, tolerances, origins) defaults to ``config.get_config()``. A failed edition
     has one part, its diagnosis (``failure``)."""
     asof, day = to_paris(report["edition"]["asof"]), edition_day(report["edition"]["asof"])
-    version, cfg = report.get("schema_version", "0.1"), get_config() if cfg is None else cfg
+    version = report.get("schema_version", "0.1")
+    cfg = config_for(version, cfg)
     if prod_view.is_failed(report):
         return _failed(report, asof, day, cfg)
+    final = at_least(version, "0.6")
+    if final:
+        from . import view_final                # imported here: the older editions do without it
+        report = view_final.clean(report)
     ctx = {"asof": asof, "day": day, "version": version, "cfg": cfg,
            "sources": {s["id"]: s for s in report["sources"]}, "prov": report.get("provenance") or {},
            "analytics": report.get("analytics") if at_least(version, "0.3") else None,
            "causes": prod_view.missing_instruments(report),
-           "source_groups": _sources(report["sources"], cfg, day, numbered=at_least(version, "0.4") and bool(report.get("headlines")))}
+           "source_groups": _sources(report["sources"], cfg, day, by_org=final, numbered=final or (
+               at_least(version, "0.4") and bool(report.get("headlines"))))}
     cross = _cross_part(report, ctx)
     view = (_header(report, asof, day) | _dashboard(report, ctx) | _macro_part(report, ctx) | cross
             | _risk_part(report, ctx) | _portfolio_part(report, ctx) | _sources_part(report, ctx, cross))
-    view["category_legend"] = prod_view.category_legend(view)
-    view["parts"] = _parts(view)
-    return view
+    view["category_legend"], view["layout"] = prod_view.category_legend(view), "standard"
+    if final:
+        words = {row["code"]: row for row in view["provenance"]}
+        view = view_final.overlay(view, report, ctx, lambda ids: _links(ids, ctx["sources"]), words)
+    view["parts"] = _parts(view, view_final.PART_BLOCKS if final else PART_BLOCKS)
+    return view_final.arrange(view) if final else view

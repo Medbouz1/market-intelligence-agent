@@ -177,7 +177,7 @@ def vintage_key(vintage):
 def item_late(item, cutoff):
     """Why a collected item was not known at the cutoff, whatever its document says, or None."""
     if item.get("after_cutoff") is True:
-        return "marquée après l'heure d'arrêt"
+        return "publiée après l'heure d'arrêt"
     if item.get("published_at") and item.get("published_precision") in ("exact", "date"):
         published, precision = _publication(item)
         if _later(published, precision, cutoff):

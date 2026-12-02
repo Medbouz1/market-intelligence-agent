@@ -169,19 +169,42 @@ def _check_range(bounds, value, where):
         raise ValueError(where + " : consensus : fourchette (range) incohérente, bas ≤ consensus ≤ haut attendu")
 
 
-def _consensus_date(cons, where, released, cutoff):
-    """Warnings on the consensus date: undated, after the release, or after the cutoff if upcoming."""
+def _reading_end(data, cutoff):
+    """Latest time at which an upcoming consensus may be read: the cutoff, or the end of the collection in the
+    automated pipeline, which starts at the cutoff."""
+    edition = data.get("edition") if isinstance(data.get("edition"), dict) else {}
+    production, collection = edition.get("production"), edition.get("collection")
+    if not (isinstance(production, dict) and production.get("pipeline") == "automated" and isinstance(collection, dict)):
+        return cutoff
+    try:
+        return max(cutoff, parse_time(collection["ended_at"]))
+    except (KeyError, TypeError, ValueError, AttributeError):       # the edition checks say why
+        return cutoff
+
+
+def _too_late(release, asof, where, limits):
+    """True when an upcoming consensus is dated after what the edition may know: after the cutoff, or, for a
+    reading of the automated collection, after its end or after the scheduled time."""
+    cutoff, end = limits
+    scheduled = release.get("scheduled_at")
+    before = scheduled is None or asof <= _time(scheduled, where, "scheduled_at")
+    return asof > (end if before else cutoff)
+
+
+def _consensus_date(release, where, released, limits):
+    """Warnings on the consensus date: undated, after the release, or too late if upcoming."""
+    cons = release["consensus"]
     if cons.get("asof") is None:
         return [where + " : consensus non daté (antériorité à la publication non vérifiable)"]
     asof = _time(cons["asof"], where, "consensus : asof")
     if released is not None and asof > released:
         return [where + " : consensus daté après la publication (asof " + cons["asof"] + ")"]
-    if released is None and asof > cutoff:
+    if released is None and _too_late(release, asof, where, limits):
         return [where + " : consensus daté après le cutoff (asof " + cons["asof"] + ")"]
     return []
 
 
-def _check_consensus(release, where, sources, released, cutoff):
+def _check_consensus(release, where, sources, released, limits):
     """Optional consensus: numeric value, known source, coherent range, dated before the release.
 
     The surprise rests on it: a source read in summary is flagged (not blocked, it is no realised value)."""
@@ -196,7 +219,7 @@ def _check_consensus(release, where, sources, released, cutoff):
     if not _known(sid, sources):
         raise ValueError(where + " : consensus sans source connue (" + str(sid) + ")")
     _check_range(cons.get("range"), cons["value"], where)
-    warnings = _consensus_date(cons, where, released, cutoff)
+    warnings = _consensus_date(release, where, released, limits)
     if sources[sid].get("read_mode") == "summary":
         warnings.append(where + " : consensus : source " + sid
                         + " lue en résumé (surprise à confirmer sur le texte brut)")
@@ -276,13 +299,13 @@ def _check_wording(release, where):
             raise ValueError(where + " : recommandation interdite (" + field + ") : " + word)
 
 
-def _check_release(release, where, sources, cutoff):
+def _check_release(release, where, sources, limits):
     _check_fields(release, where)
     if release["status"] == "published":
-        released, warnings = _check_published(release, where, sources, cutoff)
+        released, warnings = _check_published(release, where, sources, limits[0])
     else:
         released, warnings = None, _check_upcoming(release, where, sources)
-    warnings += _check_consensus(release, where, sources, released, cutoff)
+    warnings += _check_consensus(release, where, sources, released, limits)
     _check_written(release, where, sources)
     _check_wording(release, where)
     return warnings + _check_precision(release, where)
@@ -296,11 +319,11 @@ def check_releases(data, sources, cutoff, cfg):
     block = data.get("releases") or []
     if not isinstance(block, list):
         raise ValueError("Publications macro (releases) : liste attendue")
-    warnings, seen = [], set()
+    warnings, seen, limits = [], set(), (cutoff, _reading_end(data, cutoff))
     for n, item in enumerate(block, 1):
         rid = _release_id(item, n, seen)
         seen.add(rid)
-        warnings += _check_release(item, "Publication " + rid, sources, cutoff)
+        warnings += _check_release(item, "Publication " + rid, sources, limits)
     return warnings
 
 
