@@ -36,7 +36,7 @@ MARKETS_NOTE = ("12 marchés suivis : niveau et variation du jour dans les tuile
 VOLUME_NOTE = "Volume : rapport à la moyenne de 20 séances."
 REASON_NOTE = " Raison citée seulement quand une source la donne."
 TECHNICAL_NOTE = ("▲ cours au-dessus de la moyenne mobile (ou MACD au-dessus de son signal), ▼ au-dessous, = au niveau. "
-                  "Indicateurs descriptifs, sans valeur prédictive.")
+                  "Bas – haut : vingt séances avant la dernière. Indicateurs descriptifs, sans valeur prédictive.")
 COUNTRIES = {"US": "États-Unis", "DE": "Allemagne", "UK": "Royaume-Uni", "JP": "Japon", "FR": "France",
              "IT": "Italie"}
 CHART_COUNTRIES = ("US", "DE")

@@ -416,7 +416,7 @@ def _key_event(report, day, sources):
     when = words + " · " + (hour + " (heure de Paris)" if hour else "heure à vérifier")
     return {"heading": heading, "title": _t(event["title"]), "when": when,
             "why": _t(ke["why"]), "watch": _t(ke["watch"]),
-            "links": _links(event.get("source_ids"), sources)}
+            "links": _links(list(dict.fromkeys((event.get("source_ids") or []) + (ke.get("source_ids") or []))), sources)}
 
 
 def _sectors_watch(analytics):

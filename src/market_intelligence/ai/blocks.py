@@ -170,7 +170,8 @@ def build_key_event(raw, ctx, draft):
     if problems:
         draft.reject("key_event", "rendez-vous clé", problems)
         return None, strongest(problems)
-    block = {"event_index": entry.data["index"], "why": squash(raw["why"]), "watch": squash(raw["watch"])}
+    block = {"event_index": entry.data["index"], "why": squash(raw["why"]), "watch": squash(raw["watch"]),
+             "source_ids": ctx.dossier.sources(refs)}
     return with_rule(block, "key_event", draft, lambda: _check_key_event(
         {"key_event": block, "events": ctx.snapshot.get("events") or []}))
 

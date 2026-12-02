@@ -306,6 +306,13 @@ class WritingTest(SessionCase):
         values = [[risk["scenarios"][k]["probability"] for k in ("central", "favorable", "adverse")] for risk in snapshot["risks"]]
         self.assertEqual(values, [[70, 20, 10], [None] * 3, [None] * 3])
 
+    def test_the_key_event_carries_the_sources_of_what_its_text_quotes(self):
+        answer = load("edition_answer.json")
+        answer["key_event"]["refs"] = ["F4"]
+        snapshot = self.wrote(answer)["snapshot"]
+        origins = {s["id"]: s["origin"] for s in snapshot["sources"]}
+        self.assertIn("Agence Bêta (fictive)", {origins[ref] for ref in snapshot["key_event"]["source_ids"]})
+
     def test_sources_cited_by_nothing_in_the_end_are_left_out(self):
         answer = load("edition_answer.json")
         answer["sectors"], answer["watchlist"] = [], []

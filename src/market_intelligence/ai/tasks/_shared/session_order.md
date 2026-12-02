@@ -26,7 +26,7 @@ Forme exacte du fichier :
 
 - Recopie `key` et `input_sha256` sans y toucher : une réponse qui ne les reprend pas est refusée.
 - `output` respecte le schéma à la lettre : tous les champs obligatoires, aucun champ en plus, les longueurs maximales.
-- Écris le fichier en une fois, à la fin de ton travail. Crée le dossier `answers` s'il n'existe pas.
+- Écris le fichier en une fois, à la fin de ton travail, avec l'outil d'écriture de fichiers (un texte long passé par une commande de shell échoue). Crée le dossier `answers` s'il n'existe pas.
 - N'ajoute ni commentaire, ni texte hors du JSON, ni bloc de code autour.
 
 ## 2. Limites de ton action
