@@ -170,6 +170,8 @@ def _regime(out, v):
     out.p("**" + r["label"] + "** — règle : " + r["rule"])
     inputs = ", ".join(i["label"] + " " + _arrow(i["direction"]) for i in r["inputs"])
     out.p("Entrées : " + inputs + " (" + str(r["known"]) + " connues sur " + str(len(r["inputs"])) + ").")
+    if r["substitutes"]:
+        out.p(r["substitutes"])
     out.p("_" + r["note"] + "_")
 
 
