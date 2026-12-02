@@ -1,0 +1,428 @@
+"""Final edition (0.6) in Markdown and PDF: complete, data only, incomplete and long editions. Fictitious data only."""
+import copy
+import io
+import re
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from reportlab.lib.units import mm
+from reportlab.platypus import CondPageBreak, HRFlowable, Paragraph, Spacer, Table
+
+from market_intelligence import pdf, pdf_final
+from market_intelligence.engine import MARKETS, build_report, validate
+from market_intelligence.fmt import NB
+from market_intelligence.fonts import register_fonts
+from market_intelligence.markdown import render_markdown
+from market_intelligence.pdf import ROOM, dashboard_overflows, make_doc, render_pdf
+from market_intelligence.pdf_final import MIN_FILL, PAGES, FinalBuilder, density, fitted, measured
+from market_intelligence.pdf_widgets import Tiles
+from market_intelligence.schema_v6 import prose_ids
+from market_intelligence.view import build_view
+
+from tests.helpers import DEMO_V6, data_only, wide_fonts
+from tests.test_pdf import RecordingCanvas, _headings, _texts
+
+F, WIDE, HELVETICA = register_fonts(), wide_fonts(), register_fonts(candidates=[])
+FONTS = (F, WIDE, HELVETICA)
+PART_BREAK = 70 * mm
+HEADINGS = ("h1", "h1s", "h2", "h2t", "h3", "label")
+SUB_BLOCKS = ("horizons", "sparklines", "curves", "rotation", "styles", "breadth", "movers", "volatility", "correlations",
+              "technicals", "earnings")
+
+
+def finished(snapshot):
+    """The report as the CLI leaves it."""
+    report = build_report(copy.deepcopy(snapshot))
+    report.update(generated_at=snapshot["edition"]["date"] + "T08:16:10+01:00", code_version="0.1.0")
+    return report
+
+
+def long_texts(snapshot, factor=3):
+    """The demo with written texts as long as those of a real edition (the figures and the sources unchanged)."""
+    new, tail = copy.deepcopy(snapshot), " Ce texte fictif prolonge la phrase pour mesurer la mise en page." * factor
+    for block in ("summary", "macro"):
+        for item in new[block]:
+            item["text"] += tail
+    for risk in new["risks"]:
+        for scenario in risk["scenarios"].values():
+            scenario["hypothesis"] += tail
+            scenario["impacts"] += tail
+    for sector in new["sectors"]:
+        sector["nature_rationale"] += tail
+    for reading in new["cross_asset"]["readings"]:
+        reading["text"] += tail
+    return new
+
+
+class Recorder(pdf._Doc):
+    """Document that remembers each flowable with its page."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.trace = []
+
+    def afterFlowable(self, flowable):
+        super().afterFlowable(flowable)
+        self.trace.append((self.page, flowable))
+
+
+def written(builder):
+    """The document ``builder`` gives."""
+    with mock.patch.object(pdf, "_Doc", Recorder):
+        doc = make_doc(io.BytesIO(), "2026-12-03")
+        doc.build(builder.story(PART_BREAK))
+    return doc
+
+
+_TRACED = {}
+
+
+def traced(name, fonts):
+    """(builder, document) of an edition of ``VIEWS``, as it is written; each once."""
+    key = (name, fonts.family)
+    if key not in _TRACED:
+        builder = fitted(VIEWS[name], fonts, PART_BREAK)
+        _TRACED[key] = (builder, written(builder))
+    return _TRACED[key]
+
+
+def orphans(doc):
+    """Headings that are the last thing of their page."""
+    last = {}
+    for page, fl in doc.trace:
+        if not isinstance(fl, (Spacer, CondPageBreak, HRFlowable)) and type(fl).__name__ != "PageBreak":
+            last[page] = fl
+    return [(page, fl.getPlainText()) for page, fl in last.items() if isinstance(fl, Paragraph) and fl.style.name in HEADINGS]
+
+
+REPORT, BARE = finished(DEMO_V6), finished(data_only())
+VIEW, BARE_VIEW = build_view(copy.deepcopy(REPORT)), build_view(copy.deepcopy(BARE))
+VIEWS = {"complete": VIEW, "data only": BARE_VIEW, "long": build_view(finished(long_texts(DEMO_V6)))}
+TEXT, BARE_TEXT = render_markdown(copy.deepcopy(REPORT)), render_markdown(copy.deepcopy(BARE))
+
+
+class TestDemo(unittest.TestCase):
+    def test_validates_with_its_four_warnings(self):
+        warnings = validate(copy.deepcopy(DEMO_V6))
+        self.assertEqual(len(warnings), 4, warnings)
+        self.assertEqual(sum("consensus non daté" in w for w in warnings), 3)
+        self.assertLessEqual(set(validate(data_only())), set(warnings))
+
+    def test_entirely_fictitious(self):
+        self.assertIs(DEMO_V6["synthetic"], True)
+        for source in DEMO_V6["sources"]:
+            self.assertTrue(source["url"].startswith("https://example.org/"), source["id"])
+            self.assertIn("EXEMPLE FICTIF", source["title"])
+
+
+class TestMarkdown(unittest.TestCase):
+    def test_parts_and_blocks_in_order(self):
+        self.assertEqual(re.findall(r"^## (.+)$", TEXT, re.M), [
+            "1. Tableau de bord", "2. Intelligence macroéconomique", "3. Analyse cross-asset", "4. Risques et scénarios",
+            "5. Secteurs, valeurs et portefeuille", "6. Agenda, sources et limites"])
+        part3 = TEXT[TEXT.index("## 3."):TEXT.index("## 4.")]
+        self.assertEqual(re.findall(r"^### (.+)$", part3, re.M), [
+            "Mouvements du jour", "Courbes de taux, pentes et écarts", "Marchés", "Rotation sectorielle", "Styles (écart de performance)",
+            "Largeur de marché", "Plus fortes variations", "Indicateurs techniques", "Volatilité et corrélations", "Co-mouvements",
+            "Lectures cross-asset"])
+
+    def test_same_blocks_as_the_pdf(self):
+        heads = {h for h in _headings(FinalBuilder(VIEW, F).story(PART_BREAK)) if not re.match(r"\d", h)}
+        lines = set(re.findall(r"^#{3,4} (.+)$", TEXT, re.M))
+        for head in heads - {"CE MATIN AVANT 8H00 (FOURNISSEUR DE COTATIONS FICTIF)", "Tableau de bord"}:
+            self.assertIn(head, lines)
+
+    def test_no_empty_heading(self):
+        for text in (TEXT, BARE_TEXT):
+            lines = [line for line in text.splitlines() if line.strip()]
+            for line, after in zip(lines, lines[1:] + ["## fin"]):
+                level, next_level = len(line) - len(line.lstrip("#")), len(after) - len(after.lstrip("#"))
+                if level and next_level:
+                    self.assertGreater(next_level, level, line)
+
+    def test_one_figure_one_place(self):
+        """The level of a market of the twelve is printed once, in the tiles."""
+        for tile in VIEW["tiles"]:
+            self.assertEqual(len(re.findall(r"(?<![\d,])" + re.escape(tile["value_text"]) + r"(?![\d,])", TEXT)), 1, tile["label"])
+
+    def test_no_internal_id_nor_placeholder(self):
+        for text in (TEXT, BARE_TEXT):
+            for sid in prose_ids(DEMO_V6["sources"]):
+                self.assertNotIn(sid, text)
+            self.assertNotIn("citation en langue originale", text)
+            self.assertNotIn("[…]", text)
+
+    def test_heavy_words_are_gone(self):
+        self.assertNotIn("indice (50 = seuil) (calculé)", TEXT)
+        self.assertNotIn("non calculés : MM", TEXT)
+        self.assertEqual(TEXT.count("Historique insuffisant (nombre de séances)"), 1)
+
+    def test_signs_and_words(self):
+        part3 = TEXT[TEXT.index("### Rotation sectorielle"):TEXT.index("### Styles")]
+        rows = [line for line in part3.splitlines() if line.startswith("| ") and "Quadrant" not in line]
+        self.assertEqual(len(rows), 11 + 19 + 2)
+        for row in rows:
+            cells = [c.strip() for c in row.strip("|").split("|")]
+            self.assertIn(cells[-1], ("En tête", "S'améliore", "Faiblit", "En retard", "référence"))
+            for cell in cells[1:-1]:
+                self.assertRegex(cell, r"^(–|[+−]\d+,\d+\s%|0,0+\s%)$")
+
+    def test_tables_are_well_formed(self):
+        for text in (TEXT, BARE_TEXT):
+            width = None
+            for line in text.splitlines():
+                if line.startswith("|"):
+                    cells = line.count("|") - line.count("\\|")
+                    self.assertEqual(width or cells, cells, line)
+                    width = cells
+                else:
+                    width = None
+
+    def test_data_only(self):
+        self.assertIn("> **ÉDITION DÉGRADÉE**", BARE_TEXT)
+        self.assertIn("Parties 4 et 5 non publiées.", BARE_TEXT)
+        self.assertNotIn("## 4.", BARE_TEXT)
+        self.assertNotIn("## 5.", BARE_TEXT)
+        self.assertIn("### Registres", BARE_TEXT)
+
+    def test_shorter_than_the_standard_layout(self):
+        self.assertLess(len(BARE_TEXT.splitlines()), len(TEXT.splitlines()))
+
+
+class TestPdfPages(unittest.TestCase):
+    def test_ten_to_twelve_pages_without_a_near_empty_one(self):
+        for fonts in FONTS:
+            with self.subTest(fonts=fonts.family):
+                _builder, doc = traced("complete", fonts)
+                self.assertTrue(PAGES[0] <= doc.page <= PAGES[1], doc.page)
+                self.assertGreaterEqual(doc.fills[doc.page], MIN_FILL)
+                for page in range(1, doc.page):
+                    self.assertGreater(doc.fills[page], 0.6, page)
+
+    def test_page_one_is_the_dashboard(self):
+        for fonts in FONTS:
+            with self.subTest(fonts=fonts.family):
+                builder, doc = traced("complete", fonts)
+                self.assertLessEqual(builder.dashboard_height(), ROOM)
+                self.assertEqual(doc.sections["Tableau de bord"], 1)
+                self.assertEqual(doc.sections["Intelligence macroéconomique"], 2)
+
+    def test_no_heading_at_the_bottom_of_a_page(self):
+        for name in VIEWS:
+            for fonts in FONTS:
+                with self.subTest(name=name, fonts=fonts.family):
+                    self.assertEqual(orphans(traced(name, fonts)[1]), [])
+
+    def test_no_heading_at_the_bottom_of_a_page_at_any_size(self):
+        for scale in sorted(pdf_final.SCALES)[::3]:
+            self.assertEqual(orphans(written(FinalBuilder(VIEW, WIDE, 1, scale))), [], scale)
+
+    def test_data_only_edition_is_short_and_deliberate(self):
+        for fonts in FONTS:
+            with self.subTest(fonts=fonts.family):
+                builder, doc = traced("data only", fonts)
+                self.assertLessEqual(doc.page, 9)
+                self.assertGreaterEqual(doc.fills[doc.page], MIN_FILL)
+                self.assertEqual(list(doc.sections), ["Tableau de bord", "Intelligence macroéconomique", "Analyse cross-asset",
+                                                      "Agenda, sources et limites"])
+                self.assertEqual(doc.sections["Intelligence macroéconomique"], 1)     # it follows on page 1
+                texts = " ".join(_texts(builder.story(PART_BREAK)))
+                self.assertIn("ÉDITION DÉGRADÉE", texts)
+                self.assertNotIn("Registre non fourni", texts)
+
+    def test_long_texts_stay_within_the_limits(self):
+        for fonts in FONTS:
+            with self.subTest(fonts=fonts.family):
+                _builder, doc = traced("long", fonts)
+                self.assertLessEqual(doc.page, PAGES[1] + 1)
+                self.assertEqual(doc.sections["Intelligence macroéconomique"], 2)
+
+    def test_written_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "final.pdf"
+            info = render_pdf(copy.deepcopy(REPORT), path, fonts=F)
+            self.assertTrue(path.read_bytes().startswith(b"%PDF"))
+            self.assertTrue(PAGES[0] <= info["pages"] <= PAGES[1])
+            self.assertFalse(dashboard_overflows(info))
+            self.assertEqual(list(info["sections"]), [p["title"] for p in VIEW["parts"]])
+
+
+class TestFitted(unittest.TestCase):
+    def builder_for(self, results):
+        """Scale chosen when the sizes give ``results`` ({scale: (pages, fill)})."""
+        with mock.patch.object(pdf_final, "measured", lambda builder, _break: results.get(builder.scale, (20, 1.0))):
+            return fitted(VIEW, F, PART_BREAK).scale
+
+    def test_the_usual_size_when_it_fits(self):
+        self.assertEqual(self.builder_for({1.0: (11, 0.8)}), 1.0)
+
+    def test_another_size_rather_than_a_near_empty_last_page(self):
+        self.assertEqual(self.builder_for({1.0: (11, 0.1), 1.02: (11, 0.3), 0.98: (10, 0.9)}), 0.98)
+
+    def test_larger_rather_than_too_short(self):
+        self.assertEqual(self.builder_for({1.0: (9, 0.9), 1.02: (9, 0.95), 0.98: (9, 0.8), 1.04: (10, 0.5)}), 1.04)
+
+    def test_never_more_than_twelve_pages_when_a_size_allows_it(self):
+        self.assertEqual(self.builder_for({1.0: (13, 0.9), 1.02: (13, 0.9), 0.98: (13, 0.2), 0.92: (12, 0.9)}), 0.92)
+
+    def test_at_worst_the_fewest_defects(self):
+        self.assertEqual(self.builder_for({}), 1.0)
+        self.assertEqual(self.builder_for({0.96: (12, 0.1)}), 0.96)
+
+    def test_measured(self):
+        pages, fill = measured(FinalBuilder(BARE_VIEW, F), PART_BREAK)
+        self.assertGreater(pages, 1)
+        self.assertTrue(0 < fill <= 1)
+
+
+class TestPdfBlocks(unittest.TestCase):
+    def drawn(self, flowable):
+        canvas = RecordingCanvas()
+        flowable.canv = canvas
+        flowable.wrap(pdf.W, 800)
+        flowable.draw()
+        return [text for text, *_ in canvas.drawn] if hasattr(canvas, "drawn") else canvas.texts
+
+    def test_sparklines_add_no_digit(self):
+        row = VIEW["tile_rows"][0]
+        with_spark = Tiles(row["tiles"], pdf.W, F, cols=4)
+        bare = Tiles([dict(t, spark=None) for t in row["tiles"]], pdf.W, F, cols=4)
+        self.assertTrue(with_spark.spark)
+        self.assertEqual(self.drawn(with_spark), self.drawn(bare))
+
+    def test_headings_of_part_3(self):
+        builder = FinalBuilder(VIEW, F)
+        heads = _headings(builder.blocks(VIEW["parts"][2]))
+        self.assertEqual([h for h in heads if not h.startswith(("Secteurs", "S&P", "CAC"))], [
+            "Mouvements du jour", "Courbes de taux, pentes et écarts", "Marchés", "Rotation sectorielle", "Styles (écart de performance)",
+            "Largeur de marché", "Plus fortes variations", "Indicateurs techniques", "Volatilité et corrélations", "Co-mouvements",
+            "Lectures cross-asset"])
+
+    def test_core_levels_only_in_the_tiles(self):
+        builder = FinalBuilder(VIEW, F)
+        for part in VIEW["parts"][1:]:
+            texts = _texts(builder.blocks(part))
+            for tile in VIEW["tiles"]:
+                for text in texts:
+                    self.assertNotRegex(text, r"(?<![\d,])" + re.escape(tile["value_text"]) + r"(?![\d,])")
+
+    def test_heat_comes_with_a_sign(self):
+        """No tinted cell without a signed figure or an arrow."""
+        builder = FinalBuilder(VIEW, F)
+        for part in VIEW["parts"][2:3]:
+            for fl in builder.blocks(part):
+                if not isinstance(fl, Table):
+                    continue
+                for command in getattr(fl, "_bkgrndcmds", []):
+                    name, (c, r), _end, color = command[0], command[1], command[2], command[3]
+                    if name == "BACKGROUND" and r >= 1 and c >= 1 and hasattr(color, "red") and color.red < 0.999 and color.green < 0.999:
+                        cell = fl._cellvalues[r][c]
+                        if isinstance(cell, Paragraph):
+                            self.assertRegex(cell.getPlainText(), r"^([+−▲▼=].*|0.*)$")
+
+    def test_scenarios_in_three_columns(self):
+        builder = FinalBuilder(VIEW, F)
+        cards = [fl for fl in builder.scenarios() if getattr(fl, "mi_scenarios", False)]
+        self.assertEqual(len(cards), 3)
+        for card, risk in zip(cards, VIEW["scenarios"]):
+            self.assertEqual(len(card._cellvalues[0]), 4)                    # the name of the field, three scenarios
+            fields = {head for s in risk["scenarios"] for head, _text in s["fields"]}
+            self.assertLessEqual(len(fields), 6)
+            self.assertEqual(len(card._cellvalues), 2 + len(fields) + 1)
+        self.assertIn("55" + NB + "%", _texts([cards[0]]))
+
+    def test_probability_not_estimated_is_said(self):
+        texts = _texts([fl for fl in FinalBuilder(VIEW, F).scenarios() if getattr(fl, "mi_scenarios", False)][1:2])
+        self.assertIn("Probabilité non estimée", texts)
+
+    def test_sector_lines_stay_on_one_line(self):
+        builder = FinalBuilder(VIEWS["long"], WIDE)
+        for s in builder.v["sectors"]:
+            card = builder.sector(s)
+            lines = card._cellvalues[0][1]
+            self.assertLessEqual(len(lines), 5)
+            for line in lines:
+                self.assertLessEqual(line.wrap(140 * mm, 100)[1], 1.5 * builder.st["line"].leading)
+
+    def test_technicals_others_on_one_line(self):
+        texts = _texts(FinalBuilder(VIEW, F).technicals())
+        self.assertEqual(sum(text.startswith("Historique insuffisant") for text in texts), 1)
+
+    def test_notes_are_rows_of_their_table(self):
+        """A note never starts a page alone."""
+        builder = FinalBuilder(VIEW, F)
+        table = next(fl for fl in builder.markets_table() if isinstance(fl, Table))
+        self.assertIn("12 marchés suivis", " ".join(_texts([p for p in table._cellvalues[-1][0]])))
+        last = len(table._cellvalues) - 1
+        self.assertIn(("NOSPLIT", (0, last - 3), (-1, last)), table._nosplitCmds)
+
+    def test_annexes_are_compact(self):
+        builder = FinalBuilder(VIEW, F)
+        part6 = builder.blocks(VIEW["parts"][5])
+        texts = _texts(part6)
+        self.assertEqual(sum(t.startswith("échec (1)") or "échec (1)" in t for t in texts), 1)
+        self.assertTrue(any(t.startswith("Agrégateurs, pour recoupement — Fournisseur de cotations fictif" + NB + "[24]") for t in texts))
+        self.assertTrue(any("Consensus non daté (3)" in t for t in texts))
+
+    def test_french_spacing(self):
+        tight = pdf_final._tight
+        self.assertEqual(tight("étape : terminée"), "étape" + NB + ": terminée")
+        self.assertEqual(tight("dit « oui » ; puis"), "dit «" + NB + "oui" + NB + "»" + NB + "; puis")
+        self.assertEqual(tight("S&P 500"), "S&P 500")
+
+    def test_rows_that_stay_together(self):
+        self.assertEqual(pdf_final._tied_rows([(0, 3), (5, 7)]), 4)
+        self.assertEqual(pdf_final._tied_rows([(0, 3), (3, 7), (9, 9)]), 8)
+
+    def test_no_heading_for_an_absent_block(self):
+        for name in SUB_BLOCKS:
+            report = copy.deepcopy(REPORT)
+            report["quant"].pop(name)
+            with self.subTest(block=name):
+                self.assertEqual(orphans(written(FinalBuilder(build_view(report), WIDE, 1))), [])
+                render_markdown(report)
+
+    def test_without_quant(self):
+        report = copy.deepcopy(REPORT)
+        report["quant"] = None
+        self.assertEqual(orphans(written(FinalBuilder(build_view(report), WIDE, 1))), [])
+        self.assertNotIn("### Rotation sectorielle", render_markdown(report))
+
+    def test_every_block_of_the_layout_has_its_renderers(self):
+        from market_intelligence.markdown import RENDER
+        from market_intelligence.markdown_final import RENDER_FINAL
+        from market_intelligence.view_final import PART_BLOCKS
+        methods = FinalBuilder(VIEW, F).methods()
+        for names in PART_BLOCKS:
+            for name in names:
+                if name != "stamp":                                          # in the banner and in the header
+                    self.assertIn(name, methods)
+                if name not in ("stamp", "degraded"):
+                    self.assertIn(name, RENDER | RENDER_FINAL)
+
+    def test_long_morning_and_watchlist_hold_on_page_one(self):
+        report = copy.deepcopy(REPORT)
+        report["watchlist"] = report["watchlist"] + copy.deepcopy(report["watchlist"][:1])
+        for w in report["watchlist"]:
+            w["name"] = w["name"].replace(" (fictive)", "")
+            w["reason"] = "EXEMPLE FICTIF : relève ses prévisions annuelles après ses résultats."
+        report["diagnostic"]["text"] += " La phrase fictive de plus allonge le diagnostic d'une ligne entière, pour la mesure."
+        for fonts in FONTS:
+            view = build_view(copy.deepcopy(report))
+            self.assertLessEqual(FinalBuilder(view, fonts, density(view, fonts)).dashboard_height(), ROOM, fonts.family)
+
+    def test_the_densest_part_1_keeps_every_figure(self):
+        """The line of the sectors, repeated in part 5, is the only block the tightest setting leaves out."""
+        loose, tight = (set(_texts(FinalBuilder(VIEW, F, n).dashboard())) for n in (0, 2))
+        self.assertEqual({t[:21] for t in loose - tight}, {"SECTEURS À SURVEILLER"})
+
+
+class TestOlderEditions(unittest.TestCase):
+    def test_the_twelve_are_all_there(self):
+        self.assertEqual([t["code"] for t in VIEW["tiles"]], list(MARKETS))
+
+
+if __name__ == "__main__":
+    unittest.main()

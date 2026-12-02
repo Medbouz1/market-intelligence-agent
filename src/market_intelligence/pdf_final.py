@@ -78,10 +78,12 @@ def _first_chunk(flowables, width=W):
 
 
 class FinalBuilder(_Builder):
-    """Blocks of the final edition; the dashboard and the claims are those of ``_Builder``. ``scale`` sets the size
-    of the texts of parts 2 to 6 (``fitted`` chooses it)."""
+    """Blocks of the final edition; the dashboard and the claims are those of ``_Builder``. ``dense`` (0 to 2)
+    tightens part 1, ``scale`` sets the size of the texts of parts 2 to 6 (``fitted`` chooses both)."""
 
-    def __init__(self, view, fonts, dense=False, scale=1.0):
+    key_width, watch_width = 76 * mm, 100 * mm
+
+    def __init__(self, view, fonts, dense=0, scale=1.0):
         super().__init__(view, fonts, dense)
         self.scale = scale
         self._final_styles()
@@ -107,8 +109,10 @@ class FinalBuilder(_Builder):
         style("line", "tcell", 7.6, 9.9, spaceAfter=0.8)
         style("smalli", "smalli", 6.9, 8.7, spaceBefore=1.8, spaceAfter=2.2)
         # Part 1 keeps its size: it must hold on page 1.
-        size = 7.3 if self.dense else 7.8
+        size = (7.8, 7.3, 6.9)[self.dense]
         self.st["cell"] = ParagraphStyle("cell", parent=self.st["cell"], fontSize=size, leading=size * 1.3)
+        if self.dense == 2:
+            self.st["box"] = ParagraphStyle("box", parent=self.st["box"], fontSize=8.2, leading=11)
         self.st["prob"] = ParagraphStyle("prob", parent=self.st["prob"], fontSize=14, leading=16)
         self.st["riskh"] = ParagraphStyle("riskh", parent=self.st["cell"], autoLeading="max")
 
@@ -137,7 +141,8 @@ class FinalBuilder(_Builder):
                       ("RIGHTPADDING", (0, -1), (-1, -1), 0), ("BOTTOMPADDING", (0, -1), (-1, -1), 0)]
         last = len(data) - 1
         t = self.grid(data, _widths(*widths), extra=extra, pad=pad)
-        ties = [(0, min(first_rows, last)), (max(0, last - FIRST_ROWS + 1), last)]
+        tail = FIRST_ROWS + bool(texts)                      # the last rows, and the notes
+        ties = [(0, min(first_rows, last)), (max(0, last - tail + 1), last)]
         ties += [(c[1][1], c[2][1]) for c in extra if c[0] == "NOSPLIT"]
         if t.wrap(W, 10 * PAGE[1])[1] <= KEEP_HEIGHT:
             ties = [(0, last)]
@@ -184,6 +189,9 @@ class FinalBuilder(_Builder):
         chips = Chips(self.v["weather"], W, self.f)
         chips.h = 11 * mm
         return [Spacer(1, 2 * mm), chips, Spacer(1, 2.2 * mm)]
+
+    def sectors_watch(self):
+        return [] if self.dense == 2 else super().sectors_watch()        # the sectors are in part 5
 
     def tile_rows(self):
         rows = self.v["tile_rows"]
@@ -362,7 +370,7 @@ class FinalBuilder(_Builder):
             rows.append([self.P("<b>%s</b>" % self.esc(r["index"]), "tcell"), self.num(r["counts"]),
                          SplitBar(r["shares"], 20.5 * mm) if r["shares"] else "", self.num(r["ma50"]), self.num(r["ma200"]),
                          self.num(r["extremes"])] + cells + [self.num(r["coverage"])])
-        head = ("Indice", "Hausses / baisses", "", "> MM 50", "> MM 200", "Hauts / bas 52 s.", "Équip.", "Médiane", "Valeurs")
+        head = ("Indice", "Hausses / baisses", "", "> MM 50", "> MM 200", "Hauts / bas 52" + NB + "s.", "Équip.", "Médiane", "Valeurs")
         return self.titled("Largeur de marché", [self.table(
             head, rows, (25, 28, 24, 17, 19, 21, 15, 16, 17), (1, 3, 4, 5, 6, 7, 8), extra,
             notes=("Barre : part des valeurs en hausse (vert), stables (gris), en baisse (rouge). > MM 50, > MM 200 : part au-dessus de la "
@@ -480,8 +488,9 @@ class FinalBuilder(_Builder):
         rows += [[self.P(self.esc(head), "fieldh")] + [self.P(self.rich(t.get(head)) if t.get(head) else DASH, "field") for t in texts]
                  for head in heads]
         style = [("SPAN", (0, 0), (-1, 0)), ("BACKGROUND", (0, 0), (-1, 0), CARD), ("BACKGROUND", (0, 1), (0, -1), CARD),
+                 ("BOTTOMPADDING", (0, 0), (-1, 0), 5),
                  ("BOX", (0, 0), (-1, -1), 0.6, LINE), ("LINEBELOW", (0, 1), (-1, -1), 0.35, LINE), ("LINEBEFORE", (1, 1), (-1, -1), 0.6, LINE),
-                 ("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 2.2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.4),
+                 ("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 2.2), ("BOTTOMPADDING", (0, 1), (-1, -1), 2.4),
                  ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5)]
         style += [("BACKGROUND", (k, 1), (k, 1), SCENARIO_TONES.get(s["key"], (NAVY, CARD))[1]) for k, s in enumerate(paths, 1)]
         tail = [x for x in ("<i>%s</i>" % self.esc(risk["note"]) if risk["note"] else "",
@@ -633,12 +642,19 @@ def measured(builder, part_break):
     return doc.page, doc.fills[doc.page]
 
 
+def density(view, fonts):
+    """Least dense setting (0 to 2) with which part 1 holds on page 1."""
+    return next((n for n in (0, 1) if FinalBuilder(view, fonts, n).dashboard_height() <= ROOM), 2)
+
+
 def fitted(view, fonts, part_break):
     """Builder of the final edition: part 1 denser when it must be, texts of the other parts at the first size that
     gives 10 to 12 pages (no lower bound for a degraded edition) and a last page that is not nearly empty."""
-    dense = FinalBuilder(view, fonts).dashboard_height() > ROOM
+    dense = density(view, fonts)
     low, trials = 1 if view["degraded"] else PAGES[0], []
     for n, scale in enumerate(SCALES):
+        if any(v[0] and scale > b.scale or v[1] and scale < b.scale for v, _n, b in trials):
+            continue                                         # larger than a size too large, or smaller than one too small
         builder = FinalBuilder(view, fonts, dense, scale)
         pages, fill = measured(builder, part_break)
         verdict = (pages > PAGES[1], pages < low, fill < MIN_FILL)

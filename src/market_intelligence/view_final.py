@@ -62,7 +62,8 @@ def drop_foreign(text):
     if short == text:
         return text
     short = re.sub(r"\(\s*[,;:]*\s*\)|«\s*»", "", short)
-    short = re.sub(r"\s*:\s*(?=[;.,)]|$)", "", short)
+    short = re.sub(r"\s*:\s*(?=;)", " ", short)
+    short = re.sub(r"\s*:\s*(?=[.,)]|$)", "", short)
     short = re.sub(r"\s+([.,)])", r"\1", re.sub(r"[ \t]{2,}", " ", short))
     return re.sub(r"^[\s,;:.]+", "", short).strip()
 
@@ -138,11 +139,16 @@ def _one_per_org(links):
     return list(out.values())
 
 
+def _short_months(text, year=r"\1\2"):
+    """« novembre 2026 » gives « nov. 2026 », or « nov. 26 » when ``year`` keeps the last two figures."""
+    for word, short in zip(_MONTH_WORDS, vq.MONTHS):
+        text = re.sub(r"\b" + word + r" (20)(\d\d)\b", short + " " + year, text)
+    return text
+
+
 def _short_note(text):
     """« décembre 2026, différé de 10 min » gives « déc. 26, différé 10 min »."""
-    for word, short in zip(_MONTH_WORDS, vq.MONTHS):
-        text = re.sub(r"\b" + word + r" 20(\d\d)\b", short + r" \1", text)
-    return text.replace("différé de ", "différé ")
+    return _short_months(text, r"\2").replace("différé de ", "différé ")
 
 
 def _morning(view):
@@ -181,7 +187,8 @@ def _releases(view):
     for row in view["releases"]:
         row["surprise"], row["delta"] = _short_gap(row["surprise"]), _short_gap(row["delta"])
     for row in view["releases"] + view["upcoming"]:
-        row["period_text"] = None if row["period_text"] in UNKNOWN_PERIODS else row["period_text"]
+        period = None if row["period_text"] in UNKNOWN_PERIODS else row["period_text"]
+        row["period_text"] = _short_months(period) if period else None
     view["release_notes"] = [n for n in (_release_notes(row) for row in view["releases"]) if n]
     links = [link for row in view["releases"] for link in row["links"]] or view["release_links"]
     view["release_links"] = _one_per_org(links)
@@ -415,9 +422,12 @@ def _limits(view, report, cfg):
     coverage = view["coverage"]
     if coverage and coverage["missing"]:
         lines = [line for line in lines if not line.startswith(("Univers étendu :", "Non collectés (univers étendu)"))]
-        said = " ".join(lines)
-        absent = [name for name in coverage["missing"] if name not in said]
-        lines += ["Non collectés (univers étendu) : " + ", ".join(absent) + "."] if absent else []
+        absent = [name for name in coverage["missing"] if name not in " ".join(lines)]
+        others = "hors collecte : " + ", ".join(absent) + "."
+        if absent and absent_line in lines:
+            lines[lines.index(absent_line)] = absent_line.rstrip(".") + " ; " + others
+        elif absent:
+            lines.append("Non collectés, " + others)
     learning = view["learning"]
     if learning and not (learning["provided"] or learning["resolutions"]):
         lines.append(learning["message"])

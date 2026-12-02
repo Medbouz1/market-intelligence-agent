@@ -139,7 +139,7 @@ class Tiles(Flowable):
     """
 
     HEIGHT, DENSE, EXTRA, TITLE, GAP = 19 * mm, 17.8 * mm, 3 * mm, 3.9 * mm, 2.4 * mm
-    SPARK = 4.2 * mm
+    TIGHT, SPARK, SPARK_TIGHT = 16.9 * mm, 4.2 * mm, 3.7 * mm       # ``dense`` 2: the tightest tiles
     PAD_L, PAD_R = 3.4 * mm, 1.6 * mm
 
     def __init__(self, tiles, width, fonts, cols=4, title=None, dense=False):
@@ -148,9 +148,10 @@ class Tiles(Flowable):
         self.rows = (len(self.tiles) + cols - 1) // cols
         self.extra = any(t.get("changes_text") for t in self.tiles)
         self.spark = any(t.get("spark") for t in self.tiles)
-        self.th = ((self.DENSE if dense else self.HEIGHT) + (self.EXTRA if self.extra else 0)
-                   + (self.SPARK if self.spark else 0))
-        self.drop = (10 if dense else 10.4) * mm          # from the top of a tile to the baseline of its level
+        self.band = (self.SPARK_TIGHT if dense == 2 else self.SPARK) if self.spark else 0
+        height = self.TIGHT if dense == 2 else self.DENSE if dense else self.HEIGHT
+        self.th = height + (self.EXTRA if self.extra else 0) + self.band
+        self.drop = (9.6 if dense == 2 else 10 if dense else 10.4) * mm   # from the top of a tile to the baseline of its level
 
     def wrap(self, *_):
         grid = self.rows * self.th + (self.rows - 1) * self.GAP if self.rows else 0
@@ -182,9 +183,9 @@ class Tiles(Flowable):
         _text(c, f, px, head, t["label"], f.semibold, 7.4, inner - (badge + 1.2 * mm if badge else 0), INK2)
         self._level(t, px, y + self.th - self.drop, inner)
         changes = y + 4.5 * mm
-        self._change(t, px, changes + (self.EXTRA if self.extra else 0) + (self.SPARK if self.spark else 0), inner, text_c)
+        self._change(t, px, changes + (self.EXTRA if self.extra else 0) + self.band, inner, text_c)
         if t.get("spark"):
-            draw_sparkline(c, t["spark"], px, y + 4.4 * mm, inner - 1 * mm, self.SPARK - 1 * mm, trait_c if d is not None else INK2)
+            draw_sparkline(c, t["spark"], px, y + 4.4 * mm, inner - 1 * mm, self.band - 1 * mm, trait_c if d is not None else INK2)
         if t.get("changes_text"):
             _text(c, f, px, changes, t["changes_text"], f.regular, 6.2, inner, INK2, min_ratio=0.8)
         status = " · ".join(x for x in (tile_when(t), t.get("data_class")) if x)

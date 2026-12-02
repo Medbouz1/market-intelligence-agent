@@ -171,6 +171,7 @@ class _Builder(ProductionBlocks):
     """Builds the flowables of one edition for one font set; ``dense`` tightens part 1."""
 
     width = W
+    key_width, watch_width = 88 * mm, 88 * mm              # key event and stocks to watch, side by side
 
     def __init__(self, view, fonts, dense=False):
         self.v, self.f, self.dense, self.st = view, fonts, dense, _styles(fonts, dense)
@@ -337,7 +338,7 @@ class _Builder(ProductionBlocks):
         key, right = self.key_event(), self.watchlist()
         out = [Spacer(1, 4 if self.dense else 6)]
         if key and right:
-            return out + [self.two_columns(self.stripe_box(key, AMB, AMB_BG, 88 * mm), right, 90 * mm)]
+            return out + [self.two_columns(self.stripe_box(key, AMB, AMB_BG, self.key_width), right, self.key_width + 2 * mm)]
         if key:
             return out + [self.stripe_box(key, AMB, AMB_BG, W)]
         return out + right
@@ -373,7 +374,7 @@ class _Builder(ProductionBlocks):
                 for w, move in zip(rows, moves)]
         # The move column grows to its longest unbreakable run (« ► Assemblée ») plus the 6 pt right padding.
         move_w = min(max(21 * mm, max(p.minWidth() for p in moves) + 6), 32 * mm)
-        table = Table(data, colWidths=[22 * mm, move_w, 66 * mm - move_w])
+        table = Table(data, colWidths=[22 * mm, move_w, self.watch_width - 22 * mm - move_w])
         table.setStyle(TableStyle([
             ("LINEBELOW", (0, 0), (-1, -2), 0.35, LINE), ("TOPPADDING", (0, 0), (-1, -1), 2),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 2), ("LEFTPADDING", (0, 0), (-1, -1), 0),
