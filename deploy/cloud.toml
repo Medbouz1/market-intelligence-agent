@@ -4,6 +4,9 @@
 [ai]
 enabled = true
 
+[ai.session]
+resume_command = "python -m market_intelligence.run --config deploy/cloud.toml"
+
 [ai.providers.session]
 enabled = true
 
