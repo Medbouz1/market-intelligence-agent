@@ -517,7 +517,7 @@ LIMITS = [
 
 
 def method(report):
-    d = report["disclosures"]
+    d = report.get("disclosures") or {"rows": [], "history": []}              # absent from the dossier of the session
     checks = [[c["text"], {"ok": "conforme", "warning": "à noter", "missing": "absent", "blocking": "bloquant"}[c["status"]]] for c in report["checks"]]
     blocks = [("h", "Contrôles des données"), ("table", ["Contrôle", "État"], checks, [152, 30])]
     if report["missing"]:
