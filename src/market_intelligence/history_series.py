@@ -72,9 +72,20 @@ def load_all(code, directory):
     return sorted(rows, key=lambda row: (row["date"], str(row["data_type"]), str(row["contract"])))
 
 
-def load_codes(codes, directory):
+def _read(code, read, unreadable):
+    """Rows given by ``read``; with a list ``unreadable``, a broken file is named there and gives no row."""
+    try:
+        return read()
+    except ValueError as exc:
+        if unreadable is None:
+            raise
+        unreadable.append(code + " (" + str(exc) + ")")
+        return []
+
+
+def load_codes(codes, directory, unreadable=None):
     """{code: ``load_all``} of the instruments that have a history."""
-    rows = {code: load_all(code, directory) for code in codes}
+    rows = {code: _read(code, lambda: load_all(code, directory), unreadable) for code in codes}
     return {code: found for code, found in rows.items() if found}
 
 
@@ -99,7 +110,7 @@ def _shown(item, directory):
     return load(item["instrument"], item["data_type"], directory, month_of(item.get("contract")))
 
 
-def load_edition(snapshot, directory, cfg):
+def load_edition(snapshot, directory, cfg, unreadable=None):
     """{code: rows} of the configured markets of a snapshot that have a history; None without the folder.
 
     From 0.4 on, each market reads the series it shows (data type and contract); older editions read the
@@ -111,7 +122,8 @@ def load_edition(snapshot, directory, cfg):
         for item in snapshot.get(block) if isinstance(snapshot.get(block), list) else []:
             code = item.get("instrument") if isinstance(item, dict) else None
             if isinstance(code, str) and instrument_spec(code, cfg):
-                out[code] = _shown(item, directory) if typed else history.load(code, directory)
+                out[code] = _read(code, lambda: _shown(item, directory) if typed else history.load(code, directory),
+                                  unreadable)
     return {code: rows for code, rows in out.items() if rows}
 
 

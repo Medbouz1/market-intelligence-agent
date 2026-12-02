@@ -249,6 +249,18 @@ class FailureTest(RunCase):
         self.assertEqual(self.entry(bundle, "ust_par_yield")["status"], "failed")
         self.assertTrue(self.observed(bundle, "EUR/USD"))
 
+    def test_an_error_of_the_machine_never_prints_a_local_path(self):
+        error = PermissionError(5, "Accès refusé", r"C:\Users\quelqu'un\raw\ab")
+        with mock.patch("market_intelligence.collect.ust.parse", side_effect=error):
+            text = json.dumps(self.run_collect(), ensure_ascii=False)
+        self.assertIn("Accès refusé", text)
+        self.assertNotIn("quelqu'un", text)
+
+    def test_an_unexpected_error_of_one_fetch_stops_its_collector_only(self):
+        bundle = self.run_collect(FakeNetwork({"par-yield-curve-rates-2026": RuntimeError("inattendu")}))
+        self.assertEqual(self.entry(bundle, "ust_par_yield")["status"], "failed")
+        self.assertTrue(self.observed(bundle, "Bund 10Y"))
+
     def test_an_item_without_proof_is_refused_not_kept(self):
         real = module.importlib.import_module("market_intelligence.collect.ecb_fx").parse
 

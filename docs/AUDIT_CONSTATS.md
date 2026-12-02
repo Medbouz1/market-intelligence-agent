@@ -1,5 +1,7 @@
 # Annexe : constats détaillés de l'audit du 1er décembre 2026
 
+> **Document historique** (annexe de l'audit du 1er décembre 2026). Le code a changé depuis. État actuel : [ARCHITECTURE.md](ARCHITECTURE.md).
+
 Produite par sept relecteurs indépendants (un par zone), puis contre-vérifiée : chaque constat critique ou de gravité élevée a été relu par un vérificateur chargé de le réfuter. La gravité affichée est celle retenue après vérification. Les constats sur les éditions réelles ne citent ni valeurs ni URL (les éditions restent hors dépôt).
 
 La synthèse et les décisions qui en découlent sont dans [AUDIT.md](AUDIT.md).

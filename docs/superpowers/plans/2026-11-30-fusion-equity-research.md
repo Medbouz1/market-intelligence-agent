@@ -1,5 +1,7 @@
 # Fusion equity-research-method → market-intelligence-agent — plan d'exécution
 
+> **Document historique** (plan d'exécution d'une étape passée). État actuel : [ARCHITECTURE.md](../../ARCHITECTURE.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Réunir la méthode d'analyse d'action dans le dépôt de veille, passé en privé, sans modifier aucun fichier de la méthode.

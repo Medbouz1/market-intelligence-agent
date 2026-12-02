@@ -1,40 +1,61 @@
-# Recherche web et vérification des sources — Market Intelligence
+# Collecte : comment les données entrent
 
-> **Méthode opérationnelle active :** consulter [la méthode web du 27 novembre](METHODE_WEB_DU_VENDREDI.md) et le [prompt opérationnel](../prompts/market_intelligence_fr.md). Ce document remplace les anciennes pistes de collecte automatisée pour les éditions quotidiennes.
+Ce document explique la couche 1 : ce que lit le code, comment il le prouve, ce qu'il refuse. Les droits et l'état de chaque source sont dans [DATA_SOURCES.md](DATA_SOURCES.md). Les formats sont dans [DATA_CONTRACT.md](DATA_CONTRACT.md).
 
-> **Évolution en cours de décision (2 décembre 2026).** L'[architecture cible](ARCHITECTURE.md) prévoit des collecteurs vers des sources officielles ([DATA_SOURCES.md](DATA_SOURCES.md)) et des fournisseurs d'IA par API. Tant que l'utilisateur n'a pas validé la phase 2 de la [feuille de route](DEVELOPMENT_ROADMAP.md), les règles ci-dessous restent celles de la production quotidienne.
+> **Changement du 2 décembre 2026.** Jusque-là, aucun collecteur n'existait : un assistant lisait des pages et remplissait le snapshot. Le propriétaire a décidé que la newsletter quotidienne passe par des collecteurs. La lecture de pages à la main reste la règle de l'ancienne voie ([méthode](METHODE_WEB_DU_VENDREDI.md), [prompt](../prompts/market_intelligence_fr.md)).
 
-## Périmètre utilisé au quotidien
+## 1. Deux façons d'entrer
 
-L'agent effectue la recherche avec les fonctions ordinaires de recherche web et de navigation de sa session :
-1. formuler des requêtes ciblées sur les marchés et les actualités depuis le rapport précédent ;
-2. ouvrir les pages publiques réellement accessibles ;
-3. privilégier les sources primaires pour les données et les communiqués ;
-4. recouper les valeurs et les explications avec des sources financières accessibles, notamment Reuters lorsqu'un article est consultable ;
-5. relever les URL exactes, les dates/horaires, les fuseaux, les statuts et les limites ;
-6. distinguer faits, interprétations attribuées et hypothèses ;
-7. remplir le snapshot, exécuter les contrôles et produire le PDF/JSON.
+| Entrée | Qui lit | Ce qui entre |
+|---|---|---|
+| collecteurs | Python (`collect/`, `yahoo/`) | valeurs, séries, statistiques, calendriers, titres de communiqués |
+| recherche | la session Claude, sur des pages publiques | des faits, des consensus datés, des raisons : jamais une valeur de marché |
 
-## Ce qui n'est pas utilisé dans cette méthode
+## 2. Collecteurs
 
-- Aucun collecteur FRED, SEC, Reuters ou autre API.
-- Aucune clé API, token, compte, abonnement ou connecteur supplémentaire.
-- Aucun scraping, contournement de paywall ou collecte automatisée non autorisée.
-- Aucune connexion IBKR.
+| Identifiant | Source | Contenu |
+|---|---|---|
+| `ust_par_yield` | Trésor américain | courbe nominale : UST 2, 10, 30 ans |
+| `ecb_fx` | BCE | taux de référence EUR/USD |
+| `bundesbank` | Bundesbank | Bund 2, 10, 30 ans |
+| `boe_gilts` | Bank of England | gilts 2, 10, 30 ans, courbe estimée |
+| `mof_jgb` | ministère des Finances du Japon | JGB 2, 10, 30 ans |
+| `fed_press`, `fed_monetary` | Réserve fédérale | titres, heures et liens des communiqués |
+| `ecb_press` | BCE | titres, heures et liens des communiqués et discours |
+| `eurostat_calendar` | Eurostat | dates des publications |
+| `eurostat` | Eurostat | sept statistiques de la zone euro |
+| `yahoo` | Yahoo Finance par yfinance | voir [YAHOO_FINANCE.md](YAHOO_FINANCE.md) |
 
-Les références API éventuellement citées dans le registre de sources sont des informations documentaires, pas des dépendances de cette méthode. Ne pas les activer pour reproduire le workflow quotidien.
+Un collecteur officiel se règle ou s'éteint dans `[collect.collectors.<identifiant>]` (`enabled`). Les instruments qu'il donne y sont écrits : il n'en ajoute jamais.
 
-## Limites
+## 3. Règles
 
-Une page publique peut être différée, incomplète, inaccessible ou protégée par un paywall. L'accès à une page ne prouve pas le temps réel ni un droit de redistribution. Le navigateur peut lire une source ; il ne transforme pas automatiquement une donnée en observation officielle ou comparable.
+- **Réseau.** Une seule fonction (`collect/fetch.py`) pour les sources officielles : HTTPS, hôtes déclarés, taille et durée bornées, sans cookie, sans identifiant. Les redirections hors des hôtes déclarés sont refusées. Yahoo passe par yfinance seule.
+- **Archive.** Chaque document reçu est rangé dans le magasin brut sous son empreinte, avant d'être lu. Les tableaux de yfinance y sont écrits en CSV.
+- **Preuve.** Chaque élément porte un extrait mot pour mot de son document ; une série renvoie au document qui contient ses lignes.
+- **Heure d'arrêt.** Un élément observé, publié ou révisé après l'arrêt est marqué et n'est pas utilisé.
+- **Isolement.** Un collecteur en échec n'arrête jamais les autres. Chaque appel, réussi ou non, figure dans le journal de collecte.
+- **Univers.** Un instrument absent de la configuration est ignoré, avec une note.
 
-Si une valeur ne peut pas être vérifiée, conserver value=null et status=unavailable. Ne jamais reprendre silencieusement une ancienne observation.
+## 4. Ce qui n'est jamais fait
 
-## Rôle du code Python
+- API FRED, SEC ou Reuters ; clé, compte, abonnement.
+- Contournement de paywall, de captcha ou de robots.txt.
+- Lecture automatique de sites dont les conditions l'interdisent : stoxx.com, nasdaq.com, live.euronext.com, cmegroup.com.
+- Connexion à IBKR ou à un autre courtier.
 
-Le code du dépôt intervient **après** la recherche web. Il :
-- crée un journal de recherche et un snapshot vierges ;
-- vérifie les champs, les URLs et les horodatages fournis ;
-- génère le rapport PDF A4 et le JSON.
+## 5. Lancer la collecte seule
 
-Il ne collecte aucune donnée externe. Voir [l'architecture](ARCHITECTURE.md) et [la checklist qualité](QUALITY_CHECKLIST.md).
+```bash
+market-intelligence-collect [--date AAAA-MM-JJ] [--cutoff HH:MM] [--config FICHIER] [--raw-dir DOSSIER] [--out FICHIER]
+```
+
+- Collecteurs officiels seulement : Yahoo n'est appelé que par la commande d'édition.
+- Par défaut, elle écrit dans `research/raw` et `research/bundle.json`, pas dans le magasin `raw/` de l'édition.
+- Code 0 si au moins une observation a été collectée, 1 sinon.
+
+## 6. Limites
+
+- Une source peut changer d'adresse ou de format sans prévenir : le collecteur échoue alors et le dit.
+- Un document public n'est ni un droit de redistribution, ni du temps réel.
+- Un fichier qui ne garde que le mois en cours (Bank of England) limite le rejeu d'une date passée.

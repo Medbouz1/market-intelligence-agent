@@ -1,5 +1,7 @@
 # Audit du Market Intelligence Agent : 1er décembre 2026
 
+> **Document historique** (audit du 1er décembre 2026). Le code a changé depuis. État actuel : [ARCHITECTURE.md](ARCHITECTURE.md).
+
 Cet audit précède l'évolution « veille financière → intelligence de marché ». Il couvre :
 
 - le code de la branche `feat/veille-visuelle` (PR #3, non fusionnée) et celui de `main` (code de production) ;

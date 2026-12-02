@@ -1,5 +1,7 @@
 # Veille quotidienne Market Intelligence — plan d'exécution
 
+> **Document historique** (plan d'exécution d'une étape passée). État actuel : [ARCHITECTURE.md](../../ARCHITECTURE.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Produire chaque matin ouvré l'édition Market Intelligence selon la méthode du vendredi, et la livrer dans le Google Drive de l'utilisateur.

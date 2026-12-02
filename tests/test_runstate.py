@@ -1,4 +1,7 @@
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -6,6 +9,8 @@ from pathlib import Path
 
 from market_intelligence import runstate
 from market_intelligence.runstate import EditionLock, EditionLocked, open_run
+
+SRC = Path(__file__).resolve().parents[1] / "src"
 
 T0 = datetime(2026, 12, 3, 8, 0, tzinfo=timezone.utc)
 
@@ -70,28 +75,41 @@ class RunStateTests(unittest.TestCase):
         self.assertEqual(json.loads((state.folder / "state.json").read_text(encoding="utf-8"))["outcome"],
                          "degraded")
 
-    def test_second_simultaneous_run_stops_and_the_lock_is_released(self):
-        with EditionLock(self.dir, clock()):
+    def test_second_simultaneous_run_stops_until_the_first_ends(self):
+        with EditionLock(self.dir):
             with self.assertRaises(EditionLocked):
-                EditionLock(self.dir, clock(T0 + timedelta(minutes=44))).__enter__()
-        with EditionLock(self.dir, clock()):
+                EditionLock(self.dir).__enter__()
+        with EditionLock(self.dir):
             pass
-        self.assertFalse((self.dir / "edition.lock").exists())
 
-    def test_stale_or_unreadable_lock_is_replaced_and_reported(self):
-        self.dir.mkdir(parents=True)
-        (self.dir / "edition.lock").write_text("illisible", encoding="utf-8")
-        with EditionLock(self.dir, clock()) as lock:
-            self.assertEqual(lock.stale, "illisible")
-        with EditionLock(self.dir, clock()):
-            with EditionLock(self.dir, clock(T0 + timedelta(minutes=46))) as later:
-                self.assertIn("started_at", later.stale)
+    def test_a_killed_run_leaves_no_lock(self):
+        code = ("import sys, time; from market_intelligence.runstate import EditionLock; "
+                "lock = EditionLock(sys.argv[1]); lock.__enter__(); print('held', flush=True); time.sleep(60)")
+        python = getattr(sys, "_base_executable", sys.executable)      # on Windows, a venv only starts this one
+        child = subprocess.Popen([python, "-c", code, str(self.dir)], stdout=subprocess.PIPE, text=True,
+                                 env=os.environ | {"PYTHONPATH": str(SRC)})
+        try:
+            self.assertEqual(child.stdout.readline().strip(), "held")
+            with self.assertRaises(EditionLocked):
+                EditionLock(self.dir).__enter__()
+        finally:
+            child.kill()
+            child.wait()
+            child.stdout.close()
+        with EditionLock(self.dir):
+            pass
 
-    def test_an_expired_run_never_removes_the_lock_of_its_successor(self):
-        old = EditionLock(self.dir, clock()).__enter__()
-        with EditionLock(self.dir, clock(T0 + timedelta(minutes=46))):
-            old.__exit__(None, None, None)
-            self.assertTrue((self.dir / "edition.lock").exists())
+    def test_the_next_run_has_a_new_number_whatever_was_removed(self):
+        for name in ("run-02", "run-05"):
+            (self.dir / name).mkdir(parents=True)
+        state, _ = open_run(self.dir, "e", clock(), force=True)
+        self.assertEqual(state.folder.name, "run-06")
+
+    def test_an_unreadable_state_opens_a_new_run(self):
+        (self.dir / "run-01").mkdir(parents=True)
+        (self.dir / "run-01" / "state.json").write_text("", encoding="utf-8")
+        state, resumed = open_run(self.dir, "e", clock())
+        self.assertEqual((state.folder.name, resumed), ("run-02", False))
 
 
 if __name__ == "__main__":

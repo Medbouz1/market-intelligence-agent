@@ -1,10 +1,42 @@
-# Méthode opérationnelle Market Intelligence — référence du 27 novembre
+# Méthode éditoriale Market Intelligence (référence du 27 novembre)
 
-## Objet et périmètre
+Cette méthode dit comment une édition se prépare : pages ouvertes, heures vérifiées, causes attribuées, hypothèses séparées des faits. Elle reste la référence des deux voies.
 
-Ce document décrit le processus de recherche web manuelle utilisé pour préparer l'édition quotidienne Market Intelligence. L'agent travaille avec la recherche web et la navigation ordinaires disponibles dans sa session. Il ne dépend d'aucune API de données payante, clé FRED, connecteur Reuters, compte tiers ou abonnement supplémentaire.
+- **Édition quotidienne** (`market-intelligence-run`) : le premier chapitre dit comment la chaîne applique chaque règle.
+- **Édition manuelle** (ancienne voie) : la procédure étape par étape, plus bas, est celle de l'assistant qui remplit le snapshot.
 
-Le code Python du dépôt intervient **après la recherche** : il valide le snapshot structuré, contrôle la provenance et les horodatages, calcule les expositions uniquement si un relevé autorisé existe, puis génère le PDF A4 et le JSON. Le code ne remplace pas le navigateur et ne prétend pas collecter automatiquement les cotations.
+## Comment la chaîne automatique garde cette méthode
+
+| Règle | Dans l'édition quotidienne | Qui la garantit |
+|---|---|---|
+| Pages réellement ouvertes, adresses exactes | Les collecteurs archivent chaque document lu. La session rend, pour chaque fait, l'adresse, l'auteur et un extrait mot pour mot. Le journal liste les appels des collecteurs et les pages que la session déclare, échecs compris | le code cherche l'extrait dans le document archivé ; pour une page de la session, il ne détient que l'extrait |
+| Ordre des sources | L'institution ou l'entreprise d'abord, puis une grande agence ou un quotidien en accès libre, puis un site spécialisé identifié. Jamais un forum ni un texte généré | consigne de recherche ; le code n'admet comme « officielle » qu'une liste d'hôtes |
+| Heure d'arrêt et période | La commande ne part pas avant 8 h. Rien d'observé ou de publié après ne fonde une valeur ou un fait. La période commence à l'arrêt de l'édition précédente | code |
+| Heures vérifiées | Observation, publication, lecture et arrêt sont écrits séparément. Une page sans date de publication ne fonde rien | code |
+| Clôture, fixing, référence, cours du matin distingués | Type de donnée, échéance et retard sur chaque valeur. Un cours du matin est accompagné de la dernière séance achevée, quand elle est connue | code |
+| Variation entre observations comparables | Même type, même échéance, sinon la variation est vide et la raison est écrite | code |
+| Aucun trou comblé | Une valeur absente est affichée absente, avec sa cause. Une valeur trop ancienne n'est plus affichée | code |
+| Origines indépendantes | Deux sites qui reprennent la même dépêche comptent pour une origine | code |
+| Pas de chiffre tiré d'un résumé | Un document lu en résumé ne prouve rien | code |
+| Faits, lectures attribuées, hypothèses séparés | Catégorie décidée par le code et affichée. Hypothèse au conditionnel, avec une explication de rechange | code |
+| Aucune causalité sans source | Une cause a un auteur nommé, ou elle est au conditionnel. Un co-mouvement calculé n'est jamais une cause | code pour les formes connues, consigne pour le reste |
+| Consensus, probabilités et heures jamais inventés | Consensus archivé avant la publication, ou lu sur une page datée avant elle. Probabilités seulement si un fait cité les donne | code |
+| Trois risques, trois trajectoires, déclencheurs mesurables | Bloc refusé sinon, puis redemandé | code |
+| Un chiffre, une seule place | Les niveaux et variations du jour sont réservés aux tableaux. Un chiffre cité dans un texte n'est repris dans aucun autre | code |
+| Aucun conseil, aucun courtier, aucun ordre | Garde sur tous les textes ; portefeuille toujours « non accessible » | code |
+
+**Ce qui change.**
+- **Les prix.** Ils viennent de sources officielles (taux) et de Yahoo Finance (le reste), lus par des collecteurs, et non de pages d'administrateurs. Une valeur Yahoo porte la classe « agrégateur » et le statut « source unique ». Elle n'est pas recoupée avec une seconde page.
+- **La session ne cherche aucun prix.** Elle cherche des causes, des déclarations et du contexte : 40 pages au plus.
+- **Le calendrier** vient d'Eurostat et de Yahoo. L'heure d'un rendez-vous n'est « vérifiée » que si la source la donne.
+- **Sites jamais ouverts**, par aucune des deux voies : stoxx.com, nasdaq.com, live.euronext.com, cmegroup.com. La session n'ouvre pas non plus investing.com et yahoo.com.
+- **Ce qui manque encore** : la revue des anticipations échues (§1 bis) n'est pas faite par la chaîne.
+
+## Objet et périmètre de l'édition manuelle
+
+L'agent travaille avec la recherche web et la navigation ordinaires de sa session. Il ne dépend d'aucune API de données payante, clé FRED, connecteur Reuters, compte tiers ou abonnement supplémentaire.
+
+Dans cette voie, le code Python intervient **après la recherche** : il valide le snapshot, contrôle la provenance et les heures, calcule les expositions seulement si un relevé autorisé existe, puis génère le PDF A4, le texte et le JSON. Il ne remplace pas le navigateur.
 
 **Compléments du schéma 0.3 (décembre 2026).** La méthode est complétée, aucune règle n'est retirée. Les étapes marquées « bis » ou « ter » sont nouvelles :
 - provenance complète de chaque donnée (§2 bis) ;
@@ -15,7 +47,7 @@ Le code Python du dépôt intervient **après la recherche** : il valide le snap
 - secteurs et hypothèses de marché (§8 ter) ;
 - rangement des sept sections dans les six parties du rapport (§10).
 
-Le contrat des champs est dans [ARCHITECTURE_CIBLE.md](ARCHITECTURE_CIBLE.md), la méthode d'analyse dans [METHODOLOGIE_ANALYSE.md](METHODOLOGIE_ANALYSE.md), et ce que le code contrôle réellement dans [DOCUMENTATION_TECHNIQUE.md](DOCUMENTATION_TECHNIQUE.md).
+La méthode d'analyse est dans [METHODOLOGIE_ANALYSE.md](METHODOLOGIE_ANALYSE.md), et ce que le code contrôle, champ par champ, dans [DOCUMENTATION_TECHNIQUE.md](DOCUMENTATION_TECHNIQUE.md) §4.
 
 ## Règles non négociables
 
@@ -25,6 +57,7 @@ Le contrat des champs est dans [ARCHITECTURE_CIBLE.md](ARCHITECTURE_CIBLE.md), l
 - Distinguer clôture, fixing, référence, intraday, différé et indisponible.
 - Pour chaque chiffre : instrument/série, valeur, unité/devise, variation et base de comparaison, observation, publication si connue, collecte, fuseau, statut et URL exacte.
 - Priorité à la source primaire pour le chiffre qu'elle produit ; presse financière attribuée pour le contexte et les explications.
+- Aucune page de stoxx.com, nasdaq.com, live.euronext.com ou cmegroup.com : leurs conditions interdisent cet usage. Lire une autre page publique, ou laisser la valeur indisponible.
 - Deux sources ne sont comparables que si elles décrivent le même instrument, la même échéance, la même devise, la même unité et le même instant.
 - Ne jamais combler un trou par le dernier chiffre connu sans l'indiquer.
 - Séparer strictement fait observé, explication attribuée à une source et hypothèse conditionnelle.
@@ -104,7 +137,7 @@ Relever au minimum :
 - EURO STOXX 50.
 
 Méthode :
-1. Rechercher la dernière clôture officielle ou le dernier niveau disponible sur le site de l'administrateur/de la place.
+1. Rechercher la dernière clôture officielle ou le dernier niveau disponible sur le site de l'administrateur ou de la place, sauf s'il fait partie des sites exclus.
 2. Recouper avec une page de marché accessible (par exemple Yahoo Finance, Investing.com ou Boursorama) et/ou un article Reuters si celui-ci cite explicitement le mouvement.
 3. Contrôler ticker exact, devise, variante de l'indice, date de séance, heure, statut clôture/intraday et éventuel retard.
 4. Calculer la variation uniquement à partir de deux observations comparables et vérifiées. Sinon reprendre la variation publiée avec attribution ou indiquer « non vérifiée ».
@@ -147,7 +180,7 @@ Dans la limite du budget de pages, relever les instruments facultatifs de la con
 - volatilité : VIX ;
 - crédit : écarts IG et HY US.
 
-Mêmes règles de provenance que pour les 12 marchés. Chercher d'abord l'administrateur ou la place (registre des sources, §1 à §3). Un instrument non trouvé reste absent ou `unavailable` : le rapport l'indique « non collecté ». Les écarts de taux (pentes 2-10 ans et 10-30 ans, écarts US-Allemagne), le régime de marché et les co-mouvements sont calculés par le code à partir des valeurs relevées : ne pas les saisir.
+Mêmes règles de provenance que pour les 12 marchés. Chercher d'abord l'administrateur ou la place (registre des sources, §1 à §3), hors sites exclus. Un instrument non trouvé reste absent ou `unavailable` : le rapport l'indique « non collecté ». Les écarts de taux (pentes 2-10 ans et 10-30 ans, écarts US-Allemagne), le régime de marché et les co-mouvements sont calculés par le code à partir des valeurs relevées : ne pas les saisir.
 
 ### 6. Rechercher les nouvelles macroéconomiques et financières
 
@@ -257,7 +290,7 @@ En 0.3, un relevé plus ancien que `[portfolio] max_age_days` (5 jours par défa
 6. Sources consultées : liens exacts et heures de consultation.
 7. Impact portefeuille IBKR : état inaccessible ou analyse d'un instantané récent explicitement fourni.
 
-**Correspondance avec les six parties du rapport 0.3** ([ARCHITECTURE_CIBLE.md §4](ARCHITECTURE_CIBLE.md)). Chaque section est conservée et rangée dans une partie :
+**Correspondance avec les six parties du rapport.** Chaque section est conservée et rangée dans une partie :
 
 | Section de la méthode | Partie du rapport 0.3 |
 |---|---|
@@ -293,7 +326,7 @@ La version texte (`market_intelligence.md`) et le PDF sont rendus en six parties
 
 ## Sources de référence
 
-Le registre détaillé est dans [SOURCES_REGISTRY.md]. Utiliser notamment :
+Le registre détaillé est dans [SOURCES_REGISTRY.md]. Utiliser notamment (hors sites exclus : pour STOXX, Nasdaq, Euronext et CME, une page publique d'un autre site) :
 - indices : S&P Dow Jones Indices, Nasdaq, Euronext, STOXX ;
 - taux : U.S. Treasury, Federal Reserve, Bundesbank, BCE ;
 - change : BCE et pages de marché clairement horodatées ;
@@ -302,7 +335,7 @@ Le registre détaillé est dans [SOURCES_REGISTRY.md]. Utiliser notamment :
 - macro : BLS, BEA, Eurostat, INSEE, instituts statistiques officiels ;
 - entreprises : relations investisseurs et dépôts réglementaires ;
 - actualité : Reuters accessible et autres médias financiers attribués ;
-- recoupement : Yahoo Finance, Investing.com et Boursorama, sans leur attribuer une autorité primaire.
+- recoupement : Yahoo Finance, Investing.com et Boursorama, sans leur attribuer une autorité primaire ;
 - univers étendu : ICE pour le DXY, Cboe pour le VIX, U.S. Treasury pour le 30 ans, CME/NYMEX et EIA pour le gaz Henry Hub, CME/COMEX et LBMA pour l'argent, CME/COMEX et LME pour le cuivre, administrateurs des indices Dow Jones, Russell 2000, DAX, Nikkei 225, Hang Seng, CSI 300 et Kospi ;
 - consensus : calendriers économiques de presse et sondages d'agences cités, datés avant la publication, jamais traités comme une source primaire du chiffre.
 
@@ -310,4 +343,4 @@ Le registre détaillé est dans [SOURCES_REGISTRY.md]. Utiliser notamment :
 
 ## Limites explicites
 
-Cette méthode est un processus de recherche web assisté par IA, pas un collecteur automatique de cotations. La disponibilité des pages, les paywalls, les délais et les licences varient. Une valeur absente reste absente. Le rapport doit toujours indiquer le niveau de preuve réellement obtenu. Aucun code du dépôt ne doit contourner un paywall, scraper un site en violation de ses conditions, ni revendiquer un accès temps réel non démontré.
+La disponibilité des pages, les paywalls, les délais et les licences varient. Une valeur absente reste absente. Le rapport indique toujours le niveau de preuve réellement obtenu. Aucun code du dépôt ne contourne un paywall, n'extrait un site qui l'interdit, ni ne revendique un accès temps réel non démontré. Une exception, décidée par le propriétaire pour un usage personnel : Yahoo Finance par yfinance ([YAHOO_FINANCE.md](YAHOO_FINANCE.md)).

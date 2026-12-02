@@ -97,7 +97,8 @@ class FetchTest(unittest.TestCase):
             self.assertIn(status, LOG_STATUSES)
 
     def test_network_failures_are_reported_in_french(self):
-        for error in (urllib.error.URLError("no route"), TimeoutError("slow"), ConnectionResetError("reset")):
+        for error in (urllib.error.URLError("no route"), TimeoutError("slow"), ConnectionResetError("reset"),
+                      ValueError("Invalid IPv6 URL")):                 # a malformed redirection
             with self.subTest(str(error)), opened(error), self.assertRaises(FetchError) as caught:
                 fetch(URL, allowed_hosts=HOSTS)
             self.assertEqual((caught.exception.status, caught.exception.http_status), ("failed", None))

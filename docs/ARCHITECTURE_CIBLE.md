@@ -1,5 +1,7 @@
 # Architecture cible : du rapport de veille à l'intelligence de marché
 
+> **Document historique** (conception du schéma 0.3, décembre 2026). Des commentaires du code citent ses sections. État actuel : [ARCHITECTURE.md](ARCHITECTURE.md).
+
 Ce document décrit l'architecture vers laquelle évolue le Market Intelligence Agent. Il fixe les contrats des nouveaux modules et le schéma 0.3. Il suit l'audit ([AUDIT.md](AUDIT.md)).
 
 Le principe ne change pas : **l'IA collecte par recherche web publique, le code vérifie, calcule et met en forme**. Le code ne va jamais sur le réseau, n'appelle aucune API, ne se connecte pas à IBKR et ne passe aucun ordre.

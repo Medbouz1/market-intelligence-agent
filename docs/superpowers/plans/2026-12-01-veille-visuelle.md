@@ -1,5 +1,7 @@
 # Veille Market Intelligence plus claire et plus visuelle — plan d'exécution
 
+> **Document historique** (plan d'exécution d'une étape passée). État actuel : [ARCHITECTURE.md](../../ARCHITECTURE.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Générer chaque matin un PDF fidèle à la maquette validée (page 1 « L'essentiel » puis les sept sections) et une version texte produite par le code, à partir d'un snapshot 0.2 rétrocompatible avec 0.1.

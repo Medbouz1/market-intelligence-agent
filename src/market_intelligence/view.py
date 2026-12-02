@@ -222,7 +222,8 @@ def _header(report, asof, day):
         "version": report.get("schema_version", "0.1"), "synthetic": report["synthetic"],
         "date_iso": day.isoformat(), "time_hm": asof.strftime("%H:%M"), "title_date": date_long(day),
         "edition_hour": hour_text(asof),
-        "period_text": ("Période couverte : depuis l'édition du " + date_words(to_paris(period).date())
+        "period_text": ("Période couverte : depuis " + ("l'édition du " if edition.get("previous_edition", True) else "le ")
+                        + date_words(to_paris(period).date())
                         + " (" + hour_text(to_paris(period)) + ")") if period else None,
         "produced_text": "Recherche terminée à " + _clock(research, day) if research else None,
         "stamp": _stamp(report, asof, day), "safety": prod_view.safety(report, SAFETY),

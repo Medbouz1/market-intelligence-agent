@@ -26,3 +26,6 @@ ledger/
 raw/
 runs/
 ai_calls/
+
+# Études d’actions (notes, rapports) : données locales, jamais publiées
+/equity/

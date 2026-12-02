@@ -2,7 +2,9 @@
 
 Ce document décrit comment le Market Intelligence Agent transforme l'information en compréhension, la compréhension en scénarios, puis les scénarios en éléments d'aide à la décision.
 
-Il complète la méthode de collecte ([METHODE_WEB_DU_VENDREDI.md](METHODE_WEB_DU_VENDREDI.md)), qu'il ne remplace pas. Les règles marquées **(code)** sont appliquées automatiquement par le validateur. Les autres relèvent de la discipline de l'analyste, rappelée dans le prompt et la checklist.
+Il complète la méthode éditoriale ([METHODE_WEB_DU_VENDREDI.md](METHODE_WEB_DU_VENDREDI.md)), qu'il ne remplace pas. Il vaut pour les deux voies : l'édition quotidienne, où la session Claude écrit à partir d'un dossier calculé ([AI_PROVIDER_INTERFACE.md](AI_PROVIDER_INTERFACE.md)), et l'édition manuelle.
+
+Les règles marquées **(code)** sont appliquées automatiquement. Les autres relèvent de la discipline de l'analyste, rappelée dans les consignes et la checklist.
 
 ## 1. Principes
 
@@ -14,7 +16,7 @@ Il complète la méthode de collecte ([METHODE_WEB_DU_VENDREDI.md](METHODE_WEB_D
    - **corrélation observée** (calcul sur des données) ;
    - **hypothèse** (au conditionnel, avec ses explications alternatives).
 
-   Une causalité n'est affirmée que si une source la démontre, et elle reste alors attribuée.
+   Une causalité n'est affirmée que si une source la démontre, et elle reste alors attribuée. Dans l'édition quotidienne, le code décide en plus la catégorie d'un fait : établi, attribué ou non réalisé ; une rumeur n'est jamais publiée ([ARCHITECTURE.md](ARCHITECTURE.md) §6) **(code)**.
 4. **Rien d'inventé :** aucun chiffre, consensus, probabilité ou catalyseur. Une donnée indisponible est dite indisponible.
 5. **Un chiffre, une place.** Le niveau et la variation d'un marché vivent dans le tableau. Le texte les interprète **(code)**.
 6. **Recherche, pas conseil.** Le rapport décrit des sensibilités et des hypothèses. Il ne recommande ni achat ni vente et ne passe aucun ordre **(code : garde anti-recommandation sur tous les textes)**.
@@ -25,8 +27,10 @@ Il complète la méthode de collecte ([METHODE_WEB_DU_VENDREDI.md](METHODE_WEB_D
 |---|---|---|---|
 | Officielle | Producteur de la donnée ou administrateur de l'indice | Fed, BCE, Eurostat, U.S. Treasury, BLS, EIA, OPEP, Bundesbank, Cboe, CME, ICE, S&P DJI, Nasdaq, Euronext, STOXX, communiqués des sociétés | Référence pour la valeur |
 | Agence | Production journalistique d'origine | Reuters, Bloomberg, AFP, Dow Jones, Associated Press, Financial Times | Contexte, réaction, recoupement |
-| Agrégateur | Republication de cotations | Yahoo Finance, pages de cours | Recoupement, jamais seul pour une valeur clé |
+| Agrégateur | Republication de cotations | Yahoo Finance, pages de cours | Édition quotidienne : Yahoo Finance donne les cours des marchés, affichés comme « agrégateur » ; les taux souverains viennent des sources officielles. Édition manuelle : recoupement, jamais seul pour une valeur clé |
 | Estimée | Calcul ou estimation | Variation calculée, consensus implicite | Toujours étiquetée |
+
+Les sites de STOXX, du Nasdaq, d'Euronext et de CME ne sont jamais ouverts, par aucune des deux voies ([DATA_SOURCES.md](DATA_SOURCES.md) §5).
 
 **L'origine compte, pas le relais.** Une dépêche Reuters lue sur Yahoo Finance puis sur Business Recorder reste **une seule origine**. Deux sources ne sont indépendantes que si leurs origines diffèrent **(code : `provenance.origin_of`, `independent_origins`)**.
 
@@ -112,13 +116,13 @@ La lecture reste une **hypothèse** : elle s'accompagne d'explications alternati
 
 **Instrument non collecté (schéma 0.4 et suivants).** Une règle de régime ou un co-mouvement qui demande un instrument non collecté, ou sans variation, ne peut pas être lu : il est « indéterminé », et le rapport nomme ce qui manque **(code)**. Pour le régime, une règle plus haute dans la liste, vérifiée sur des instruments tous collectés, l'emporte. Les éditions 0.3 gardent l'ancienne lecture : un signe inconnu n'y contredit rien.
 
-**Substitut déclaré (schéma 0.4 et suivantes).** Quand un instrument attendu n'est pas collecté mais que son substitut l'est, la configuration dit lequel, avec quel signe et sous quel nom : par défaut, l'écart de crédit américain à haut rendement est lu sur l'ETF HYG, en sens inverse. Le rapport écrit toujours « Crédit HY US (ETF HYG, approximation) tient lieu de « Crédit HY US (écart) », non collecté » **(code)**. Un substitut ne remplace jamais un instrument collecté ; sans instrument ni substitut, la lecture reste indéterminée.
+**Substitut déclaré (schéma 0.4 et suivantes).** Quand un instrument attendu n'est pas collecté mais que son substitut l'est, la configuration dit lequel, avec quel signe et sous quel nom : par défaut, l'écart de crédit américain à haut rendement est lu sur l'ETF HYG, en sens inverse. Le rapport écrit toujours : « Écart de crédit HY (via HYG) tient lieu de « Crédit HY US (écart) », non collecté. » **(code)**. Un substitut ne remplace jamais un instrument collecté ; sans instrument ni substitut, la lecture reste indéterminée.
 
-**Blocs calculés (schéma 0.6).** Horizons, courbes, rotation, styles, largeur, variations, volatilité, corrélations et indicateurs techniques sont calculés à partir des séries archivées (docs/METHODE_QUANT.md). Ils décrivent ; ils ne prédisent rien. Le quadrant d'un secteur est une règle fixe sur deux horizons : en tête (devant l'indice sur un et trois mois), s'améliore (sur un mois seulement), faiblit (sur trois mois seulement), en retard (sur aucun). Une corrélation est observée, jamais une causalité. Une raison de variation d'un titre n'est écrite qu'avec sa source **(code)**.
+**Blocs calculés (schéma 0.6).** Horizons, courbes, rotation, styles, largeur, variations, volatilité, corrélations et indicateurs techniques sont calculés à partir des séries archivées ([METHODE_QUANT.md](METHODE_QUANT.md)). Ils décrivent ; ils ne prédisent rien. Le quadrant d'un secteur est une règle fixe sur deux horizons : en tête (devant l'indice sur un et trois mois), s'améliore (sur un mois seulement), faiblit (sur trois mois seulement), en retard (sur aucun). Une corrélation est observée, jamais une causalité. Une raison de variation d'un titre n'est écrite qu'avec sa source **(code)**.
 
 ## 7. Risques et scénarios
 
-Chaque risque majeur reçoit trois trajectoires mutuellement exclusives : **central**, **favorable** et **défavorable**. Chacune contient :
+Chaque risque majeur reçoit trois trajectoires mutuellement exclusives : **central**, **favorable** et **défavorable**. Une façon de les rendre exclusives : deux mesures et un seuil pour chacune. Favorable quand les deux seuils sont franchis d'un côté, défavorable quand ils le sont de l'autre, central quand les signaux se contredisent. Chacune contient :
 - l'hypothèse macroéconomique ;
 - les catalyseurs ;
 - des déclencheurs **mesurables**, par exemple « emploi > consensus », « 2 ans au-dessus de 4,8 % » ;
@@ -132,7 +136,7 @@ Chaque risque majeur reçoit trois trajectoires mutuellement exclusives : **cent
 - fréquences historiques comparables ;
 - raisonnement explicite à partir de déclencheurs observables.
 
-Elles sont alors entières, justifiées une par une, et somment à 100 % **(code)**. Sans base, elles restent vides et le rapport l'écrit. On évite la fausse précision : des multiples de 5 suffisent.
+Elles sont alors entières, justifiées une par une, et somment à 100 % **(code)**. Dans l'édition quotidienne, le code n'accepte que les probabilités qu'un fait cité donne, pour les trois trajectoires **(code)**. Sans base, elles restent vides et le rapport l'écrit. On évite la fausse précision : des multiples de 5 suffisent.
 
 Chaque scénario est enregistré dans le registre des anticipations, avec les niveaux de marché de référence, puis résolu à échéance sur la base de faits sourcés (§11).
 
@@ -169,7 +173,7 @@ Elle complète l'analyse fondamentale et macroéconomique, sans jamais la rempla
 - Pour les taux, on travaille en différences (pb), jamais en rendements logarithmiques.
 - Pas de signal isolé : un RSI extrême n'est mentionné qu'avec son contexte (tendance, volatilité, catalyseur).
 
-**L'historique** provient des observations accumulées à chaque édition, de fichiers CSV fournis par l'utilisateur et de pages officielles lues par l'agent. Aucune API et aucun scraping. Son origine est conservée ligne par ligne.
+**L'historique** provient des séries archivées par la collecte, des observations de chaque édition et de fichiers CSV fournis par l'utilisateur. Son origine est conservée ligne par ligne.
 
 ## 10. Portefeuille
 
@@ -192,7 +196,7 @@ Elle comprend :
 Un système ne s'améliore que s'il se mesure.
 
 1. **Enregistrement.** Chaque édition réelle écrit ses scénarios dans `ledger/forecasts.jsonl` (hors git) : probabilités, déclencheurs, invalidations, horizons, niveaux de marché de référence.
-2. **Résolution.** À l'échéance, l'agent établit l'issue observée (central, favorable, défavorable ou invalidé) à partir de faits sourcés. Le code ne devine jamais une issue **(code : `resolutions`)**.
+2. **Résolution.** À l'échéance, l'analyste établit l'issue observée (central, favorable, défavorable ou invalidé) à partir de faits sourcés, dans un snapshot manuel : l'édition automatique ne le fait pas encore. Le code ne devine jamais une issue **(code : `resolutions`)**.
 3. **Scores** **(code : `learning.score`)** :
    - score de Brier multi-classes ;
    - log-loss ;
@@ -209,7 +213,7 @@ Un système ne s'améliore que s'il se mesure.
 
 ## 12. Ce que le système ne fait pas
 
-- Il n'appelle aucune API, n'utilise aucune clé, ne fait pas de scraping et ne contourne aucun paywall.
+- Il n'utilise ni API FRED, SEC ou Reuters, ni clé, ni compte. Il ne contourne aucun paywall et n'ouvre ni stoxx.com, ni nasdaq.com, ni live.euronext.com, ni cmegroup.com.
 - Il ne se connecte pas au compte IBKR, ne passe aucun ordre et ne transforme pas automatiquement un signal en ordre.
 - Il ne recommande ni achat ni vente.
 - Il n'invente ni probabilité, ni consensus, ni chiffre.

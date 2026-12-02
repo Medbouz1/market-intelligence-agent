@@ -1,5 +1,7 @@
 # Ancienne et nouvelle méthode : comparaison
 
+> **Document historique** (passage au schéma 0.3, décembre 2026). Il ne décrit pas l'édition automatique. État actuel : [ARCHITECTURE.md](ARCHITECTURE.md).
+
 Ce document compare la veille produite jusqu'au 1er décembre 2026 (schéma 0.1 en production, 0.2 en revue) avec le système d'intelligence de marché (schéma 0.3). La section 3 donne les résultats mesurés sur l'édition réelle du 1er décembre, reconstituée en 0.3. Les éditions réelles restent hors dépôt.
 
 ## 1. Collecte et fiabilité des données
