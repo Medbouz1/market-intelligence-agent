@@ -1,9 +1,11 @@
 """One command for one edition: collect, normalise, (extract), check, analyse, (write), check, render, record.
 
-Works without any AI: the edition is then degraded, with its data, its calculations and the list of
-what is missing. In CLOUD mode the AI is a Claude session: the command writes its orders, stops with the
-outcome « waiting » (exit code 10) and is run again once the answers are there. Idempotent: a finished edition is not made again, an interrupted one is resumed, a
-failed one is tried again in a new run folder; nothing is overwritten. No broker connection, no order.
+Works without any AI: the edition is then degraded, with its data, its calculations and the list of what is
+missing. In CLOUD mode the AI is a Claude session: the command writes its orders, stops with the outcome
+« waiting » (exit code 10) and is run again once the answers are there.
+
+Idempotent: a finished edition is not made again, an interrupted one is resumed, a failed one is tried again
+in a new run folder; nothing is overwritten. No broker connection, no order.
 """
 from __future__ import annotations
 
@@ -305,7 +307,8 @@ class Edition:
         """Outcome of the edition: complete, degraded or failed (the diagnostic is then written)."""
         self.state, resumed = open_run(self.dir, self.name, self.now, force)
         if resumed and self.state.outcome in ("complete", "degraded"):
-            self.lines.append("Édition " + self.name + " déjà terminée (" + self.state.folder.name + ") : rien à refaire.")
+            self.lines.append("Édition " + self.name + " déjà terminée (" + self.state.folder.name
+                              + ") : rien à refaire.")
             return self.state.outcome
         for name in self.STAGES:
             try:
@@ -378,7 +381,8 @@ def _parser():
     parser.add_argument("--no-wait", action="store_true",
                         help="n'attend plus la session : les textes sans réponse manquent à l'édition")
     parser.add_argument("--config", type=Path)
-    parser.add_argument("--root", type=Path, default=Path.cwd(), help="dossier des données (défaut : dossier courant)")
+    parser.add_argument("--root", type=Path, default=Path.cwd(),
+                        help="dossier des données (défaut : dossier courant)")
     return parser
 
 
