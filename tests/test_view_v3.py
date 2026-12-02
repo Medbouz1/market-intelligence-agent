@@ -173,9 +173,10 @@ class TestDashboard(unittest.TestCase):
 
     def test_three_titled_rows_of_tiles(self):
         rows = V["tile_rows"]
-        self.assertEqual([r["title"] for r in rows], ["Actions", "Taux et devises", "Matières premières"])
+        self.assertEqual([r["title"] for r in rows], ["Actions", "Taux", "Change et matières premières"])
         self.assertEqual([t["code"] for r in rows for t in r["tiles"]], list(MARKETS))
-        self.assertEqual([t["code"] for t in rows[1]["tiles"]], ["UST 2Y", "UST 10Y", "Bund 2Y", "Bund 10Y", "EUR/USD"])
+        self.assertEqual([t["code"] for t in rows[1]["tiles"]], ["UST 2Y", "UST 10Y", "Bund 2Y", "Bund 10Y"])
+        self.assertEqual([t["code"] for t in rows[2]["tiles"]], ["EUR/USD", "Gold", "Brent", "WTI"])
 
     def test_tile_time_class_and_confidence(self):
         sp = tile(V, "S&P 500")
@@ -508,7 +509,7 @@ class TestMarkdownV3(unittest.TestCase):
 
     def test_six_parts_and_their_blocks_in_order(self):
         heads = ["## 1. Tableau de bord", "### Diagnostic du matin", "### Régime de marché", "### Météo des marchés",
-                 "### Les 12 marchés suivis", "#### Actions", "#### Taux et devises", "#### Matières premières",
+                 "### Les 12 marchés suivis", "#### Actions", "#### Taux", "#### Change et matières premières",
                  "### Ce matin avant 8h00", "### Le prochain rendez-vous clé", "### Valeurs à suivre aujourd'hui",
                  "### Secteurs à surveiller",
                  "## 2. Intelligence macroéconomique", "### Statistiques publiées",

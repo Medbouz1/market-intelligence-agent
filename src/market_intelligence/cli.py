@@ -89,15 +89,15 @@ def _build(snapshot, cfg, folders):
     return report
 
 
-def _write(report, out):
+def _write(report, out, cfg=None):
     """JSON, Markdown (kept even if the PDF fails), then PDF; returns the report lines to print."""
     out.mkdir(parents=True, exist_ok=True)
     (out / (REPORT + ".json")).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
                                           encoding="utf-8")
     text = out / (REPORT + ".md")
-    text.write_text(render_markdown(report), encoding="utf-8")
+    text.write_text(render_markdown(report, cfg=cfg), encoding="utf-8")
     output = out / (REPORT + ".pdf")
-    layout = render_pdf(report, output)
+    layout = render_pdf(report, output, cfg=cfg)
     lines = ["Rapport généré : " + str(output), "Version texte : " + str(text)]
     if dashboard_overflows(layout):
         lines.append("AVERTISSEMENT : la page 1 déborde sur la page suivante ; raccourcir le diagnostic, "
@@ -157,7 +157,7 @@ def _run(snapshot, args):
     cfg = load_config(args.config)
     folders = _folders(cfg, args)
     report = _build(snapshot, cfg, folders)
-    _say(_write(report, args.out))
+    _say(_write(report, args.out, cfg))
     skipped = _skip_reason(report, args.no_record)
     _say([skipped] if skipped else _record(report, folders))
 

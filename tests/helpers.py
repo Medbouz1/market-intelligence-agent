@@ -3,6 +3,17 @@ import copy
 import json
 from pathlib import Path
 
+def wide_fonts():
+    """Vera Sans, shipped with ReportLab: the Latin widths of DejaVu Sans, the font Linux renders with
+    (CI, Docker, Ubuntu server). Layout tests run with it on every machine, so a text that would only
+    overflow on Linux fails locally too."""
+    import reportlab
+    from market_intelligence.fonts import register_fonts
+    folder = Path(reportlab.__file__).parent / "fonts"
+    return register_fonts([("Vera Sans", {"regular": folder / "Vera.ttf", "bold": folder / "VeraBd.ttf",
+                                          "semibold": folder / "VeraBd.ttf", "italic": folder / "VeraIt.ttf"})])
+
+
 DEMO = json.loads((Path(__file__).parent.parent / "examples/demo_snapshot.json").read_text(encoding="utf-8"))
 
 _V02_TOP = ("schema_version", "diagnostic", "morning", "key_event", "watchlist", "cross_signal", "agenda")

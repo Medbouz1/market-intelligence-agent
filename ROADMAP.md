@@ -37,7 +37,8 @@
 
 Fonctionnalités prévues par [l'architecture cible](docs/ARCHITECTURE_CIBLE.md) ou relevées pendant le développement, pas encore livrées :
 
-- [ ] CLI : transmettre la configuration de `--config` au rendu (Markdown et PDF), qui lit aujourd'hui la configuration par défaut ou `MI_CONFIG` (libellés, tolérances, saut de page)
+- [x] CLI : la configuration de `--config` est transmise au rendu (Markdown et PDF)
+- [x] Rendu identique en largeur sous Windows et Linux : tests de mise en page avec la police large (Vera / DejaVu)
 - [ ] Règle des scénarios stricte : aujourd'hui, les trois trajectoires ne sont exigées que si au moins un risque porte un bloc `scenarios` ; passer à `scenarios.check_scenarios` sans condition une fois les jeux d'essai complétés
 - [ ] Garde anti-recommandation commune : reprendre dans `schema_v2` les formes propres aux secteurs (surpondérer, objectif de cours, point d'entrée, stop) pour tous les modules ; contrôler aussi la bande du matin
 - [ ] « Un chiffre, une seule place » contrôlé aussi pour `markets_ext` et pour la bande du matin face à l'univers étendu

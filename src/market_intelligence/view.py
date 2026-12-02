@@ -57,9 +57,11 @@ PART_BLOCKS = (
     ("sectors", "opportunities", "registers", "portfolio", "exposures"),
     ("timeline", "events", "provenance", "sources", "collection", "limits", "calendar", "warnings"),
 )
+# Four tiles per row at most: a fifth leaves too little room for the badge, the data type and the Paris
+# time with the Linux font (DejaVu Sans), and texts would be cut.
 TILE_ROWS = (("Actions", ("S&P 500", "Nasdaq 100", "CAC 40", "Euro Stoxx 50")),
-             ("Taux et devises", ("UST 2Y", "UST 10Y", "Bund 2Y", "Bund 10Y", "EUR/USD")),
-             ("Matières premières", ("Gold", "Brent", "WTI")))
+             ("Taux", ("UST 2Y", "UST 10Y", "Bund 2Y", "Bund 10Y")),
+             ("Change et matières premières", ("EUR/USD", "Gold", "Brent", "WTI")))
 ASSET_CLASSES = (("actions", "Actions"), ("taux", "Taux"), ("devises", "Devises"),
                  ("matieres_premieres", "Matières premières"), ("volatilite", "Volatilité"), ("credit", "Crédit"))
 OTHER_CLASS = "Autres"
@@ -284,7 +286,7 @@ def _tile(item, sources, prov):
 
 
 def _tile_rows(tiles):
-    """The tiles in three titled rows: equities; rates and currencies; commodities."""
+    """The tiles in three titled rows of four: equities; rates; currency and commodities."""
     by_code = {t["code"]: t for t in tiles}
     rows = [{"title": title, "tiles": [by_code[c] for c in codes if c in by_code]} for title, codes in TILE_ROWS]
     return [row for row in rows if row["tiles"]]

@@ -117,7 +117,9 @@ Contenu des calculs :
 
 PDF : la partie 1 occupe la page 1 (bandeau avec données arrêtées, fenêtre de collecte et heure de génération ; mise en page plus dense si nécessaire) ; `pdf.dashboard_overflows` signale un débordement et la CLI avertit. Les parties 2 à 6 commencent sur une nouvelle page s'il reste moins de `[report] part_break_min_space_mm`. Les barres ne portent aucun chiffre ; un niveau de marché n'est imprimé qu'une fois (tuiles pour les 12, tableau étendu pour `markets_ext`).
 
-**État actuel.** La CLI appelle `markdown.render_markdown` et `pdf.render_pdf` sans transmettre la configuration de `--config` : le rendu lit `config.get_config()` (configuration livrée ou `MI_CONFIG`). La validation et l'analyse, elles, utilisent bien `--config`. Voir [ROADMAP.md](../ROADMAP.md).
+La CLI transmet la configuration chargée (`--config`, sinon `MI_CONFIG`, sinon celle livrée) à la validation, à l'analyse et aux deux rendus (`render_markdown(report, cfg=…)`, `render_pdf(report, sortie, cfg=…)`). Appelés sans `cfg`, les rendus lisent `config.get_config()`.
+
+Mise en page : les 12 tuiles forment trois lignes de quatre (Actions ; Taux ; Change et matières premières). Le bandeau donne une ligne entière à l'horodatage, qui n'est jamais abrégé. La colonne « variation » des valeurs à suivre s'élargit à son plus long mot insécable. Les tests de mise en page tournent avec la police du système et avec Vera Sans (livrée avec ReportLab, mêmes chasses latines que DejaVu Sans, la police de Linux) : un texte qui ne tiendrait que sous Windows échoue aussi en local.
 
 ### 3.5 Évaluation et orchestration
 

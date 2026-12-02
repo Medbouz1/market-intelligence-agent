@@ -14,10 +14,11 @@ from market_intelligence.pdf_widgets import (
 )
 from market_intelligence.view import CALCULATED, build_view
 
-from tests.helpers import DEMO, DEMO_V3_FULL
+from tests.helpers import DEMO, DEMO_V3_FULL, wide_fonts
 
 F = register_fonts()
 HELV = register_fonts(candidates=[])
+WIDE = wide_fonts()
 R = build_report(DEMO)
 V = build_view(R)
 V3 = build_view(build_report(copy.deepcopy(DEMO_V3_FULL)))
@@ -137,9 +138,8 @@ class TestTiles(unittest.TestCase):
         self.assertFalse(any(ARROWS & set(t) for t in texts))
 
     def test_row_title_drawn(self):
-        texts = [t for t, _, _ in render(Tiles(row(V3, "Taux et devises"), 182 * mm, F, cols=5,
-                                               title="Taux et devises"))]
-        self.assertEqual(texts[0], "TAUX ET DEVISES")
+        texts = [t for t, _, _ in render(Tiles(row(V3, "Taux"), 182 * mm, F, cols=4, title="Taux"))]
+        self.assertEqual(texts[0], "TAUX")
 
     def test_confidence_badge_class_time_and_calculated(self):
         texts = [t for t, _, _ in render(Tiles(row(V3, "Actions"), 182 * mm, F, cols=4))]
@@ -152,10 +152,10 @@ class TestTiles(unittest.TestCase):
         self.assertEqual(set(CONFIDENCE), {"élevée", "moyenne", "faible"})
 
     def test_unavailable_tile_has_no_badge(self):
-        texts = [t for t, _, _ in render(Tiles(row(V3, "Matières premières"), 182 * mm, F, cols=3))]
+        texts = [t for t, _, _ in render(Tiles(row(V3, "Change et matières premières"), 182 * mm, F, cols=4))]
         self.assertIn("faible", texts)                                   # Gold: contradicted, gap documented
         self.assertIn("Indisponible", texts)                             # WTI
-        self.assertEqual(sum(t in CONFIDENCE for t in texts), 2)
+        self.assertEqual(sum(t in CONFIDENCE for t in texts), 3)              # EUR/USD, Gold, Brent
 
     def test_long_tile_text_is_truncated(self):
         tiles = copy.deepcopy(V["tiles"])
@@ -168,12 +168,22 @@ class TestTiles(unittest.TestCase):
         for t, f, s in long:
             self.assertLess(stringWidth(t, f, s), tile_w - 3.4 * mm)
 
-    def test_five_narrow_tiles_keep_their_texts_inside(self):
-        drawn = render(Tiles(row(V3, "Taux et devises"), 182 * mm, F, cols=5))
-        inner = (182 * mm - 4 * Tiles.GAP) / 5 - 3.4 * mm - 1.6 * mm
-        for t, f, s in drawn:
-            self.assertLessEqual(stringWidth(t, f, s), inner + 0.01, t)
-        self.assertFalse(any(t.endswith("…") for t, _, _ in drawn))
+    def test_dashboard_rows_have_four_tiles_at_most(self):
+        for view in (V, V3):
+            self.assertTrue(all(len(r["tiles"]) <= 4 for r in view["tile_rows"]), view["tile_rows"])
+
+    def test_dashboard_tiles_keep_their_texts_inside(self):
+        """Every row as the report draws it, with the system font and with the Linux widths: nothing cut."""
+        for fonts in (F, WIDE):
+            for view in (V, V3):
+                for r in view["tile_rows"]:
+                    cols = max(3, len(r["tiles"]))
+                    with self.subTest(font=fonts.family, row=r["title"]):
+                        drawn = render(Tiles(r["tiles"], 182 * mm, fonts, cols=cols))
+                        inner = (182 * mm - (cols - 1) * Tiles.GAP) / cols - Tiles.PAD_L - Tiles.PAD_R
+                        for t, f, s in drawn:
+                            self.assertLessEqual(stringWidth(t, f, s), inner + 0.01, t)
+                        self.assertEqual([t for t, _, _ in drawn if t.endswith("…")], [])
 
 
 class TestWidgets(unittest.TestCase):

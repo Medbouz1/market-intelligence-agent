@@ -26,9 +26,10 @@ from market_intelligence.scenarios import NO_PROBABILITY_NOTE
 from market_intelligence.schema_v2 import find_advice
 from market_intelligence.view import PART_TITLES, build_view
 
-from tests.helpers import DEMO, DEMO_V3_FULL, strip_v02
+from tests.helpers import DEMO, DEMO_V3_FULL, strip_v02, wide_fonts
 
 F = register_fonts()
+WIDE = wide_fonts()          # Linux widths: what fits here fits on CI and in production
 _ENV = mock.patch.dict(os.environ)
 
 
@@ -235,10 +236,25 @@ class TestPdf(Base):
 
     def test_banner_stamp_with_collection_window(self):
         view = build_view(full_report())
-        c = RecordingCanvas()
-        draw_first_page(c, SimpleNamespace(pagesize=(210 * mm, 297 * mm), page=1), view, F)
-        self.assertIn("Données arrêtées à 8h00 · collecte 8h14–8h25 · rapport généré à 8h27", c.texts)
-        self.assertFalse(any(t.startswith("Recherche terminée") for t in c.texts))   # the window says it
+        for fonts in (F, WIDE):
+            with self.subTest(font=fonts.family):
+                c = RecordingCanvas()
+                draw_first_page(c, SimpleNamespace(pagesize=(210 * mm, 297 * mm), page=1), view, fonts)
+                self.assertIn("Données arrêtées à 8h00 · collecte 8h14–8h25 · rapport généré à 8h27", c.texts)
+                self.assertIn("Recherche web publique · aucune connexion IBKR · aucun ordre", c.texts)
+                self.assertFalse(any(t.startswith("Recherche terminée") for t in c.texts))   # the window says it
+
+    def test_banner_timestamps_are_never_cut(self):
+        """A collection across midnight gives the longest stamp: every time stays readable, with any font."""
+        view = build_view(full_report())
+        long = "Données arrêtées à 8h00 · collecte 30/11 22h14–01/12 07h55 · rapport généré à 01/12 08h27"
+        view = dict(view, stamp=dict(view["stamp"], text=long))
+        for fonts in (F, WIDE):
+            with self.subTest(font=fonts.family):
+                c = RecordingCanvas()
+                draw_first_page(c, SimpleNamespace(pagesize=(210 * mm, 297 * mm), page=1), view, fonts)
+                self.assertIn(long, c.texts)
+                self.assertFalse([t for t in c.texts if t.endswith("…")])
 
     def test_frame_width_matches_content_width(self):
         doc = make_doc(self.out, "x")
@@ -339,7 +355,7 @@ class TestSixParts(Base):
     def test_tiles_in_three_titled_rows(self):
         rows = [fl for fl in _flatten(self.STORY) if isinstance(fl, Tiles)]
         self.assertEqual([(r.title, len(r.tiles)) for r in rows],
-                         [("Actions", 4), ("Taux et devises", 5), ("Matières premières", 3)])
+                         [("Actions", 4), ("Taux", 4), ("Change et matières premières", 4)])
         drawn = _drawn(self.STORY)
         self.assertIn("Clôture 30/11 22h00 · agence", drawn)
         self.assertIn("élevée", drawn)
@@ -425,12 +441,15 @@ class TestDashboardFit(Base):
 
     def test_watchlist_words_are_never_split(self):
         """« ► Assemblée générale » (0.2 demo): the arrow and the first word fit the move column."""
-        for view in (build_view(build_report(copy.deepcopy(DEMO))), build_view(full_report())):
-            table = next(fl for fl in _flatten_tables(_Builder(view, F).watchlist()) if isinstance(fl, Table))
-            for n, row in enumerate(table._cellvalues):
-                for col, cell in enumerate(row):
-                    room = table._colWidths[col] - 6       # right padding (the left one is 0)
-                    self.assertLessEqual(cell.minWidth(), room, (n, col, cell.getPlainText()))
+        for fonts in (F, WIDE):
+            for view in (build_view(build_report(copy.deepcopy(DEMO))), build_view(full_report())):
+                table = next(fl for fl in _flatten_tables(_Builder(view, fonts).watchlist())
+                             if isinstance(fl, Table))
+                self.assertAlmostEqual(sum(table._colWidths), 88 * mm)
+                for n, row in enumerate(table._cellvalues):
+                    for col, cell in enumerate(row):
+                        room = table._colWidths[col] - 6       # right padding (the left one is 0)
+                        self.assertLessEqual(cell.minWidth(), room, (fonts.family, n, col, cell.getPlainText()))
 
     def test_long_watchlist_never_crashes_and_is_reported(self):
         snap = copy.deepcopy(DEMO)

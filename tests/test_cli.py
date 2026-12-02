@@ -232,6 +232,18 @@ class TestRealEdition(Base):
         self.assertIn("AVERTISSEMENTS", text)
 
 
+    def test_config_option_reaches_the_renderers(self):
+        """``--config`` governs the text and PDF editions too, not only the analysis."""
+        override = self.root / "override.toml"
+        override.write_text("[report]\npart_break_min_space_mm = 200\n", encoding="utf-8")
+        with mock.patch.object(cli, "render_pdf", wraps=cli.render_pdf) as pdf, \
+                mock.patch.object(cli, "render_markdown", wraps=cli.render_markdown) as text:
+            code, _ = self.run_cli(real_edition(), "--config", str(override), "--no-record")
+        self.assertEqual(code, 0)
+        for call in (pdf.call_args, text.call_args):
+            self.assertEqual(call.kwargs["cfg"]["report"]["part_break_min_space_mm"], 200)
+
+
 class TestEntryPoints(unittest.TestCase):
     def test_scripts(self):
         pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))

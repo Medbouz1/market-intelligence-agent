@@ -359,11 +359,13 @@ class _Builder:
         if not rows:
             return []
         sb = self.f.semibold
-        data = [[self.P("<b>%s</b>" % self.esc(w["name"]), "cell"),
-                 self.P(self.font(self.arrow(w["direction"]) + NB + self.esc(w["move"]), TONES[w["direction"]][0],
-                                  sb), "cell"),
-                 self.P(self.esc(w["reason"]), "cell")] for w in rows]
-        table = Table(data, colWidths=_widths(22, 21, 45))      # « ► Assemblée » fits the move column
+        moves = [self.P(self.font(self.arrow(w["direction"]) + NB + self.esc(w["move"]), TONES[w["direction"]][0],
+                                  sb), "cell") for w in rows]
+        data = [[self.P("<b>%s</b>" % self.esc(w["name"]), "cell"), move, self.P(self.esc(w["reason"]), "cell")]
+                for w, move in zip(rows, moves)]
+        # The move column grows to its longest unbreakable run (« ► Assemblée ») plus the 6 pt right padding.
+        move_w = min(max(21 * mm, max(p.minWidth() for p in moves) + 6), 32 * mm)
+        table = Table(data, colWidths=[22 * mm, move_w, 66 * mm - move_w])
         table.setStyle(TableStyle([
             ("LINEBELOW", (0, 0), (-1, -2), 0.35, LINE), ("TOPPADDING", (0, 0), (-1, -1), 2),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 2), ("LEFTPADDING", (0, 0), (-1, -1), 0),
@@ -958,13 +960,14 @@ def draw_first_page(c, doc, view, fonts):
     _draw(c, f, MARGIN, ph - 16 * mm, "MARKET INTELLIGENCE", f.bold, 23, colors.white, W - 40 * mm)
     _draw(c, f, MARGIN, ph - 23 * mm, view["title_date"] + " · heure de Paris", f.regular, 10.5, BANNER_TEXT,
           W - 45 * mm)
-    _draw(c, f, MARGIN, ph - 28.6 * mm, view["stamp"]["text"], f.semibold, 8.4, colors.white, W - 88 * mm)
+    # The timestamps own their line: never shortened, whatever the font or a collection across midnight.
+    _draw(c, f, MARGIN, ph - 28.6 * mm, view["stamp"]["text"], f.semibold, 8.4, colors.white, W)
     if view["period_text"]:
         _draw(c, f, MARGIN, ph - 33.4 * mm, view["period_text"], f.regular, 7.6, BANNER_TEXT, W - 88 * mm)
     if view["stamp"]["produced"]:
         _draw(c, f, pw - MARGIN, ph - 23 * mm, view["stamp"]["produced"], f.regular, 7, BANNER_TEXT, 45 * mm,
               "right")
-    _draw(c, f, pw - MARGIN, ph - 28.6 * mm, SAFETY, f.regular, 7, BANNER_TEXT, 85 * mm, "right")
+    _draw(c, f, pw - MARGIN, ph - 33.4 * mm, SAFETY, f.regular, 7, BANNER_TEXT, 85 * mm, "right")
     if view["synthetic"]:
         _fictive_tag(c, f, pw, ph)
     _footer(c, doc, f)
