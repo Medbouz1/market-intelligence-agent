@@ -6,6 +6,7 @@ computed is absent; ``meta[<sub-block>]`` always gives its source ids and, when 
 """
 from __future__ import annotations
 
+import importlib
 from ..engine import MARKETS
 from ..normalize_base import safe_text
 from . import members as constituents
@@ -60,7 +61,7 @@ def _loaders(load_ohlcv, load_panel):
     if load_ohlcv is not None and load_panel is not None:
         return load_ohlcv, load_panel
     try:
-        from .. import series
+        series = importlib.import_module("market_intelligence.series")
     except ImportError:
         series = None
 
