@@ -9,6 +9,9 @@ description = "Auditable institutional market reporting toolkit"
 requires-python = ">=3.11"
 dependencies = ["reportlab>=4.2,<5", "tzdata>=2024.1; sys_platform == \"win32\""]
 
+[project.optional-dependencies]
+market = ["yfinance>=1.0"]
+
 [project.scripts]
 market-intelligence = "market_intelligence.cli:main"
 market-intelligence-history = "market_intelligence.history:main"
@@ -18,4 +21,4 @@ market-intelligence-eval = "market_intelligence.learning:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-market_intelligence = ["*.toml"]
+market_intelligence = ["*.toml", "data/*.csv"]
