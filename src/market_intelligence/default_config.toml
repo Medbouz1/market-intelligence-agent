@@ -513,81 +513,36 @@ days = 14
 upcoming_business_days = 1
 # Publications affichées au plus ; celles de faible importance d'un agrégateur ne le sont jamais.
 max_releases = 20
-# Table d'importance : première expression trouvée dans le titre (insensible à la casse), pour la
-# zone. « statistic » : statistique officielle de [collect.statistics] qui l'emporte sur l'agrégateur.
-# « unit » seulement quand la source n'en donne pas et qu'elle ne fait aucun doute.
+# Libellé d'une ligne : celui qu'elle porte, sinon celui de la première expression trouvée ici dans son titre
+# (insensible à la casse, pour la zone), sinon celui de l'indicateur de l'agrégateur ([yahoo.calendar] indicators).
+# Facultatifs : « importance » (l'emporte sur celle du collecteur), « unit », « decimals », « statistic »
+# (statistique officielle de [collect.statistics] publiée avec ce titre).
 rules = [
-  { zone = "États-Unis", match = "fed funds|fomc.*(rate|decision)|federal funds", importance = "high", label = "Décision de la Fed (taux directeur)", unit = "%" },
-  { zone = "États-Unis", match = "fomc minutes", importance = "medium", label = "Minutes de la Fed" },
-  { zone = "États-Unis", match = "^non-?farm payrolls", importance = "high", label = "Emploi non agricole" },
-  { zone = "États-Unis", match = "^unemployment rate", importance = "high", label = "Taux de chômage", unit = "%" },
-  { zone = "États-Unis", match = "^average earnings mm", importance = "medium", label = "Salaire horaire moyen, sur un mois", unit = "%" },
-  { zone = "États-Unis", match = "^average earnings yy", importance = "medium", label = "Salaire horaire moyen, sur un an", unit = "%" },
-  { zone = "États-Unis", match = "^core cpi yy", importance = "high", label = "Inflation sous-jacente (CPI), sur un an", unit = "%" },
-  { zone = "États-Unis", match = "^core cpi mm", importance = "high", label = "Inflation sous-jacente (CPI), sur un mois", unit = "%" },
-  { zone = "États-Unis", match = "^cpi yy", importance = "high", label = "Inflation (CPI), sur un an", unit = "%" },
-  { zone = "États-Unis", match = "^cpi mm", importance = "high", label = "Inflation (CPI), sur un mois", unit = "%" },
-  { zone = "États-Unis", match = "^core pce price index yy", importance = "high", label = "Inflation sous-jacente (PCE), sur un an", unit = "%" },
-  { zone = "États-Unis", match = "^core pce price index mm", importance = "high", label = "Inflation sous-jacente (PCE), sur un mois", unit = "%" },
-  { zone = "États-Unis", match = "^pce price index yy", importance = "medium", label = "Inflation (PCE), sur un an", unit = "%" },
-  { zone = "États-Unis", match = "^pce price index mm", importance = "medium", label = "Inflation (PCE), sur un mois", unit = "%" },
-  { zone = "États-Unis", match = "^ppi.*yy", importance = "medium", label = "Prix à la production (PPI), sur un an", unit = "%" },
-  { zone = "États-Unis", match = "^ppi.*mm", importance = "medium", label = "Prix à la production (PPI), sur un mois", unit = "%" },
-  { zone = "États-Unis", match = "^retail sales ex", importance = "medium", label = "Ventes au détail hors automobile, sur un mois", unit = "%" },
-  { zone = "États-Unis", match = "^retail (sales|control)", importance = "high", label = "Ventes au détail, sur un mois", unit = "%" },
-  { zone = "États-Unis", match = "^ism (manufacturing|mfg) pmi$", importance = "high", label = "ISM manufacturier", unit = "pts" },
-  { zone = "États-Unis", match = "^ism (n-mfg|non-?manufacturing|services) pmi$", importance = "high", label = "ISM des services", unit = "pts" },
-  { zone = "États-Unis", match = "^s&p global (mfg|manufacturing).*pmi", importance = "medium", label = "PMI manufacturier (S&P Global)", unit = "pts" },
-  { zone = "États-Unis", match = "^s&p global (svcs|services).*pmi", importance = "medium", label = "PMI des services (S&P Global)", unit = "pts" },
-  { zone = "États-Unis", match = "^jolts job openings", importance = "medium", label = "Offres d'emploi (JOLTS)" },
-  { zone = "États-Unis", match = "^adp national employment", importance = "medium", label = "Emploi privé (ADP)" },
-  { zone = "États-Unis", match = "^initial jobless", importance = "medium", label = "Inscriptions hebdomadaires au chômage" },
-  { zone = "États-Unis", match = "^gdp (advance|prelim|2nd|second|final|3rd|third)", importance = "high", label = "PIB, rythme annualisé", unit = "%" },
-  { zone = "États-Unis", match = "^durable goods", importance = "medium", label = "Commandes de biens durables, sur un mois", unit = "%" },
-  { zone = "États-Unis", match = "^(u ?mich|michigan).*sentiment", importance = "medium", label = "Confiance des ménages (Michigan)", unit = "pts" },
-  { zone = "États-Unis", match = "^consumer confidence", importance = "medium", label = "Confiance des ménages (Conference Board)", unit = "pts" },
-  { zone = "États-Unis", match = "^industrial production mm", importance = "medium", label = "Production industrielle, sur un mois", unit = "%" },
-  { zone = "Zone euro", match = "ecb.*(refi|deposit|main|rate)|^deposit (facility )?rate", importance = "high", label = "Décision de la BCE (taux directeur)", unit = "%" },
-  { zone = "Zone euro", match = "hicp.*(x|ex).*flash.*yy|core hicp flash", importance = "high", label = "Inflation sous-jacente (IPCH, estimation rapide), sur un an", unit = "%", statistic = "EZ-HICP-CORE-YOY" },
-  { zone = "Zone euro", match = "^hicp (flash|prelim) yy|flash estimate inflation", importance = "high", label = "Inflation (IPCH, estimation rapide), sur un an", unit = "%", statistic = "EZ-HICP-YOY" },
-  { zone = "Zone euro", match = "^hicp final yy|^inflation \\(hicp\\)", importance = "medium", label = "Inflation (IPCH, définitive), sur un an", unit = "%", statistic = "EZ-HICP-YOY" },
-  { zone = "Zone euro", match = "^unemployment( rate)?", importance = "medium", label = "Taux de chômage", unit = "%", statistic = "EZ-UNEMPLOYMENT" },
-  { zone = "Zone euro", match = "^gdp.*qq|flash estimate gdp|gdp main aggregates", importance = "high", label = "PIB, sur un trimestre", unit = "%", statistic = "EZ-GDP-QOQ" },
-  { zone = "Zone euro", match = "^industrial production( mm)?$", importance = "medium", label = "Production industrielle, sur un mois", unit = "%", statistic = "EZ-INDPROD-MOM" },
-  { zone = "Zone euro", match = "^retail (sales mm|trade)", importance = "medium", label = "Ventes au détail, sur un mois", unit = "%", statistic = "EZ-RETAIL-MOM" },
-  { zone = "Zone euro", match = "^(producer prices yy|industrial producer prices)", importance = "low", label = "Prix à la production, sur un an", unit = "%", statistic = "EZ-PPI-YOY" },
-  { zone = "Zone euro", match = "hcob.*(mfg|manufacturing).*pmi", importance = "medium", label = "PMI manufacturier (HCOB)", unit = "pts" },
-  { zone = "Zone euro", match = "hcob.*(svcs|services).*pmi", importance = "medium", label = "PMI des services (HCOB)", unit = "pts" },
-  { zone = "Zone euro", match = "hcob.*comp.*pmi", importance = "medium", label = "PMI composite (HCOB)", unit = "pts" },
-  { zone = "Allemagne", match = "^cpi (prelim|flash) yy", importance = "high", label = "Inflation (estimation provisoire), sur un an", unit = "%" },
-  { zone = "Allemagne", match = "^hicp (prelim|flash) yy", importance = "medium", label = "Inflation harmonisée (estimation provisoire), sur un an", unit = "%" },
-  { zone = "Allemagne", match = "^ifo business climate", importance = "medium", label = "Climat des affaires (Ifo)", unit = "pts" },
-  { zone = "Allemagne", match = "^zew economic sentiment", importance = "medium", label = "Sentiment économique (ZEW)", unit = "pts" },
-  { zone = "Allemagne", match = "^industrial orders mm", importance = "medium", label = "Commandes à l'industrie, sur un mois", unit = "%" },
-  { zone = "Allemagne", match = "^industrial (output|production) mm", importance = "medium", label = "Production industrielle, sur un mois", unit = "%" },
-  { zone = "Allemagne", match = "^unemployment rate", importance = "medium", label = "Taux de chômage", unit = "%" },
-  { zone = "Allemagne", match = "^gdp.*qq", importance = "medium", label = "PIB, sur un trimestre", unit = "%" },
-  { zone = "France", match = "^(cpi|hicp).*(prelim|flash).*yy", importance = "medium", label = "Inflation (estimation provisoire), sur un an", unit = "%" },
-  { zone = "France", match = "^gdp.*qq", importance = "medium", label = "PIB, sur un trimestre", unit = "%" },
-  { zone = "Royaume-Uni", match = "boe bank rate|bank rate", importance = "high", label = "Décision de la Banque d'Angleterre (taux directeur)", unit = "%" },
-  { zone = "Royaume-Uni", match = "^core cpi yy", importance = "medium", label = "Inflation sous-jacente, sur un an", unit = "%" },
-  { zone = "Royaume-Uni", match = "^cpi yy", importance = "high", label = "Inflation, sur un an", unit = "%" },
-  { zone = "Royaume-Uni", match = "^gdp (est.*)?(mm|qq)", importance = "medium", label = "PIB", unit = "%" },
-  { zone = "Royaume-Uni", match = "^ilo unemployment rate", importance = "medium", label = "Taux de chômage", unit = "%" },
-  { zone = "Royaume-Uni", match = "^retail sales mm", importance = "medium", label = "Ventes au détail, sur un mois", unit = "%" },
-  { zone = "Japon", match = "boj.*rate|^jp boj", importance = "high", label = "Décision de la Banque du Japon (taux directeur)", unit = "%" },
-  { zone = "Japon", match = "^cpi.*core nationwide yy", importance = "high", label = "Inflation sous-jacente, sur un an", unit = "%" },
-  { zone = "Japon", match = "tankan", importance = "medium", label = "Enquête Tankan", unit = "pts" },
-  { zone = "Japon", match = "^gdp.*qq", importance = "medium", label = "PIB, sur un trimestre", unit = "%" },
-  { zone = "Chine", match = "(caixin|ratingdog).*pmi", importance = "medium", label = "PMI manufacturier (RatingDog)", unit = "pts" },
-  { zone = "Chine", match = "^(nbs )?(manufacturing|mfg) pmi", importance = "medium", label = "PMI manufacturier (officiel)", unit = "pts" },
-  { zone = "Chine", match = "^cpi yy", importance = "medium", label = "Inflation, sur un an", unit = "%" },
-  { zone = "Chine", match = "^ppi yy", importance = "medium", label = "Prix à la production, sur un an", unit = "%" },
-  { zone = "Chine", match = "^gdp yy", importance = "high", label = "PIB, sur un an", unit = "%" },
-  { zone = "Chine", match = "^industrial output yy", importance = "medium", label = "Production industrielle, sur un an", unit = "%" },
-  { zone = "Chine", match = "^retail sales yy", importance = "medium", label = "Ventes au détail, sur un an", unit = "%" },
-  { zone = "Chine", match = "^exports yy", importance = "medium", label = "Exportations, sur un an", unit = "%" },
+  { zone = "Zone euro", match = "^flash estimate inflation euro area", label = "Inflation (IPCH), estimation rapide" },
+  { zone = "Zone euro", match = "^inflation \\(hicp\\)", label = "Inflation (IPCH), chiffre définitif" },
+  { zone = "Zone euro", match = "^unemployment$", label = "Taux de chômage" },
+  { zone = "Zone euro", match = "^(preliminary )?flash estimate gdp", label = "PIB, estimation rapide" },
+  { zone = "Zone euro", match = "^gdp main aggregates", label = "PIB et emploi, chiffres révisés" },
+  { zone = "Zone euro", match = "^industrial production$", label = "Production industrielle" },
+  { zone = "Zone euro", match = "^retail trade$", label = "Ventes au détail" },
+  { zone = "Zone euro", match = "^industrial producer prices", label = "Prix à la production industrielle" },
+  { zone = "Zone euro", match = "^services production$", label = "Production dans les services" },
+  { zone = "Zone euro", match = "^production in construction$", label = "Production dans la construction" },
+  { zone = "Zone euro", match = "^international trade in goods$", label = "Commerce extérieur de biens" },
+  { zone = "Zone euro", match = "^labour cost index$", label = "Coût du travail" },
+  { zone = "Zone euro", match = "^job vacancy$", label = "Emplois vacants" },
 ]
+
+# Statistique officielle ([collect.statistics]) et indicateurs de l'agrégateur publiés avec elle : la valeur
+# officielle l'emporte, l'agrégateur ne donne que le consensus. Les titres du calendrier officiel viennent de
+# « releases » de [collect.statistics].
+[normalize.calendar.statistics]
+"EZ-HICP-YOY" = ["EZ-HICP-FLASH", "EZ-HICP-FINAL"]
+"EZ-HICP-CORE-YOY" = ["EZ-HICPX-FLASH", "EZ-HICPX-FINAL"]
+"EZ-UNEMPLOYMENT" = ["EZ-UNEMP"]
+"EZ-GDP-QOQ" = ["EZ-GDP-FLASH", "EZ-GDP-REV"]
+"EZ-INDPROD-MOM" = ["EZ-IP"]
+"EZ-RETAIL-MOM" = ["EZ-RETAIL"]
 
 # Code de région d'un agrégateur -> zone affichée ; une région absente n'est pas suivie.
 [normalize.calendar.zones]
@@ -596,8 +551,6 @@ USA = "États-Unis"
 EU = "Zone euro"
 EMU = "Zone euro"
 EZ = "Zone euro"
-XM = "Zone euro"
-EUZ = "Zone euro"
 DE = "Allemagne"
 FR = "France"
 IT = "Italie"

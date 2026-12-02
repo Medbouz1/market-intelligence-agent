@@ -13,7 +13,7 @@ from .engine import parse_time
 from .fmt import NB, PARIS, _MONTHS, number
 from .macro import IMPORTANCE
 from .normalize_base import (
-    find_document, is_finite, is_text, item_late, month_of, option, published_late, vintage_key,
+    find_document, is_finite, is_text, item_late, month_of, option, published_late, statistic_tables, vintage_key,
 )
 from .schema_v2 import MAX_MORNING, MORNING_UNITS, _tracked_instrument
 
@@ -23,15 +23,6 @@ _RELEASE_TEXTS = ("indicator", "zone", "period", "unit")
 
 
 # --- official statistics -----------------------------------------------------------------
-
-def _statistic_config(cfg, rid):
-    """Configured labels of a statistic (``[collect] statistics``: a table by id, or a list with ids)."""
-    conf = cfg.get("collect", {}).get("statistics", {})
-    if isinstance(conf, dict):
-        entry = conf.get(rid)
-        return entry if isinstance(entry, dict) else {}
-    return next((e for e in conf if isinstance(e, dict) and e.get("id") == rid), {})
-
 
 def _previous_period(period):
     """Period before « AAAA-MM » or « AAAA-Qn », else None."""
@@ -73,7 +64,7 @@ def _release_issue(stat, document, ctx):
 
 
 def _release(stat, rid, stats, document, ctx):
-    conf = _statistic_config(ctx.cfg, stat["id"])
+    conf = statistic_tables(ctx.cfg).get(stat["id"], {})
     importance = next((v for v in (conf.get("importance"), stat.get("importance")) if v in IMPORTANCE), "medium")
     previous, revised = _revision(stat, stats)
     out = {"id": rid, "indicator": stat["indicator"], "zone": stat["zone"], "period": stat["period"],

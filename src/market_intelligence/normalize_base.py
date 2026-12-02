@@ -35,6 +35,15 @@ def option(cfg, key, default):
     return cfg.get("normalize", {}).get(key, default)
 
 
+def statistic_tables(cfg):
+    """{id: configured labels} of the official statistics (``[collect] statistics``: a table by id, or a list
+    with ids)."""
+    conf = cfg.get("collect", {}).get("statistics", {})
+    if isinstance(conf, dict):
+        return {ident: entry for ident, entry in conf.items() if isinstance(entry, dict)}
+    return {entry["id"]: entry for entry in conf if isinstance(entry, dict) and "id" in entry}
+
+
 # --- context ----------------------------------------------------------------------------
 
 @dataclass
