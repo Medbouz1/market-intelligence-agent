@@ -107,7 +107,7 @@ def closest(sheet, candidates, limit, factors):
     own, names, kept = sheet.get("marketCap"), {sheet.get("longName")}, []
     for ticker, found in candidates:
         factor = factors.get(found.get("currency"))
-        if found.get("quoteType") == "EQUITY" and found.get("marketCap") and factor                 and found.get("longName") not in names:
+        if found.get("quoteType") == "EQUITY" and found.get("marketCap") and factor and found.get("longName") not in names:
             names.add(found.get("longName"))
             kept.append((abs(math.log(found["marketCap"] * factor / own)) if own else 0.0, ticker))
     return [ticker for _distance, ticker in sorted(kept)[:limit]]
@@ -146,7 +146,8 @@ def _collect_peers(builder, client, ticker, sheet, region, cfg, given):
     for symbol in [t for t, found in sheets.items() if isinstance(found, YahooError)]:
         builder.missing(symbol, "sheet", str(sheets.pop(symbol)))
     if not peers:
-        near = [(t, found) for t, found in sheets.items() if region_of(found.get("exchangeTimezoneName"), cfg) == region]
+        near = [(t, found) for t, found in sheets.items()
+                if region_of(found.get("exchangeTimezoneName"), cfg) == region]
         peers = closest(sheet, near, settings(cfg)["max_peers"], _factors(client, sheet, near, cfg))
         origin += ", même région de cotation, capitalisations les plus proches"
     peers = [t for t in peers if t in sheets]

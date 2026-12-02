@@ -85,11 +85,11 @@ class TechnicalTests(unittest.TestCase):
 class BacktestTests(unittest.TestCase):
     def test_holding_is_the_return_of_the_share_less_one_entry(self):
         rows = sessions(drift(900, 100.0, 0.0004))
-        found = backtest.run("x", "X", rows)["rules"]["hold"]
+        found = backtest.run("x", rows)["rules"]["hold"]
         closes = [r["close"] for r in rows]
         total = closes[-1] / rows[252]["open"] * (1 - backtest.COST)
         self.assertAlmostEqual((1 + found["cagr"]) ** ((len(rows) - 252) / 252), total, places=3)
-        self.assertEqual((found["entries"], found["exposure"]), (1, 1.0))
+        self.assertEqual(found["exposure"], 1.0)
 
     def test_a_signal_is_executed_at_the_next_open(self):
         rows = [{"date": "d" + str(i), "open": o, "close": c} for i, (o, c) in enumerate(
@@ -101,12 +101,12 @@ class BacktestTests(unittest.TestCase):
 
     def test_the_rule_steps_aside_when_the_trend_breaks(self):
         closes = drift(700, 100.0, 0.001) + drift(400, 200.0, -0.003)
-        found = backtest.run("x", "X", sessions(closes))["rules"]
+        found = backtest.run("x", sessions(closes))["rules"]
         self.assertGreater(found["trend"]["max_drawdown"], found["hold"]["max_drawdown"])
         self.assertLess(found["trend"]["exposure"], 1.0)
 
     def test_a_short_history_is_not_tested(self):
-        self.assertIsNone(backtest.run("x", "X", sessions([100.0] * 300)))
+        self.assertIsNone(backtest.run("x", sessions([100.0] * 300)))
 
 
 if __name__ == "__main__":

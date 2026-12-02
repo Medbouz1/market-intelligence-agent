@@ -300,11 +300,10 @@ class RelativeTests(unittest.TestCase):
         peers = [peer(t, forwardPE=p, marketCap=10_000.0) for t, p in (("A", 18.0), ("B", 20.0), ("C", 30.0))] \
             if peers is None else peers
         ds = dataset(own, peers=peers, est=estimates(eps={"+1y": (10.0, 9.0, 12.0, 9.0, 8)}), **kw)
-        return ds, fu.profile(ds.company)
+        return ds
 
     def test_half_of_the_gap_is_a_mispricing(self):
-        ds, profile = self.study()
-        found = relative.build(ds, profile, "standard", False, CFG)
+        found = relative.build(self.study(), "standard", False, CFG)
         parts = {p["multiple"]: p for p in found["parts"]}
         self.assertAlmostEqual(parts["pe_forward"]["own"], 10.0)             # 100 / 10
         self.assertAlmostEqual(parts["pe_forward"]["ratio"], 2.0)             # median of the peers 20
@@ -316,21 +315,20 @@ class RelativeTests(unittest.TestCase):
         self.assertAlmostEqual(found["scenarios"]["bull"]["per_share"], found["base"] * 1.2 * math.exp(spread))
 
     def test_a_ratio_is_bounded(self):
-        ds, profile = self.study(peers=[peer(t, forwardPE=90.0, marketCap=90_000.0) for t in "ABC"])
-        found = relative.build(ds, profile, "standard", False, CFG)
+        ds = self.study(peers=[peer(t, forwardPE=90.0, marketCap=90_000.0) for t in "ABC"])
+        found = relative.build(ds, "standard", False, CFG)
         self.assertEqual({p["bounded"] for p in found["parts"]}, {2.0})
 
     def test_two_peers_are_not_a_reference(self):
-        ds, profile = self.study(peers=[peer("A", forwardPE=20.0, marketCap=10_000.0)])
-        self.assertIn("reason", relative.build(ds, profile, "standard", False, CFG))
+        ds = self.study(peers=[peer("A", forwardPE=20.0, marketCap=10_000.0)])
+        self.assertIn("reason", relative.build(ds, "standard", False, CFG))
 
     def test_net_debt_counts_in_enterprise_multiples(self):
         own = {"ev": 12_000.0, "market_value": 10_000.0, "ev_ebitda": 12.0}
         self.assertAlmostEqual(relative._equity_ratio("ev_ebitda", 18.0, own, 2_000.0), (18_000.0 - 2_000.0) / 10_000.0)
 
     def test_value_at_another_price_is_consistent(self):
-        ds, profile = self.study()
-        found = relative.build(ds, profile, "standard", False, CFG)
+        found = relative.build(self.study(), "standard", False, CFG)
         same = relative.at_price(found, 100.0, CONF["relative"])
         self.assertAlmostEqual(same["base"], found["base"])
         lower = relative.at_price(found, 81.0, CONF["relative"])              # both ratios would be 2.47: bounded at 2
@@ -342,7 +340,7 @@ class RelativeTests(unittest.TestCase):
         events = [{"at": "20%02d-%02d-10T16:05:00-05:00" % (y, m), "estimate": 1.0, "reported": 2.5, "surprise_pct": 0.0}
                   for y in (27, 28, 29) for m in (2, 5, 8, 11)]
         events[-1]["reported"] = 5.0                                        # known from 11/11/2029 on
-        ds, _profile = self.study(earnings=events, own_info={"trailingEps": 12.5})
+        ds = self.study(earnings=events, own_info={"trailingEps": 12.5})
         found = relative.own_history(ds, CFG)
         series = dict(found["series"])
         self.assertAlmostEqual(series["2029-11-09"], 10.0)
@@ -352,7 +350,7 @@ class RelativeTests(unittest.TestCase):
     def test_an_earnings_series_of_another_scale_is_not_used(self):
         events = [{"at": "20%02d-%02d-10T16:05:00-05:00" % (y, m), "estimate": 1.0, "reported": 100.0, "surprise_pct": 0.0}
                   for y in (27, 28, 29) for m in (2, 5, 8, 11)]
-        ds, _profile = self.study(earnings=events)
+        ds = self.study(earnings=events)
         self.assertIsNone(relative.own_history(ds, CFG))                     # 400 against 10; annual accounts: 0.2
 
 

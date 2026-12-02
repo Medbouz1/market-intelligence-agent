@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from ..fmt import MINUS, NB, PARIS, hour_text, number
+from ..fmt import NB, PARIS, hour_text, number
 
 DASH = "–"
 SYMBOLS = {"USD": "$", "EUR": "€", "GBP": "£", "JPY": "¥", "CHF": "CHF"}
@@ -12,18 +12,20 @@ COUNTRIES = {"United States": "États-Unis", "France": "France", "Germany": "All
              "Taiwan": "Taïwan", "Belgium": "Belgique", "Ireland": "Irlande", "Denmark": "Danemark", "Sweden": "Suède",
              "Norway": "Norvège", "Finland": "Finlande", "South Korea": "Corée du Sud", "China": "Chine",
              "Canada": "Canada", "Luxembourg": "Luxembourg", "Austria": "Autriche", "Portugal": "Portugal"}
-SECTORS = {"Technology": "Technologie", "Communication Services": "Communication", "Consumer Cyclical": "Consommation cyclique",
-           "Consumer Defensive": "Consommation de base", "Energy": "Énergie", "Financial Services": "Finance",
-           "Healthcare": "Santé", "Industrials": "Industrie", "Basic Materials": "Matériaux", "Real Estate": "Immobilier",
-           "Utilities": "Services aux collectivités"}
+SECTORS = {"Technology": "Technologie", "Communication Services": "Communication", "Healthcare": "Santé",
+           "Consumer Cyclical": "Consommation cyclique", "Consumer Defensive": "Consommation de base",
+           "Energy": "Énergie", "Financial Services": "Finance", "Industrials": "Industrie",
+           "Basic Materials": "Matériaux", "Real Estate": "Immobilier", "Utilities": "Services aux collectivités"}
 INDUSTRIES = {
     "Semiconductors": "Semi-conducteurs", "Specialty Industrial Machinery": "Machines industrielles",
-    "Banks - Regional": "Banques", "Banks - Diversified": "Banques", "Software - Infrastructure": "Logiciels d'infrastructure",
-    "Software - Application": "Logiciels", "Consumer Electronics": "Électronique grand public", "Luxury Goods": "Luxe",
-    "Aerospace & Defense": "Aéronautique et défense", "Auto Manufacturers": "Automobile", "Oil & Gas Integrated": "Pétrole et gaz",
+    "Banks - Regional": "Banques", "Banks - Diversified": "Banques", "Software - Application": "Logiciels",
+    "Software - Infrastructure": "Logiciels d'infrastructure", "Luxury Goods": "Luxe",
+    "Consumer Electronics": "Électronique grand public", "Aerospace & Defense": "Aéronautique et défense",
+    "Auto Manufacturers": "Automobile", "Oil & Gas Integrated": "Pétrole et gaz",
     "Drug Manufacturers - General": "Pharmacie", "Telecom Services": "Télécommunications",
     "Insurance - Diversified": "Assurance", "Internet Content & Information": "Services internet",
-    "Electrical Equipment & Parts": "Équipement électrique", "Semiconductor Equipment & Materials": "Équipement pour semi-conducteurs"}
+    "Electrical Equipment & Parts": "Équipement électrique",
+    "Semiconductor Equipment & Materials": "Équipement pour semi-conducteurs"}
 
 
 def symbol(currency):
@@ -82,14 +84,25 @@ def billions(x, currency=None, decimals=1):
     return text + NB + unit + (symbol(currency) if currency else "")
 
 
+def unit_of(amounts):
+    """(unit, factor) of a chart of amounts: billions, millions or units."""
+    top = max((abs(x) for x in amounts if x is not None), default=0.0)
+    return ("Md", 1e-9) if top >= 1e9 else ("M", 1e-6) if top >= 1e6 else ("", 1.0)
+
+
 def shown(value, unit):
     """A criterion in its unit."""
     if value is None:
         return DASH
     if unit in ("%", "%/an"):
         return pct(value, 1) + ("/an" if unit == "%/an" else "")
-    return {"pts": lambda: points(value), "x": lambda: times(value, 2), "écart": lambda: points(value).lstrip("+"),
-            "log10": lambda: billions(10 ** value)}.get(unit, lambda: num(value, 2))()
+    if unit == "pts":
+        return points(value)
+    if unit == "écart":
+        return points(value).lstrip("+")
+    if unit == "x":
+        return times(value, 2)
+    return billions(10 ** value) if unit == "log10" else num(value, 2)
 
 
 # --- dates ------------------------------------------------------------------------------------------------
@@ -126,8 +139,3 @@ def industry(name):
 
 def plural(count, word, many=None):
     return str(count) + " " + (word if count < 2 else many or word + "s")
-
-
-def minus(text):
-    """Typographic minus of a formula."""
-    return text.replace("-", MINUS)

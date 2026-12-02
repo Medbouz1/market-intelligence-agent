@@ -29,8 +29,8 @@ def _gap(row, bound, limit):
 
 
 def _bounds(row, eps, conf):
-    """{bound: factor to the mean}: the smaller of the gaps of the revenue and earnings consensus (a wide range of revenue
-    often comes from definitions, not from disagreement); a documented step when too few analysts answer."""
+    """{bound: factor to the mean}: the smaller of the gaps of the revenue and earnings consensus (a wide range of
+    revenue often comes from definitions, not from disagreement); a documented step when too few analysts answer."""
     if (row.get("numberOfAnalysts") or 0) < conf["thin_consensus"]:
         return {"low": 1 - conf["thin_consensus_offset"], "high": 1 + conf["thin_consensus_offset"]}
     out = {}
@@ -109,7 +109,7 @@ def margin_target(ds, profile, conf):
     if len(own) >= conf["margin_min_years"] and median(own) >= conf["margin_floor"]:
         weight = conf["margin_history_weight"]
         base = weight * median(own) + (1 - weight) * current
-        label = "retour de " + str(round(100 * weight)) + " % vers la médiane des " + str(len(own)) + " derniers exercices"
+        label = "retour de " + str(round(100 * weight)) + " % vers la médiane des " + str(len(own)) + " exercices"
     elif peers is not None and peers > 0:
         base, label = peers, "médiane des pairs (historique du titre trop court ou négatif)"
     else:
@@ -118,8 +118,7 @@ def margin_target(ds, profile, conf):
     sigma = clamp(spread if spread is not None else conf["margin_sigma_max"], conf["margin_sigma_min"],
                   min(conf["margin_sigma_max"], conf["margin_sigma_share"] * base))
     best = max(known(own + [current, base]))
-    return {"base": base, "bear": base - sigma, "bull": min(base + sigma, best), "sigma": sigma, "label": label,
-            "peers": peers}
+    return {"base": base, "bear": base - sigma, "bull": min(base + sigma, best), "sigma": sigma, "label": label}
 
 
 def covered_margins(profile, revenue, eps, conf):
@@ -226,7 +225,7 @@ def build(ds, profile, capital, cfg):
     covered, eps = revenue_consensus(ds, cfg), eps_consensus(ds)
     growths, sigma = terminal_growth(ds.rate, conf), growth_dispersion(profile["history"], conf)
     conversion, conversion_years = cash_conversion(ds, conf)
-    margins = covered_margins(profile, covered, eps, conf)
+    margins, has_consensus = covered_margins(profile, covered, eps, conf), bool(covered)
     if not covered:
         start, step = start_growth(profile, growths["base"], conf), conf["thin_consensus_offset"]
         covered = [{"period": "sans consensus", "avg": start, "low": start - step, "high": start + step, "analysts": 0}]
@@ -244,18 +243,18 @@ def build(ds, profile, capital, cfg):
                      "margin_target": target[name], "terminal_conversion": last,
                      "years": _years(ds.company.annual[-1], first_end, path, margin, tax, cash, done)}
     return {"scenarios": out, "inputs": {
-        "covered": covered, "eps": eps, "growth_sigma": sigma, "margin": target, "conversion": conversion,
-        "conversion_years": conversion_years, "has_consensus": bool(revenue_consensus(ds, cfg)),
+        "covered": covered, "growth_sigma": sigma, "margin": target, "conversion": conversion,
+        "conversion_years": conversion_years, "has_consensus": has_consensus,
         "base_revenue": ds.company.annual[-1]["revenue"], "base_end": ds.company.annual[-1]["end"]}}
 
 
 def revenue_only(ds, profile, cfg):
-    """Base revenue path at the present margin, for a company whose profits cannot be prolonged (what the price needs)."""
+    """Base revenue path at the present margin, for a company whose profits cannot be prolonged."""
     conf = settings(cfg)["scenarios"]
     if not ds.company.annual or ds.rate is None:
         return None
     covered, growths = revenue_consensus(ds, cfg), terminal_growth(ds.rate, conf)
-    covered = covered or [{"period": "sans consensus", "avg": start_growth(profile, growths["base"], conf), "analysts": 0}]
+    covered = covered or [{"period": "sans consensus", "avg": start_growth(profile, growths["base"], conf)}]
     path = growth_path("base", covered, growths["base"], 0.0, conf, profile["history"]["revenue_cagr"])
     n, margin = conf["horizon"], profile["operating_margin"][0]
     if margin is None:
@@ -274,4 +273,3 @@ def _years(base, first_end, growths, margins, taxes, conversions, covered):
                      "source": "consensus" if i < covered else "décroissance"})
         end = add_year(end)
     return rows
-

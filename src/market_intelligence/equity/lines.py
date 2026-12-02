@@ -9,41 +9,29 @@ INCOME = {
     "revenue": ("Total Revenue", "Operating Revenue"),
     "cost_of_revenue": ("Cost Of Revenue", "Reconciled Cost Of Revenue"),
     "gross_profit": ("Gross Profit",),
-    "rnd": ("Research And Development",),
     "operating_income": ("Operating Income", "Total Operating Income As Reported"),
-    "ebit": ("EBIT",),
     "ebitda": ("EBITDA", "Normalized EBITDA"),
-    "depreciation": ("Reconciled Depreciation",),
     "interest_expense": ("Interest Expense", "Interest Expense Non Operating"),
     "interest_income": ("Interest Income", "Interest Income Non Operating"),
-    "net_interest_income": ("Net Interest Income",),
     "pretax": ("Pretax Income",),
     "tax": ("Tax Provision",),
     "tax_rate": ("Tax Rate For Calcs",),
     "net_income": ("Net Income Common Stockholders", "Net Income"),
     "minority_income": ("Minority Interests",),
-    "normalized_income": ("Normalized Income",),
-    "unusual": ("Total Unusual Items",),
     "shares_diluted": ("Diluted Average Shares",),
-    "eps_diluted": ("Diluted EPS",),
 }
 
 BALANCE = {
     "assets": ("Total Assets",),
     "current_assets": ("Current Assets",),
     "current_liabilities": ("Current Liabilities",),
-    "liabilities": ("Total Liabilities Net Minority Interest",),
     "inventory": ("Inventory",),
     "receivables": ("Accounts Receivable", "Receivables"),
-    "payables": ("Accounts Payable", "Payables"),
     "cash": ("Cash Cash Equivalents And Short Term Investments", "Cash And Cash Equivalents"),
     "debt": ("Total Debt",),
     "equity": ("Common Stock Equity", "Stockholders Equity"),
     "minority": ("Minority Interest",),
     "preferred": ("Preferred Stock Equity", "Preferred Stock"),
-    "intangibles": ("Goodwill And Other Intangible Assets", "Goodwill"),
-    "tangible_equity": ("Tangible Book Value",),
-    "retained": ("Retained Earnings",),
     "shares": ("Ordinary Shares Number", "Share Issued"),
 }
 
@@ -52,34 +40,28 @@ CASHFLOW = {
     "capex": ("Capital Expenditure",),
     "fcf": ("Free Cash Flow",),
     "sbc": ("Stock Based Compensation",),
-    "da": ("Depreciation And Amortization", "Depreciation Amortization Depletion"),
     "buybacks": ("Repurchase Of Capital Stock",),
     "dividends": ("Cash Dividends Paid", "Common Stock Dividend Paid"),
 }
 
-STATEMENTS = {"income": INCOME, "balance": BALANCE, "cashflow": CASHFLOW}
-FLOWS = frozenset(INCOME) - {"tax_rate", "shares_diluted", "eps_diluted"} | frozenset(CASHFLOW)
+FLOWS = frozenset(INCOME) - {"tax_rate", "shares_diluted"} | frozenset(CASHFLOW)
 
 # Fields of the information sheet that the study reads; the others are never archived.
 INFO = (
-    "symbol", "shortName", "longName", "quoteType", "exchange", "fullExchangeName", "exchangeTimezoneName", "currency",
-    "financialCurrency", "sector", "sectorKey", "industry", "industryKey", "country", "lastFiscalYearEnd",
-    "nextFiscalYearEnd", "mostRecentQuarter", "sharesOutstanding", "impliedSharesOutstanding", "floatShares",
-    "marketCap", "enterpriseValue", "totalCash", "totalDebt", "totalRevenue", "ebitda", "operatingCashflow",
-    "freeCashflow", "grossMargins", "operatingMargins", "profitMargins", "returnOnEquity", "returnOnAssets",
-    "revenueGrowth", "earningsGrowth", "trailingEps", "forwardEps", "trailingPE", "forwardPE", "bookValue",
-    "priceToBook", "beta", "dividendRate", "dividendYield", "payoutRatio", "currentRatio", "currentPrice",
-    "regularMarketPrice", "previousClose", "fiftyTwoWeekHigh", "fiftyTwoWeekLow", "averageVolume",
-    "earningsTimestamp", "earningsTimestampStart", "earningsTimestampEnd", "isEarningsDateEstimate",
-    "targetMeanPrice", "targetMedianPrice", "targetHighPrice", "targetLowPrice", "numberOfAnalystOpinions",
-    "shortPercentOfFloat", "heldPercentInsiders", "longBusinessSummary", "website",
+    "symbol", "shortName", "longName", "quoteType", "fullExchangeName", "exchangeTimezoneName", "currency",
+    "financialCurrency", "sector", "sectorKey", "industry", "industryKey", "country", "website", "longBusinessSummary",
+    "lastFiscalYearEnd", "mostRecentQuarter", "sharesOutstanding", "impliedSharesOutstanding", "marketCap", "totalCash",
+    "totalDebt", "totalRevenue", "ebitda", "operatingCashflow", "grossMargins", "operatingMargins", "profitMargins",
+    "returnOnEquity", "revenueGrowth", "trailingEps", "trailingPE", "forwardPE", "bookValue", "payoutRatio",
+    "currentPrice", "regularMarketPrice", "earningsTimestampStart", "isEarningsDateEstimate", "targetMeanPrice",
+    "targetHighPrice", "targetLowPrice",
 )
 
 ESTIMATES = {
     "eps_estimate": ("period", "avg", "low", "high", "yearAgoEps", "numberOfAnalysts", "growth", "currency"),
     "revenue_estimate": ("period", "avg", "low", "high", "yearAgoRevenue", "numberOfAnalysts", "growth", "currency"),
-    "eps_trend": ("period", "current", "7daysAgo", "30daysAgo", "60daysAgo", "90daysAgo", "currency"),
-    "eps_revisions": ("period", "upLast7days", "upLast30days", "downLast30days", "downLast7Days", "currency"),
+    "eps_trend": ("period", "current", "90daysAgo", "currency"),
+    "eps_revisions": ("period", "upLast30days", "downLast30days", "currency"),
     "recommendations": ("period", "strongBuy", "buy", "hold", "sell", "strongSell"),
 }
 

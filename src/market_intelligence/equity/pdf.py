@@ -18,9 +18,12 @@ from .view import build
 RATING_TONES = {"BUY": UP, "SELL": DOWN, "HOLD": (AMB_T, AMB, AMB_BG), "NR": (INK2, LINE, CARD)}
 STATE_TONES = {"favorable": UP[0], "ouverte": UP[0], "défavorable": DOWN[0], "fermée": DOWN[0], "neutre": INK2}
 CHART_COLORS = {"navy": NAVY, "grey": MUTED} | dict(enumerate(SERIES))
-DISCLAIMER = "Document de recherche produit par une méthode écrite, pas un conseil en investissement personnalisé · Données Yahoo Finance, usage personnel"
+DISCLAIMER = ("Document de recherche produit par une méthode écrite, pas un conseil en investissement personnalisé · Données "
+              "Yahoo Finance, usage personnel")
 CHART_H = 50 * mm
-ROOM = 44 * mm                              # a section title never starts under this room
+ROOM = 44 * mm                              # a section or a long table never starts under this room
+WHOLE = 9                                   # tables up to this number of rows are never cut
+FLUSH = [("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]
 
 
 class Pages(_Builder):
@@ -36,34 +39,38 @@ class Pages(_Builder):
             rows = [row[:4] + (CHART_COLORS[row[4]],) for row in spec["rows"]]
             return RangeChart(spec["title"], rows, spec["price"], spec["price_label"], width, self.f, spec["unit"])
         if spec["kind"] == "columns":
-            return ColumnChart(spec["title"], spec["groups"], width, height, self.f, unit=spec.get("unit", ""), names=spec.get("names", ("",)),
-                               faded=spec.get("faded", 0), suffix=spec.get("suffix", ""), signed=spec.get("signed", False))
+            return ColumnChart(spec["title"], spec["groups"], width, height, self.f, unit=spec["unit"],
+                               names=spec.get("names", ("",)), faded=spec.get("faded", 0), signed=spec.get("signed", False))
         series = [(name, points, SERIES[i]) for i, (name, points) in enumerate(spec["series"])]
         lines = [(v, name, CHART_COLORS[color]) for v, name, color in spec.get("lines", ())]
-        return LineChart(spec["title"], series, width, height, self.f, unit=spec.get("unit", ""), band=spec.get("band"), lines=lines,
-                         suffix=spec.get("suffix", ""), area=spec.get("area", False), decimals=spec.get("decimals"))
+        return LineChart(spec["title"], series, width, height, self.f, unit=spec["unit"], band=spec.get("band"), lines=lines,
+                         area=spec.get("area", False), decimals=spec.get("decimals"))
 
     def charts(self, specs):
         if len(specs) == 1:
             return [self.chart(specs[0], W), Spacer(1, 3 * mm)]
         half = (W - 6 * mm) / 2
         pair = Table([[self.chart(spec, half, 44 * mm) for spec in specs]], colWidths=[half + 6 * mm, half])
-        pair.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 2)]))
+        pair.setStyle(TableStyle(FLUSH + [("TOPPADDING", (0, 0), (-1, -1), 2)]))
         return [pair, Spacer(1, 2 * mm)]
 
     # --- blocks ----------------------------------------------------------------------------------------
 
     def table(self, head, rows, widths):
-        scale = W / (sum(widths) * mm)
-        small = len(head) > 5 or len(rows) > 14
+        """Small tables stay whole; in the others a group title stays with its first row, and an unnamed row with the
+        one above."""
+        scale, small = W / (sum(widths) * mm), len(head) > 5 or len(rows) > 14
         cell, title = ("tcell", "tcellh") if small else ("cell", "cellh")
         data = [self.head_row([typo(h) for h in head], title)] + [[self.text(x, cell) for x in row] for row in rows]
-        return [self.grid(data, [w * mm * scale for w in widths], pad=1.8 if small else 2.6), Spacer(1, 3 * mm)]
+        kept = [(0, -1)] if len(rows) <= WHOLE else [(i - (row[0] == ""), i + row[0].startswith("**"))
+                                                     for i, row in enumerate(rows, 1)]
+        extra = [("NOSPLIT", (0, first), (-1, last)) for first, last in kept if first != last]
+        return [self.grid(data, [w * mm * scale for w in widths], pad=1.8 if small else 2.6, extra=extra), Spacer(1, 3 * mm)]
 
     def block(self, item):
         kind = item[0]
         if kind == "h":
-            return self.h2(item[1], table=True)
+            return [self.P(self.esc(item[1]), "h2t")]
         if kind == "table":
             return self.table(*item[1:])
         if kind == "charts":
@@ -73,11 +80,20 @@ class Pages(_Builder):
         return [self.text(item[1], "smalli" if kind == "note" else "body")]
 
     def section(self, title, blocks):
-        head = [self.P(self.esc(title), "h1"), HRFlowable(width="100%", thickness=1.2, color=ACCENT, spaceBefore=1, spaceAfter=4)]
-        body = [flowable for item in blocks for flowable in self.block(item)]
-        if not isinstance(body[0], Table):                                  # a table splits on its own
-            head, body = [KeepTogether(head + body[:1])], body[1:]
-        return [CondPageBreak(ROOM)] + head + body + [Spacer(1, 3 * mm)]
+        """Title and blocks; a title stays with what follows it."""
+        rule = HRFlowable(width="100%", thickness=1.2, color=ACCENT, spaceBefore=1, spaceAfter=4)
+        out, lead = [CondPageBreak(ROOM)], [self.P(self.esc(title), "h1"), rule]
+        for item in blocks:
+            body = self.block(item)
+            if item[0] == "h":
+                lead += body
+            elif lead and item[0] == "table" and len(item[2]) > WHOLE:
+                out, lead = out + [CondPageBreak(ROOM)] + lead + body, []
+            elif lead:
+                out, lead = out + [KeepTogether(lead + body[:1])] + body[1:], []
+            else:
+                out += body
+        return out + [Spacer(1, 3 * mm)]
 
     # --- page 1 --------------------------------------------------------------------------------------------
 
@@ -89,14 +105,17 @@ class Pages(_Builder):
                 self.P(self.font(self.esc("Horizon douze mois"), MUTED, size=7.6), "cell")]
         facts = [("Cours", first["price"]), ("Juste valeur", first["fair"])]
         if first["expected"]:
-            facts.append(("Rendement attendu / exigé", first["expected"][0] + " / " + first["expected"][1]))
+            facts.append(("Rendement attendu / exigé", " / ".join(first["expected"])))
         facts.append(("Prochains résultats", first["next"]))
-        cells = [[self.P(self.font(self.esc(name), MUTED, size=6.8), "cell"), self.P(self.font(self.esc(typo(value)), None, self.f.bold, 10.5), "cell")] for name, value in facts]
+        cells = [[self.P(self.font(self.esc(name), MUTED, size=6.8), "cell"),
+                  self.P(self.font(self.esc(typo(value)), None, self.f.bold, 10.5), "cell")] for name, value in facts]
         row = Table([cells], colWidths=[(W - 52 * mm) / len(cells)] * len(cells))
-        row.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0)]))
-        box = Table([["", left, [row, Spacer(1, 1.5 * mm), self.text("**" + first["verdict"] + "**", "cell")]]], colWidths=[2.2 * mm, 44 * mm, W - 46.2 * mm])
-        box.setStyle(TableStyle([("BACKGROUND", (0, 0), (0, 0), line), ("BACKGROUND", (1, 0), (-1, 0), wash), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                                 ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7), ("LEFTPADDING", (1, 0), (1, 0), 10)]))
+        row.setStyle(TableStyle(FLUSH[:1] + [("TOPPADDING", (0, 0), (-1, -1), 0)]))
+        right = [row, Spacer(1, 1.5 * mm), self.text("**" + first["verdict"] + "**", "cell")]
+        box = Table([["", left, right]], colWidths=[2.2 * mm, 44 * mm, W - 46.2 * mm])
+        box.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (0, 0), line), ("BACKGROUND", (1, 0), (-1, 0), wash), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7), ("LEFTPADDING", (1, 0), (1, 0), 10)]))
         return [box, Spacer(1, 3 * mm)]
 
     def key_table(self, rows):
@@ -107,22 +126,21 @@ class Pages(_Builder):
         rows = []
         for name, state, text, decisive in first["lines"]:
             mark = self.font(self.esc(state), STATE_TONES[state], self.f.semibold)
-            rows.append([self.P(("<b>" + self.esc(name) + "</b>") if decisive else self.esc(name), "tcell"), self.P(mark, "tcell"), self.text(text, "tcell")])
+            name = "<b>" + self.esc(name) + "</b>" if decisive else self.esc(name)
+            rows.append([self.P(name, "tcell"), self.P(mark, "tcell"), self.text(text, "tcell")])
         data = [self.head_row(["Règle (en gras : décisive)", "État", "Détail"], "tcellh")] + rows
         return self.grid(data, [40 * mm, 19 * mm, W - 59 * mm], pad=2.2)
 
     def first(self, first):
-        out = [Spacer(1, HEAD_SPACE)] + self.rating_box(first)
-        wide = W - 70 * mm
-        duo = Table([[self.chart(first["chart"], wide, 56 * mm), self.key_table(first["key"])]], colWidths=[W - 66 * mm, 66 * mm])
-        duo.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
-        out += [duo, Spacer(1, 2 * mm)]
+        chart = self.chart(first["chart"], W - 70 * mm, 56 * mm)
+        duo = Table([[chart, self.key_table(first["key"])]], colWidths=[W - 66 * mm, 66 * mm])
+        duo.setStyle(TableStyle(FLUSH + [("VALIGN", (0, 0), (-1, -1), "TOP")]))
+        out = [Spacer(1, HEAD_SPACE)] + self.rating_box(first) + [duo, Spacer(1, 2 * mm)]
         for item in first["thesis"]:
             out += self.block(item)
         if first["lines"]:
             out += self.h2("Les lignes de la règle") + [self.lines(first), Spacer(1, 2 * mm)]
-        out += [self.item(self.rich(typo(text))) for text in first["levels"]]
-        return out
+        return out + [self.item(self.rich(typo(text))) for text in first["levels"]]
 
 
 # --- document ---------------------------------------------------------------------------------------------------
@@ -157,16 +175,14 @@ def _later_page(c, doc, first, fonts):
     c.restoreState()
 
 
-def render(report, output, fonts=None):
-    """Write the PDF; {"pages": n}."""
-    fonts, view = fonts or register_fonts(), build(report)
-    path = Path(output)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    doc, pages = make_doc(path, report["price"]["date"]), Pages({}, fonts)
+def render(report, output):
+    """Write the PDF; its number of pages."""
+    fonts, view = register_fonts(), build(report)
+    doc, pages = make_doc(Path(output), report["price"]["date"]), Pages({}, fonts)
     doc.title = view["first"]["title"] + " : étude du " + report["price"]["date"]
     story = pages.first(view["first"])
     for title, blocks in view["sections"]:
         story += pages.section(title, blocks)
     doc.build(story, onFirstPage=lambda c, d: _first_page(c, d, view["first"], fonts),
               onLaterPages=lambda c, d: _later_page(c, d, view["first"], fonts))
-    return {"pages": doc.page}
+    return doc.page

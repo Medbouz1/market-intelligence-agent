@@ -46,7 +46,7 @@ def measures(report):
             elif block[0] == "bullets":
                 out += block[1]
             elif block[0] == "table" and len(block[2]) <= 16:
-                out += [" ; ".join(head + " " + str(cell) for head, cell in zip(block[1], row) if cell not in ("", t.DASH))
+                out += [" ; ".join(head + " " + cell for head, cell in zip(block[1], row) if cell not in ("", t.DASH))
                         for row in block[2]]
     return [text.replace("**", "") for text in dict.fromkeys(out)]
 
@@ -54,7 +54,8 @@ def measures(report):
 def build_dossier(report, facts, cfg):
     base = new_grounds(cfg)
     add_value(base, [report["asof"], report["price"]["date"]])
-    entries = [Entry("QT" + str(n), "quant", {"ref": "QT" + str(n), "texte": text}) for n, text in enumerate(measures(report), 1)]
+    entries = [Entry("QT" + str(n), "quant", {"ref": "QT" + str(n), "texte": text})
+               for n, text in enumerate(measures(report), 1)]
     header = {"societe": report["name"], "titre": report["ticker"], "donnees_arretees_a": t.moment(report["asof"]),
               "activite_selon_yahoo": report["identity"].get("longBusinessSummary")}
     return Dossier(_facts(facts) + entries, header, base, cfg)
@@ -77,7 +78,7 @@ def _values(report):
 
 def research(report, store, engine, cfg):
     """(facts, sources, pending key) of the research; nothing without a provider that can open pages."""
-    if engine is None or not engine.available("research_press"):
+    if not engine.available("research_press"):
         return [], [], None
     cfg = company_config(report, cfg)
     conf, dossier = rs.settings(cfg), build_dossier(report, [], cfg)
@@ -126,7 +127,7 @@ def _printed(item, ctx):
 
 
 class WriteCheck(Check):
-    """Keeps, block by block, the best items seen; whatever is refused is asked again within the provider's repairs."""
+    """Keeps, block by block, the best items seen; what is refused is asked again within the provider's repairs."""
 
     def __init__(self, ctx):
         super().__init__()
@@ -151,21 +152,23 @@ class WriteCheck(Check):
 
 
 def write(report, facts, sources, engine, cfg):
-    """({"blocks", "missing", "sources", "facts"}, pending key) of the written parts."""
-    if engine is None or not engine.available("write_edition"):
-        return {"blocks": {}, "missing": [{"block": b, "reason": AI_DISABLED} for b in tasks.BLOCKS], "sources": [], "facts": []}, None
+    """({"blocks", "missing", "sources", ...}, pending key) of the written parts."""
+    if not engine.available("write_edition"):
+        return {"blocks": {}, "missing": [{"block": b, "reason": AI_DISABLED} for b in tasks.BLOCKS], "sources": []}, None
     cfg = company_config(report, cfg)
     dossier = build_dossier(report, facts, cfg)
     ctx = Context(dossier, {"edition": {"asof": report["asof"]}}, cfg, {s["id"]: s for s in sources})
     engine.router.routes.setdefault(tasks.NAME, engine.router.routes["write_edition"])
-    task = AITask(name=tasks.NAME, version=tasks.VERSION, system=_read(_SHARED, "write.md") + "\n\n" + tasks.SYSTEM.strip(),
+    task = AITask(name=tasks.NAME, version=tasks.VERSION, data_class="public", blocks=tuple(tasks.BLOCKS),
+                  system=_read(_SHARED, "write.md") + "\n\n" + tasks.SYSTEM.strip(), output_schema=tasks.SCHEMA,
                   context=(dossier_part(dossier.text()),), instruction=tasks.INSTRUCTION.format(**_values(report)),
-                  output_schema=tasks.SCHEMA, max_output_tokens=12000, effort="high", data_class="public", blocks=tuple(tasks.BLOCKS))
+                  max_output_tokens=12000, effort="high")
     check = WriteCheck(ctx)
     outcome = engine.run(task, check)
     if outcome.pending:
         return None, outcome.pending
-    missing = [{"block": b, "reason": check.reasons.get(b) or outcome.reason or INVALID} for b in tasks.BLOCKS if b not in check.kept]
+    missing = [{"block": b, "reason": check.reasons.get(b) or outcome.reason or INVALID} for b in tasks.BLOCKS
+               if b not in check.kept]
     cited = {s["url"] for items in check.kept.values() for item in items for s in item["sources"]}
     return {"blocks": check.kept, "missing": missing, "facts": facts, "ai": engine.production(),
             "sources": [s for s in sources if s["url"] in cited]}, None

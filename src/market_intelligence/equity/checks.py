@@ -8,6 +8,7 @@ from __future__ import annotations
 from ..fmt import number as fr
 from . import fundamentals as fu
 from .dataset import convert
+from .texts import day
 from .universe import days_between, settings
 
 OK, WARNING, MISSING, BLOCKING = "ok", "warning", "missing", "blocking"
@@ -30,7 +31,8 @@ def market_value(ds, cfg):
     sheet_price = ds.company.sheet.get("currentPrice") or ds.company.sheet.get("regularMarketPrice")
     price = sheet_price * ds.company.scale if sheet_price else ds.price
     gap = price * shares / declared - 1
-    status = BLOCKING if abs(gap) > conf["marketcap_blocking"] else WARNING if abs(gap) > conf["marketcap_warning"] else OK
+    status = BLOCKING if abs(gap) > conf["marketcap_blocking"] else \
+        WARNING if abs(gap) > conf["marketcap_warning"] else OK
     return _item("market_value", status, "Cours × nombre d'actions comparé à la capitalisation de Yahoo : écart "
                  + _pct(gap) + ".", price=price, shares=shares, declared=declared, gap=gap)
 
@@ -104,8 +106,8 @@ def statement_age(ds, cfg):
         return _item("statement_age", BLOCKING, "Aucun compte publié chez Yahoo : étude impossible.")
     age = days_between(ttm["end"], ds.asof.date().isoformat())
     status = WARNING if age > settings(cfg)["checks"]["stale_statement_days"] else OK
-    return _item("statement_age", status, "Derniers comptes utilisés : " + ttm["end"][8:] + "/" + ttm["end"][5:7] + "/"
-                 + ttm["end"][:4] + " (" + str(age) + " jours), " + ttm["note"] + ".", end=ttm["end"], age=age)
+    return _item("statement_age", status, "Derniers comptes utilisés : " + day(ttm["end"]) + " (" + str(age) + " jours), "
+                 + ttm["note"] + ".", end=ttm["end"], age=age)
 
 
 def eps_coherence(ds):
@@ -137,8 +139,8 @@ def price_jumps(ds):
         return _item("price_jumps", OK, "Aucune variation quotidienne au-delà de 20 % sur l'historique.")
     last = found[-1]
     return _item("price_jumps", WARNING, str(len(found)) + " variation(s) quotidienne(s) au-delà de 20 % ; la dernière le "
-                 + last["date"][8:] + "/" + last["date"][5:7] + "/" + last["date"][:4] + " (" + _pct(last["move"])
-                 + "). À rapprocher d'une annonce ; les divisions sont déjà ajustées.", moves=found)
+                 + day(last["date"]) + " (" + _pct(last["move"]) + "). À rapprocher d'une annonce ; les divisions sont déjà "
+                 "ajustées.", moves=found)
 
 
 def history_depth(ds, cfg):
@@ -150,7 +152,7 @@ def history_depth(ds, cfg):
 
 def peers(ds):
     if not ds.peers:
-        return _item("peers", MISSING, "Aucune société comparable : la valeur relative s'appuie sur la seule histoire du titre.")
+        return _item("peers", MISSING, "Aucune société comparable : la valeur relative s'appuie sur l'histoire du titre.")
     return _item("peers", OK if len(ds.peers) >= 3 else WARNING, str(len(ds.peers)) + " sociétés comparables ("
                  + ds.peers_origin + ").", tickers=[p.ticker for p in ds.peers])
 

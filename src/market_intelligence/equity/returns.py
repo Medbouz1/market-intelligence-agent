@@ -9,10 +9,9 @@ from datetime import date
 from statistics import NormalDist
 
 from .dataset import add_year
-from .maths import cagr, correlation, linear_fit, mean, moments, quantile, stdev
+from .maths import cagr, correlation, linear_fit, mean, quantile, stdev
 
 TRADING_DAYS = 252
-_NORMAL = NormalDist()
 
 
 def series(rows, key="adj_close"):
@@ -73,7 +72,7 @@ def _weeks(points):
 
 
 def beta(asset, market, years=5, minimum=104):
-    """Weekly beta of an asset: {"beta", "r2", "weeks"}; None under ``minimum`` weeks."""
+    """Weekly beta of an asset: {"beta", "weeks"}; None under ``minimum`` weeks."""
     a, b = _weeks(asset), _weeks(market)
     a, b = a[-(52 * years + 1):], b[-(52 * years + 1):]
     left, right = aligned(a, b)
@@ -82,7 +81,7 @@ def beta(asset, market, years=5, minimum=104):
     ra = [y / x - 1 for x, y in zip(left, left[1:])]
     rb = [y / x - 1 for x, y in zip(right, right[1:])]
     fit = linear_fit(rb, ra)
-    return None if fit is None else {"beta": fit[0], "r2": fit[2], "weeks": fit[3]}
+    return None if fit is None else {"beta": fit[0], "weeks": fit[3]}
 
 
 def weekly_correlation(asset, market, years=3):
@@ -117,7 +116,7 @@ def drawdown_episodes(points, depth=-0.20):
 
 
 def performance(points, years, riskfree=0.0):
-    """Annual growth, volatility, Sharpe, Sortino, deepest fall and total return over ``years``; None if too short."""
+    """Annual growth, volatility, Sharpe, Sortino and deepest fall over ``years``; None if too short."""
     found = window(points, years)
     if found is None or len(found) < 30:
         return None
@@ -127,39 +126,21 @@ def performance(points, years, riskfree=0.0):
     vol = stdev(daily)
     downside = math.sqrt(mean([min(e, 0.0) ** 2 for e in excess]))
     growth = cagr(found[0][1], found[-1][1], len(daily) / TRADING_DAYS)
-    return {"years": years, "cagr": growth, "volatility": vol * math.sqrt(TRADING_DAYS),
+    return {"cagr": growth, "volatility": vol * math.sqrt(TRADING_DAYS),
             "sharpe": mean(excess) / vol * math.sqrt(TRADING_DAYS) if vol else None,
             "sortino": mean(excess) * TRADING_DAYS / (downside * math.sqrt(TRADING_DAYS)) if downside else None,
-            "max_drawdown": max_drawdown([v for _, v in found]), "total": found[-1][1] / found[0][1] - 1}
+            "max_drawdown": max_drawdown([v for _, v in found])}
 
 
 def value_at_risk(points, years=5, level=0.95):
-    """One-day loss not exceeded with probability ``level`` (positive fractions): historical, its mean beyond, normal
-    and Cornish-Fisher."""
+    """One-day loss not exceeded with probability ``level`` (positive fractions): historical, its mean beyond, normal."""
     found = window(points, years)
     if found is None:
         return None
     daily = returns(found)
-    stats = moments(daily)
-    if stats is None:
-        return None
-    m, sd, skew, kurt = stats
     cut = quantile(daily, 1 - level)
-    z = _NORMAL.inv_cdf(1 - level)
-    zcf = z + (z ** 2 - 1) * skew / 6 + (z ** 3 - 3 * z) * kurt / 24 - (2 * z ** 3 - 5 * z) * skew ** 2 / 36
-    return {"level": level, "historical": -cut, "expected_shortfall": -mean([r for r in daily if r <= cut]),
-            "normal": -(m + z * sd), "cornish_fisher": -(m + zcf * sd), "days": len(daily)}
-
-
-def distribution(points, years=5):
-    """Shape of the daily returns."""
-    found = window(points, years)
-    daily = returns(found) if found else []
-    stats = moments(daily)
-    if stats is None:
-        return None
-    return {"days": len(daily), "mean": stats[0], "deviation": stats[1], "skew": stats[2], "kurtosis": stats[3],
-            "worst": min(daily), "best": max(daily), "positive": sum(1 for r in daily if r > 0) / len(daily)}
+    return {"historical": -cut, "expected_shortfall": -mean([r for r in daily if r <= cut]),
+            "normal": -(mean(daily) + NormalDist().inv_cdf(1 - level) * stdev(daily))}
 
 
 def volatility(closes, days):

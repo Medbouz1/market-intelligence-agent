@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import returns as rt
 from .dataset import add_year
-from .maths import mean, median
+from .maths import mean
 
 FILE = "equity_ratings.jsonl"
 RATED = ("BUY", "HOLD", "SELL")
@@ -44,17 +44,18 @@ def load(directory):
     return out
 
 
-def _same(a, b):
+def recorded(entries, entry):
+    """The line of the ledger that already holds this rating of this close, or None."""
     keys = ("ticker", "price_date", "rating", "method", "parameters", "price")
-    return all(a.get(key) == b.get(key) for key in keys)
+    return next((old for old in reversed(entries) if all(old.get(key) == entry.get(key) for key in keys)), None)
 
 
 def record(directory, entry):
     """Add a rating; (entry stored, True when it is new). The same rating of the same close is not written twice."""
     entries = load(directory)
-    for old in reversed(entries):
-        if _same(old, entry):
-            return old, False
+    old = recorded(entries, entry)
+    if old:
+        return old, False
     stored = entry | {"id": entry["ticker"] + "-" + entry["price_date"] + "-" + str(
         1 + sum(1 for e in entries if e["ticker"] == entry["ticker"] and e["price_date"] == entry["price_date"])),
         _CHAINED: entries[-1]["hash"] if entries else ""}
@@ -99,11 +100,10 @@ def coverage(entries, day=None):
         last = before[-1] if before else None
         change = "nouveau" if last is None else "inchangé" if last["rating"] == entry["rating"] else \
             last["rating"] + " → " + entry["rating"]
-        out.append({"ticker": ticker, "name": entry["name"], "rating": entry["rating"], "confidence": entry["confidence"],
-                    "price": entry["price"], "currency": entry["currency"], "date": entry["price_date"],
-                    "fair_low": entry["fair_low"], "fair_high": entry["fair_high"], "change": change,
-                    "since": last["price_date"] if last else None,
-                    "price_change": entry["price"] / last["price"] - 1 if last and last["price"] else None})
+        kept = {key: entry[key] for key in ("name", "rating", "confidence", "price", "currency", "fair_low", "fair_high")}
+        out.append(kept | {"ticker": ticker, "date": entry["price_date"], "change": change,
+                           "since": last["price_date"] if last else None,
+                           "price_change": entry["price"] / last["price"] - 1 if last else None})
     return out
 
 
@@ -149,21 +149,16 @@ def _right(rating, gap):
 
 
 def scoreboard(entries, prices, today):
-    """Results by rating and horizon: count, mean and median excess over the benchmark and the sector, share right."""
-    rows = [(entry, outcome(entry, prices, today)) for entry in entries if entry["rating"] in RATED
-            and entry["price_date"] < today]
+    """{"BUY 3m": results}: count, mean excess over the benchmark and the sector, share right, by rating and horizon."""
+    rows = [(entry["rating"], outcome(entry, prices, today)) for entry in entries if entry["price_date"] < today]
     table = {}
     for rating in RATED:
         for name in HORIZONS:
-            found = [o[name] for e, o in rows if e["rating"] == rating and name in o]
-            if not found:
-                continue
-            gaps = [f["vs_benchmark"] for f in found if f["vs_benchmark"] is not None]
+            found = [o[name] for rated, o in rows if rated == rating and name in o]
             judged = [f["right"] for f in found if f["right"] is not None]
-            table[rating + " " + name] = {
-                "count": len(found), "mean_vs_benchmark": mean(gaps), "median_vs_benchmark": median(gaps),
-                "mean_vs_sector": mean([f["vs_sector"] for f in found]),
-                "right": sum(judged) / len(judged) if judged else None}
-    return {"today": today, "table": table,
-            "ratings": [{"id": e["id"], "rating": e["rating"], "outcome": o} for e, o in rows]}
+            if found:
+                table[rating + " " + name] = {
+                    "count": len(found), "vs_benchmark": mean([f["vs_benchmark"] for f in found]),
+                    "vs_sector": mean([f["vs_sector"] for f in found]), "right": mean(judged)}
+    return table
 

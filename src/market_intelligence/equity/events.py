@@ -8,6 +8,7 @@ from .maths import mean
 from .universe import epoch_day
 
 MORNING = 12                               # before noon (local time of the exchange): known before that session
+FEWEST = 4                                 # announcements under which nothing is averaged
 
 
 def _sessions(ds):
@@ -26,31 +27,27 @@ def base_session(at, rows, places, zone):
 
 
 def reactions(ds):
-    """One row per published announcement: run-up over ten sessions, opening gap, next-day return, drift to day five."""
+    """One row per published announcement: surprise, next-day return, drift to day five."""
     rows, places = _sessions(ds)
     zone, out = ds.company.prices_entry["tz"], []
     for event in ds.earnings:
         if event.get("reported") is None:
             continue
         i = base_session(event["at"], rows, places, zone)
-        if i is None or i < 10 or i + 5 >= len(rows):
+        if i is None or i + 5 >= len(rows):
             continue
         close, after = rows[i]["close"], rows[i + 1]["close"]
-        out.append({"date": rows[i]["date"], "estimate": event.get("estimate"), "reported": event["reported"],
-                    "surprise": None if event.get("surprise_pct") is None else event["surprise_pct"] / 100,
-                    "run_up": close / rows[i - 10]["close"] - 1,
-                    "gap": rows[i + 1]["open"] / close - 1 if rows[i + 1]["open"] else None,
-                    "reaction": after / close - 1, "drift": rows[i + 5]["close"] / after - 1})
+        out.append({"date": rows[i]["date"], "reaction": after / close - 1, "drift": rows[i + 5]["close"] / after - 1,
+                    "surprise": None if event.get("surprise_pct") is None else event["surprise_pct"] / 100})
     return out
 
 
 def summary(found):
-    """Averages of the reactions; None without any."""
-    if not found:
+    """Averages of the reactions; None when there are too few of them."""
+    if len(found) < FEWEST:
         return None
     surprises = [r["surprise"] for r in found if r["surprise"] is not None]
-    return {"count": len(found), "mean": mean([r["reaction"] for r in found]),
-            "absolute": mean([abs(r["reaction"]) for r in found]),
+    return {"count": len(found), "absolute": mean([abs(r["reaction"]) for r in found]),
             "positive": sum(1 for r in found if r["reaction"] > 0) / len(found),
             "beats": sum(1 for s in surprises if s > 0) / len(surprises) if surprises else None,
             "drift": mean([r["drift"] for r in found])}
@@ -83,13 +80,11 @@ def revisions(ds):
             out[period] = row["current"] / row["90daysAgo"] - 1
     up = sum((counts.get(p) or {}).get("upLast30days") or 0 for p in ("0y", "+1y"))
     down = sum((counts.get(p) or {}).get("downLast30days") or 0 for p in ("0y", "+1y"))
-    out["up"], out["down"] = up, down
-    out["balance"] = (up - down) / (up + down) if up + down else None
-    return out
+    return out | {"balance": (up - down) / (up + down) if up + down else None}
 
 
 def recommendations(ds):
-    """Counts of the analysts' opinions this month and three months ago (information only, never in the rating)."""
-    rows = ds.estimates.get("recommendations", {})
-    return {period: {key: rows[period].get(key) for key in ("strongBuy", "buy", "hold", "sell", "strongSell")}
-            for period in ("0m", "-3m") if period in rows}
+    """Counts of the analysts' opinions this month, or None (information only, never in the rating)."""
+    row = ds.estimates.get("recommendations", {}).get("0m") or {}
+    found = {key: row.get(key) for key in ("strongBuy", "buy", "hold", "sell", "strongSell")}
+    return None if None in found.values() else found

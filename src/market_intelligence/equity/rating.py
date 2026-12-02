@@ -15,7 +15,6 @@ from .maths import solve
 from .universe import BALANCE_SHEET_KINDS, settings
 
 BUY, HOLD, SELL, NOT_RATED = "BUY", "HOLD", "SELL", "NR"
-FRENCH = {BUY: "achat", HOLD: "conserver", SELL: "vente", NOT_RATED: "non noté"}
 FAVOURABLE, NEUTRAL, ADVERSE, OPEN, CLOSED = "favorable", "neutre", "défavorable", "ouverte", "fermée"
 HIGH, MEDIUM, LOW = "élevée", "moyenne", "faible"
 _STATE = {BUY: FAVOURABLE, SELL: ADVERSE, HOLD: NEUTRAL}
@@ -38,7 +37,8 @@ def price_votes(fair, price, ke, conf, kept=None):
     expected = va.expected_return(fair["central"], price, ke, conf["convergence"])
     excess = expected - ke
     by_return = BUY if excess >= need - buy_need else SELL if excess <= sell_need - need else HOLD
-    by_range = BUY if price <= fair["low"] * (1 + buy_band) else SELL if price >= fair["high"] * (1 - sell_band) else HOLD
+    by_range = BUY if price <= fair["low"] * (1 + buy_band) else \
+        SELL if price >= fair["high"] * (1 - sell_band) else HOLD
     return by_return, by_range, expected, excess
 
 
@@ -83,11 +83,10 @@ def quality_gate(ctx, conf):
 
 def deterioration_gate(ctx, conf):
     found = sg.active(ctx["signs"])
-    unknown = [s["label"] for s in ctx["signs"] if s["state"] == sg.UNKNOWN]
+    known = sum(1 for s in ctx["signs"] if s["state"] != sg.UNKNOWN)
     closed = len(found) >= conf["deterioration_max"]
-    return _line("deterioration", "Porte dégradation", CLOSED if closed else OPEN,
-                 reasons=[s["label"] for s in found], unknown=unknown,
-                 values={"active": len(found), "limit": conf["deterioration_max"], "known": len(ctx["signs"]) - len(unknown)})
+    return _line("deterioration", "Porte dégradation", CLOSED if closed else OPEN, reasons=[s["label"] for s in found],
+                 values={"active": len(found), "limit": conf["deterioration_max"], "known": known})
 
 
 def risk_gate(ctx, conf):
@@ -97,7 +96,7 @@ def risk_gate(ctx, conf):
     if risk["score"] is not None and risk["score"] < conf["risk_min"]:
         reasons.append("score « " + risk["label"] + " » inférieur à " + _fr(conf["risk_min"]))
     vol, usual = t["vol60"], t["vol60_median"]
-    if vol is not None and usual is not None and vol >= conf["turmoil_volatility"] and vol >= conf["turmoil_ratio"] * usual:
+    if vol is not None and usual is not None and vol >= max(conf["turmoil_volatility"], conf["turmoil_ratio"] * usual):
         reasons.append("volatilité sur 60 séances de " + _fr(100 * vol, 0) + " %, " + _fr(vol / usual, 1)
                        + " fois sa médiane de trois ans : le prix n'est pas stabilisé")
     if ctx["valuation"]["kind"] not in BALANCE_SHEET_KINDS:
@@ -112,16 +111,16 @@ def risk_gate(ctx, conf):
 
 def sell_confirmation(ctx, conf):
     """A SELL on price alone is not enough: weak quality, signs of deterioration or a weak trend must confirm it."""
-    reasons = []
+    reasons, signs = [], len(sg.active(ctx["signs"]))
     quality, momentum = ctx["scores"]["quality"]["score"], ctx["scores"]["momentum"]["score"]
     if quality is not None and quality < conf["sell_quality"]:
         reasons.append("qualité inférieure à " + _fr(conf["sell_quality"]))
-    if len(sg.active(ctx["signs"])) >= conf["sell_signs"]:
-        reasons.append(str(len(sg.active(ctx["signs"]))) + " signe(s) de dégradation")
+    if signs >= conf["sell_signs"]:
+        reasons.append(str(signs) + " signe(s) de dégradation")
     if momentum is not None and momentum < conf["sell_momentum"]:
         reasons.append("tendance et momentum inférieurs à " + _fr(conf["sell_momentum"]))
     return _line("confirmation", "Confirmation d'une vente", OPEN if reasons else CLOSED, reasons=reasons,
-                 values={"quality": quality, "momentum": momentum, "signs": len(sg.active(ctx["signs"]))})
+                 values={"quality": quality, "momentum": momentum, "signs": signs})
 
 
 def _fr(x, decimals=1):
@@ -133,7 +132,7 @@ def _fr(x, decimals=1):
 def previous_rating(entries, ticker, day, conf):
     """Last rating of the company recorded before ``day`` and recent enough to be kept, or None."""
     limit = (date.fromisoformat(day) - timedelta(days=conf["hysteresis_days"])).isoformat()
-    found = [e for e in entries if e["ticker"] == ticker and limit <= e["price_date"] < day and e["rating"] in (BUY, HOLD, SELL)]
+    found = [e for e in entries if e["ticker"] == ticker and limit <= e["price_date"] < day]
     return found[-1] if found else None
 
 
@@ -153,8 +152,7 @@ def decide(ctx, cfg, previous=None):
     lines = [_line("return", "Rendement attendu contre rendement exigé", _STATE[by_return],
                    values={"expected": expected, "required": ke, "excess": excess, "need": conf["excess_return"]}),
              _line("range", "Cours contre fourchette de juste valeur", _STATE[by_range],
-                   values={"price": price, "low": fair["low"], "central": fair["central"], "high": fair["high"],
-                           "margin": 1 - price / fair["central"] if fair["central"] else None})]
+                   values={"price": price, "low": fair["low"], "central": fair["central"], "high": fair["high"]})]
     gates = [quality_gate(ctx, conf), deterioration_gate(ctx, conf), risk_gate(ctx, conf)]
     lines += gates
     confirmation = sell_confirmation(ctx, conf)
@@ -164,9 +162,8 @@ def decide(ctx, cfg, previous=None):
     for line in lines:
         line["decisive"] = line["id"] in decisive
     return {"rating": rating, "vote": vote, "lines": lines, "previous": previous,
-            "kept_by_hysteresis": bool(kept) and kept == vote and plain != vote and rating == vote,
-            "levels": levels(valuation, price, cfg, rating),
-            "expected_return": expected, "required_return": ke, "excess_return": excess}
+            "kept_by_hysteresis": kept == vote and plain != vote and rating == vote,
+            "levels": levels(valuation, price, cfg, rating), "expected_return": expected, "required_return": ke}
 
 
 def _apply(vote, lines, gates, confirmation, fair, price, conf):
@@ -224,13 +221,12 @@ def confidence(ctx, decision, cfg):
     if first["factor"] is not None and abs(first["factor"] - 1) > 1e-9:
         doubt(2, "Valeur intrinsèque ramenée à la borne de plausibilité (entre la moitié et le double du cours).")
     if own["method"] == va.DCF and (own["scenarios"]["base"]["value"]["terminal_share"] or 0) > conf["terminal_share"]:
-        doubt(1, "Plus de " + _fr(100 * conf["terminal_share"], 0) + " % de la valeur d'entreprise vient d'après l'horizon.")
+        doubt(1, "Plus de " + _fr(100 * conf["terminal_share"], 0) + " % de la valeur vient d'après l'horizon.")
     fair = v["fair"]
     width = (fair["bull"] - fair["bear"]) / fair["central"] if fair["central"] else 9.9
     if width > conf["wide_range"]:
         doubt(1, "Scénarios très écartés : (Bull − Bear) / juste valeur = " + _fr(100 * width, 0) + " %.")
-    covered = min(s["coverage"] for s in ctx["scores"].values())
-    if covered < conf["coverage_doubt"]:
+    if min(s["coverage"] for s in ctx["scores"].values()) < conf["coverage_doubt"]:
         doubt(1, "Un score au moins repose sur moins de " + _fr(100 * conf["coverage_doubt"], 0) + " % de ses critères.")
     near = [p for p in (decision["levels"] or {}).values() if p and abs(p / ctx["price"] - 1) < conf["near_level"]]
     if near:

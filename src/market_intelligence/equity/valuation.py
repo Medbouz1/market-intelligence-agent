@@ -11,8 +11,7 @@ from .maths import cagr, clamp, ratio
 from .universe import BALANCE_SHEET_KINDS, FINANCIAL, REIT, STANDARD, settings
 
 DCF, RESIDUAL = "dcf", "residual"
-METHODS = {DCF: "flux de trésorerie actualisés", RESIDUAL: "résultat résiduel (fonds propres + profits excédentaires)",
-           "relative": "multiples comparés"}
+METHODS = {DCF: "flux de trésorerie actualisés", RESIDUAL: "résultat résiduel (fonds propres + profits excédentaires)"}
 
 
 def refine_kind(kind, profile, cfg):
@@ -53,11 +52,9 @@ def _dcf(ds, profile, capital, cfg):
         "growth": dcf.implied_growth(base, capital["wacc"], b, found["inputs"]["base_revenue"], kept),
         "base_growth": cagr(years[kept - 1]["revenue"] if kept else found["inputs"]["base_revenue"],
                             years[-1]["revenue"], len(years) - kept),
-        "margin": dcf.implied_margin(base, capital["wacc"], b), "base_margin": years[-1]["margin"],
-        "history_growth": profile["history"]["revenue_cagr"]}
-    scenarios = {name: found["scenarios"][name] | {"value": values[name], "per_share": max(0.0, values[name]["per_share"]),
-                                                   "implied_return": dcf.implied_return(found["scenarios"][name], b)}
-                 for name in found["scenarios"]}
+        "margin": dcf.implied_margin(base, capital["wacc"], b), "base_margin": years[-1]["margin"]}
+    scenarios = {name: s | {"value": values[name], "per_share": max(0.0, values[name]["per_share"]),
+                            "implied_return": dcf.implied_return(s, b)} for name, s in found["scenarios"].items()}
     return {"method": DCF, "scenarios": scenarios, "inputs": found["inputs"], "bridge": b.__dict__, "implied": implied,
             "sensitivity": dcf.sensitivity(base, capital["wacc"], b, conf["sensitivity_wacc"],
                                            conf["sensitivity_growth"])}
@@ -92,8 +89,7 @@ def _price_needs(ds, profile, capital, cfg):
     conversion = forecast.terminal_conversion("base", growth, capital["wacc"], None, conf)
     tax = ds.rate.get("tax", capital["tax"])
     return {"margin": dcf.ramp_margin(years, capital["wacc"], growth, b, conversion, tax),
-            "peers_margin": capm.peers_operating_margin(ds), "margin_now": years[0]["margin"],
-            "revenue_last": years[-1]["revenue"], "years": len(years)}
+            "peers_margin": capm.peers_operating_margin(ds), "margin_now": years[0]["margin"]}
 
 
 def intrinsic(ds, profile, capital, kind, loss, cfg):
@@ -136,8 +132,8 @@ def _combine(own, rel, conf, weight, price):
         if a is None and b is None:
             return None
         share = weight if a is not None and b is not None else 1.0 if a is not None else 0.0
-        out[name] = {"probability": probability, "intrinsic": a, "relative": b, "intrinsic_raw": raw[name] if raw else None,
-                     "factor": factor, "value": share * (a or 0.0) + (1 - share) * (b or 0.0), "intrinsic_weight": share}
+        out[name] = {"probability": probability, "intrinsic": a, "relative": b, "factor": factor, "intrinsic_weight": share,
+                     "intrinsic_raw": raw[name] if raw else None, "value": share * (a or 0.0) + (1 - share) * (b or 0.0)}
     return out
 
 
@@ -166,19 +162,18 @@ def evaluate(ds, profile, cfg):
     kind = refine_kind(ds.kind, profile, cfg)
     loss, why = is_loss_making(ds, profile, kind)
     own = intrinsic(ds, profile, capital, kind, why if loss else None, cfg)
-    rel = relative.build(ds, profile, kind, loss, cfg)
+    rel = relative.build(ds, kind, loss, cfg)
     weight = conf["weights"]["intrinsic_fallback" if own.get("instead_of") else "intrinsic"]
     scenarios = _combine(own, rel, conf, weight, ds.price)
     out = {"kind": kind, "loss_making": loss, "loss_reason": why, "capital": capital, "intrinsic": own, "relative": rel,
-           "scenarios": scenarios, "weight": weight, "fair": fair_range(scenarios) if scenarios else None}
+           "scenarios": scenarios, "fair": fair_range(scenarios) if scenarios else None}
     if scenarios:
-        out["centres"] = {"intrinsic": _method_centre(scenarios, "intrinsic"),
-                          "relative": _method_centre(scenarios, "relative")}
+        out["centres"] = {key: _method_centre(scenarios, key) for key in ("intrinsic", "relative")}
     return out
 
 
 def at_price(valuation, price, cfg):
-    """Fair range if the share were quoted at ``price``, accounts and consensus unchanged (the cost of capital is kept)."""
+    """Fair range if the share were quoted at ``price``, accounts, consensus and cost of capital unchanged."""
     rel, known_scenarios = valuation["relative"], valuation["scenarios"]
     levels = relative.at_price(rel, price, settings(cfg)["relative"]) if "scenarios" in rel else None
     raw = [(s["probability"], s["intrinsic_raw"]) for s in known_scenarios.values()]
@@ -192,5 +187,5 @@ def at_price(valuation, price, cfg):
 
 
 def expected_return(value, price, ke, convergence):
-    """Expected total return over twelve months when a share of the gap to fair value closes: (1 + Ke) × (1 + c × gap) − 1."""
+    """Expected return over twelve months when a share of the gap to fair value closes: (1 + Ke) × (1 + c × gap) − 1."""
     return (1 + ke) * (1 + convergence * (value / price - 1)) - 1

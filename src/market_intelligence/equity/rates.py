@@ -8,8 +8,7 @@ from datetime import date
 
 from .. import history_series
 from ..collect.fetch import FetchError, fetch
-from ..collect.run import collectors
-from ..collect.run import USER_AGENT
+from ..collect.run import USER_AGENT, collectors
 from ..yahoo.client import YahooError
 from .universe import currency_table, settings
 
@@ -50,7 +49,7 @@ def _observations(parsed, instrument, asof):
             and (item.known_at is None or item.known_at <= asof)]
 
 
-def from_official(instrument, collector, asof, cfg, store, fetcher=fetch, now=None):
+def from_official(instrument, collector, asof, cfg, store, fetcher=fetch):
     """Last value published by an official source; its document is archived. ``RateMissing`` otherwise."""
     found = next(((conf, module) for ident, conf, module in collectors(cfg) if ident == collector), None)
     if found is None:

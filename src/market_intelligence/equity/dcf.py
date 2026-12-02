@@ -79,8 +79,8 @@ def value(scenario, wacc, b, growth=None):
     group = ev - b.net_debt
     claims = max(b.other_claims, b.minority_share * group)
     equity = group - claims
-    return {"ev": ev, "equity": equity, "claims": claims, "per_share": equity / b.shares * b.fx, "flows": total, "terminal": terminal,
-            "terminal_share": terminal / ev if ev > 0 else None, "rows": rows, "wacc": wacc, "growth": g}
+    return {"ev": ev, "claims": claims, "equity": equity, "per_share": equity / b.shares * b.fx, "flows": total,
+            "terminal": terminal, "terminal_share": terminal / ev if ev > 0 else None, "rows": rows, "wacc": wacc, "growth": g}
 
 
 def per_share(scenario, wacc, b, growth=None):
@@ -108,7 +108,8 @@ def _scaled(scenario, factor_of):
 
 def implied_return(scenario, b):
     """Discount rate that gives the price if the scenario comes true (internal return), or None."""
-    return solve(lambda w: (per_share(scenario, w, b) or 0.0) - b.price, scenario["terminal_growth"] + MIN_GAP + 1e-6, 0.60)
+    return solve(lambda w: (per_share(scenario, w, b) or 0.0) - b.price, scenario["terminal_growth"] + MIN_GAP + 1e-6,
+                 0.60)
 
 
 def with_growth(scenario, growth, base_revenue, kept=0):

@@ -101,20 +101,6 @@ def solve(function, low, high, tolerance=1e-7, steps=200):
     return (low + high) / 2
 
 
-def moments(values):
-    """(mean, sample deviation, skewness, excess kurtosis) of a list of at least four values, else None."""
-    n = len(values)
-    if n < 4:
-        return None
-    m = sum(values) / n
-    m2 = sum((v - m) ** 2 for v in values) / n
-    if m2 == 0:
-        return None
-    m3 = sum((v - m) ** 3 for v in values) / n
-    m4 = sum((v - m) ** 4 for v in values) / n
-    return m, math.sqrt(m2 * n / (n - 1)), m3 / m2 ** 1.5, m4 / m2 ** 2 - 3.0
-
-
 def scale(x, zero, ten):
     """Score from 0 (at ``zero``) to 10 (at ``ten``), linear between, None for a missing value."""
     if x is None:

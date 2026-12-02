@@ -5,6 +5,8 @@ mean of its known criteria; what is missing lowers ``coverage``, hence the confi
 """
 from __future__ import annotations
 
+from math import log10
+
 from . import events
 from .maths import cagr, change, mean, median, ratio, scale, stdev
 from .universe import BALANCE_SHEET_KINDS, settings
@@ -25,9 +27,8 @@ def total(name, criteria):
     """Weighted mean of the known criteria, and the share of the weights they carry."""
     known = [c for c in criteria if c["score"] is not None]
     weight, full = sum(c["weight"] for c in known), sum(c["weight"] for c in criteria)
-    return {"name": name, "label": LABELS[name], "criteria": criteria, "coverage": weight / full if full else 0.0,
-            "score": sum(c["score"] * c["weight"] for c in known) / weight if weight else None,
-            "missing": [c["label"] for c in criteria if c["score"] is None]}
+    return {"label": LABELS[name], "criteria": criteria, "coverage": weight / full if full else 0.0,
+            "score": sum(c["score"] * c["weight"] for c in known) / weight if weight else None}
 
 
 def _minus(a, b):
@@ -43,7 +44,8 @@ def quality(ctx):
         return [c("roe_spread", "ROE médian − coût des fonds propres", _minus(roe, ctx.capital("ke")), "pts",
                   "médiane des ROE annuels − Ke"),
                 c("roa", "Rentabilité des actifs", median([r["roa"] for r in rows]), "%", "résultat net / actifs moyens"),
-                c("roe_stability", "Stabilité du ROE", stdev([r["roe"] for r in rows]), "écart", "écart-type des ROE annuels"),
+                c("roe_stability", "Stabilité du ROE", stdev([r["roe"] for r in rows]), "écart",
+                  "écart-type des ROE annuels"),
                 c("dilution", "Nombre d'actions", _share_change(ctx), "%/an", "variation annuelle du nombre d'actions")]
     roic = median([r["roic"] for r in rows])
     margins = [r["operating_margin"] for r in rows]
@@ -55,7 +57,8 @@ def quality(ctx):
               "médiane sur 3 ans du flux d'exploitation / résultat net"),
             c("accruals", "Bénéfice non encaissé", rows[-1]["accruals"] if rows else None, "%",
               "(résultat net − flux d'exploitation) / actif moyen, dernier exercice"),
-            c("margin_stability", "Stabilité de la marge", stdev(margins), "écart", "écart-type des marges opérationnelles"),
+            c("margin_stability", "Stabilité de la marge", stdev(margins), "écart",
+              "écart-type des marges opérationnelles"),
             c("dilution", "Nombre d'actions", _share_change(ctx), "%/an", "variation annuelle du nombre d'actions"),
             c("stock_pay", "Rémunération en actions", rows[-1]["sbc_share"] if rows else None, "%",
               "rémunération en actions / chiffre d'affaires")]
@@ -75,12 +78,13 @@ def growth(ctx):
     expected = change(second.get("avg"), first.get("yearAgoRevenue"))
     return [c("revenue_history", "Chiffre d'affaires, rythme annuel passé", history["revenue_cagr"], "%",
               "taux annuel composé sur les exercices disponibles"),
-            c("revenue_last", "Chiffre d'affaires, dernière publication", ctx.sign("revenue"), "%", "variation sur un an"),
+            c("revenue_last", "Chiffre d'affaires, dernière publication", ctx.sign("revenue"), "%",
+              "variation sur un an"),
             c("revenue_expected", "Chiffre d'affaires attendu, par an sur deux exercices",
               None if expected is None or expected <= -1 else (1 + expected) ** 0.5 - 1, "%",
               "consensus de l'exercice suivant / base publiée, taux annuel"),
-            c("eps_expected", "Bénéfice par action attendu, exercice suivant", (eps.get("+1y") or {}).get("growth"), "%",
-              "consensus de l'exercice suivant / exercice en cours − 1"),
+            c("eps_expected", "Bénéfice par action attendu, exercice suivant", (eps.get("+1y") or {}).get("growth"),
+              "%", "consensus de l'exercice suivant / exercice en cours − 1"),
             c("income_history", "Résultat net, rythme annuel passé", history["income_cagr"], "%", "taux annuel composé"),
             c("revisions", "Révision du consensus en 90 jours", ctx.revisions.get("+1y"), "%",
               "bénéfice attendu de l'exercice suivant / il y a 90 jours − 1")]
@@ -98,14 +102,15 @@ def valuation(ctx):
              "moyenne des scénarios pondérée par leurs probabilités / cours − 1"),
            c("pe_peers", "PER des pairs / PER du titre", (relative.get("pe_forward") or {}).get("ratio"), "x",
              "médiane des PER prévisionnels des pairs / PER prévisionnel du titre"),
-           c("own_percentile", "Place du PER dans son histoire", None if history is None else history["percentile"], "%",
-             "part des séances des 5 dernières années où le PER était plus bas")]
+           c("own_percentile", "Place du PER dans son histoire", None if history is None else history["percentile"],
+             "%", "part des séances des 5 dernières années où le PER était plus bas")]
     if v["kind"] in BALANCE_SHEET_KINDS:
         out.append(c("implied_roe", "ROE supposé par le cours − ROE actuel",
                      _minus(implied.get("roe"), implied.get("roe_start")), "pts", "ROE durable implicite − dernier ROE"))
         return out
     out.append(c("implied_return", "Rendement implicite − coût du capital",
-                 _minus(implied.get("return"), ctx.capital("wacc")), "pts", "taux qui égalise le scénario central au cours − CMPC"))
+                 _minus(implied.get("return"), ctx.capital("wacc")), "pts",
+                 "taux qui égalise le scénario central au cours − CMPC"))
     out.append(c("fcf_yield", "Rendement du flux disponible − taux sans risque", ctx.fcf_yield_gap(), "pts",
                  "(flux disponible après rémunération en actions, dernier exercice) / capitalisation − taux sans risque"))
     return out
@@ -117,14 +122,12 @@ def balance(ctx):
     rows, c, profile = ctx.profile["annual"], ctx.criterion("balance"), ctx.profile
     row = profile["balance"]["row"]
     if ctx.valuation["kind"] in BALANCE_SHEET_KINDS:
-        return [c("equity_assets_bank", "Fonds propres / total du bilan", ratio(row.get("equity"), row.get("assets")), "%",
-                  "dernier bilan"),
+        pace = cagr(rows[0]["equity"], rows[-1]["equity"], len(rows) - 1) if len(rows) >= 2 else None
+        return [c("equity_assets_bank", "Fonds propres / total du bilan", ratio(row.get("equity"), row.get("assets")),
+                  "%", "dernier bilan"),
                 c("capital_ratio", "Ratio de fonds propres réglementaire", None, "%", "non fourni par Yahoo"),
-                c("equity_growth", "Fonds propres, rythme annuel", cagr(rows[0]["equity"], rows[-1]["equity"], len(rows) - 1)
-                  if len(rows) >= 2 else None, "%", "taux annuel composé des fonds propres")]
-    ebitda = profile["ttm"].get("ebitda") or (ctx.ds.company.annual[-1].get("ebitda") if ctx.ds.company.annual else None)
-    debt = profile["balance"]["net_debt"]
-    return [c("net_debt", "Dette nette / EBITDA", ratio(debt, ebitda) if ebitda and ebitda > 0 else None, "x",
+                c("equity_growth", "Fonds propres, rythme annuel", pace, "%", "taux annuel composé des fonds propres")]
+    return [c("net_debt", "Dette nette / EBITDA", next((s["now"] for s in ctx.signs if s["id"] == "leverage"), None), "x",
               "(dette − trésorerie) / EBITDA sur douze mois"),
             c("coverage", "Couverture des intérêts", rows[-1]["coverage"] if rows else None, "x",
               "résultat opérationnel / charges d'intérêts, dernier exercice"),
@@ -140,10 +143,11 @@ def balance(ctx):
 
 def momentum(ctx):
     t, c = ctx.technical, ctx.criterion("momentum")
-    return [c("trend", "Tendance sur trois unités de temps (0 à 4)", mean([x["score"] for x in t["trends"]]), "",
+    return [c("trend", "Tendance sur trois échelles (0 à 4)", mean([x["score"] for x in t["trends"]]), "",
               "moyenne des scores journalier, hebdomadaire et mensuel"),
             c("momentum", "Momentum 12 mois sans le dernier", t["momentum_12_1"], "%", "rendement, dividendes compris"),
-            c("vs_market", "Contre l'indice sur un an", t["vs_market_1y"], "pts", "rendement du titre − rendement de l'indice"),
+            c("vs_market", "Contre l'indice sur un an", t["vs_market_1y"], "pts",
+              "rendement du titre − rendement de l'indice"),
             c("vs_sector", "Contre le secteur sur trois mois", t["vs_sector_3m"], "pts",
               "rendement du titre − rendement du fonds sectoriel"),
             c("gap_200", "Écart à la moyenne 200 séances", t["gap_200"], "%", "cours / moyenne − 1"),
@@ -160,7 +164,8 @@ def risk(ctx):
             c("beta", "Bêta retenu", ctx.beta, "", "voir le coût du capital"),
             c("drawdown", "Baisse maximale sur cinq ans", r["performance"].get(5, {}).get("max_drawdown"), "%",
               "depuis un plus haut de la période"),
-            c("shortfall", "Perte moyenne des 5 % pires séances", (r["var"] or {}).get("expected_shortfall"), "%", "sur cinq ans"),
+            c("shortfall", "Perte moyenne des 5 % pires séances", (r["var"] or {}).get("expected_shortfall"), "%",
+              "sur cinq ans"),
             c("reaction", "Réaction moyenne aux résultats", None if reactions is None else reactions["absolute"], "%",
               "valeur absolue de la variation du lendemain"),
             c("width", "Écart entre scénarios Bear et Bull", width, "%", "(Bull − Bear) / juste valeur centrale"),
@@ -169,7 +174,6 @@ def risk(ctx):
 
 
 def _log10(value):
-    from math import log10
     return log10(value) if value and value > 0 else None
 
 
@@ -198,10 +202,11 @@ class Context:
         return next((s["value"] for s in self.signs if s["id"] == ident), None)
 
     def fcf_yield_gap(self):
-        rows, shares = self.profile["annual"], self.profile["shares"][0]
-        if not rows or rows[-1]["fcf_after_sbc"] is None or not shares or self.ds.rate is None or self.ds.company.fx is None:
+        rows, shares, fx = self.profile["annual"], self.profile["shares"][0], self.ds.company.fx
+        flow = rows[-1]["fcf_after_sbc"] if rows else None
+        if flow is None or not shares or self.ds.rate is None or fx is None:
             return None
-        return rows[-1]["fcf_after_sbc"] * self.ds.company.fx / (shares * self.ds.price) - self.ds.rate["value"]
+        return flow * fx / (shares * self.ds.price) - self.ds.rate["value"]
 
 
 def evaluate(ctx):

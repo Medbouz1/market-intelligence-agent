@@ -35,7 +35,7 @@ def beta(ds, conf):
     elif sector is None:
         note = "pas de fonds sectoriel : bêta du titre seul"
     return {"raw": None if own is None else own["beta"], "blume": blume, "sector": sector, "used": found,
-            "weeks": 0 if own is None else own["weeks"], "r2": None if own is None else own["r2"], "note": note}
+            "weeks": 0 if own is None else own["weeks"], "note": note}
 
 
 def cost_of_debt(ds, rf, conf):
@@ -65,10 +65,8 @@ def cost_of_capital(ds, profile, cfg):
     debt = debt * ds.company.fx if debt is not None and ds.company.fx is not None else None
     weight = ratio(debt, debt + value) if debt is not None and value else 0.0
     weight = clamp(weight, 0.0, conf["debt_weight_max"])
-    return {"rf": rf, "beta": b, "erp": erp, "market_return": ds.rate["market_return"], "ke": ke,
-            "kd": kd, "kd_label": kd_label, "tax": tax, "debt_weight": weight, "wacc": (1 - weight) * ke + weight * kd * (1 - tax),
-            "formula": "prime de risque = rendement attendu du marché − taux sans risque ; Ke = taux sans risque + bêta × "
-                       "prime ; CMPC = (1 − d) × Ke + d × Kd × (1 − impôt)"}
+    return {"rf": rf, "beta": b, "erp": erp, "market_return": ds.rate["market_return"], "ke": ke, "kd": kd,
+            "kd_label": kd_label, "tax": tax, "debt_weight": weight, "wacc": (1 - weight) * ke + weight * kd * (1 - tax)}
 
 
 def peers_operating_margin(ds):

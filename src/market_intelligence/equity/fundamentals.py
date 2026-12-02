@@ -15,10 +15,8 @@ BALANCE_LAG = 45                          # a sheet more recent than the stateme
 
 
 def _average(rows, i, key):
-    if i == 0:
-        return None
-    return mean([rows[i - 1].get(key), rows[i].get(key)]) if len(known(
-        [rows[i - 1].get(key), rows[i].get(key)])) == 2 else None
+    pair = known([row.get(key) for row in rows[i - 1:i + 1]]) if i else []
+    return mean(pair) if len(pair) == 2 else None
 
 
 def capital(row):
@@ -67,37 +65,27 @@ def ratios(rows, per_year=1):
         revenue, profit, fcf = row.get("revenue"), row.get("net_income"), _free_cash(row)
         operating, tax, invested = row.get("operating_income"), tax_rate(row), _average_capital(rows, i)
         nopat = None if operating is None or tax is None else operating * (1 - tax)
-        ebitda = row.get("ebitda")
-        cash_return = -sum(known([row.get("buybacks"), row.get("dividends")])) if known(
-            [row.get("buybacks"), row.get("dividends")]) else None
+        ebitda, net_debt = row.get("ebitda"), _minus(row.get("debt"), row.get("cash"))
+        returned, earning = known([row.get("buybacks"), row.get("dividends")]), bool(profit and profit > 0)
         out.append({
             "end": row["end"], "revenue": revenue, "net_income": profit, "fcf": fcf,
             "revenue_growth": change(revenue, before.get("revenue")),
-            "income_growth": change(profit, before.get("net_income")),
             "gross_margin": ratio(row.get("gross_profit"), revenue), "operating_margin": ratio(operating, revenue),
-            "ebitda_margin": ratio(ebitda, revenue), "net_margin": ratio(profit, revenue),
-            "rnd_share": ratio(row.get("rnd"), revenue), "sbc_share": ratio(row.get("sbc"), revenue),
-            "capex_share": ratio(-row["capex"], revenue) if row.get("capex") is not None else None,
-            "tax_rate": tax, "eps": ratio(profit, row.get("shares_diluted") or row.get("shares")),
+            "net_margin": ratio(profit, revenue), "sbc_share": ratio(row.get("sbc"), revenue), "tax_rate": tax,
             "roe": _scaled(ratio(profit, _average(rows, i, "equity")), per_year),
             "roa": _scaled(ratio(profit, _average(rows, i, "assets")), per_year),
             "roic": _scaled(ratio(nopat, invested), per_year),
-            "fcf_margin": ratio(fcf, revenue), "fcf_after_sbc": _minus(fcf, row.get("sbc") or 0.0) if fcf is not None else None,
-            "fcf_to_income": ratio(fcf, profit) if profit and profit > 0 else None,
-            "ocf_to_income": ratio(row.get("ocf"), profit) if profit and profit > 0 else None,
+            "fcf_after_sbc": _minus(fcf, row.get("sbc") or 0.0), "fcf_to_income": ratio(fcf, profit) if earning else None,
+            "ocf_to_income": ratio(row.get("ocf"), profit) if earning else None,
             "accruals": ratio(_minus(profit, row.get("ocf")), _average(rows, i, "assets")),
             "dso": _days(row.get("receivables"), revenue, per_year),
             "dio": _days(row.get("inventory"), row.get("cost_of_revenue"), per_year),
-            "dpo": _days(row.get("payables"), row.get("cost_of_revenue"), per_year),
-            "current_ratio": ratio(row.get("current_assets"), row.get("current_liabilities")),
-            "net_debt": _minus(row.get("debt"), row.get("cash")),
-            "net_debt_to_ebitda": ratio(_minus(row.get("debt"), row.get("cash")), _scaled(ebitda, per_year))
-            if ebitda and ebitda > 0 else None,
-            "debt_to_equity": ratio(row.get("debt"), row.get("equity")) if (row.get("equity") or 0) > 0 else None,
+            "net_debt": net_debt,
+            "net_debt_to_ebitda": ratio(net_debt, _scaled(ebitda, per_year)) if ebitda and ebitda > 0 else None,
             "coverage": ratio(operating, row.get("interest_expense")) if (row.get("interest_expense") or 0) > 0 else None,
             "equity_to_assets": ratio(row.get("equity"), row.get("assets")),
-            "payout": ratio(-row["dividends"], profit) if row.get("dividends") is not None and profit and profit > 0 else None,
-            "cash_returned_to_fcf": ratio(cash_return, fcf) if fcf and fcf > 0 else None,
+            "payout": ratio(-row["dividends"], profit) if row.get("dividends") is not None and earning else None,
+            "cash_returned_to_fcf": ratio(-sum(returned), fcf) if returned and fcf and fcf > 0 else None,
             "shares": row.get("shares"), "equity": row.get("equity")})
     return out
 
@@ -207,7 +195,7 @@ def history(company):
             "revenue_cagr": cagr(first.get("revenue"), last.get("revenue"), years) if years > 0 else None,
             "income_cagr": cagr(first.get("net_income"), last.get("net_income"), years) if years > 0 else None,
             "operating_margins": known([row["operating_margin"] for row in table]),
-            "roic_median": median([row["roic"] for row in table]), "roe_median": median([row["roe"] for row in table]),
+            "roic_median": median([row["roic"] for row in table]),
             "tax_median": median([row["tax_rate"] for row in table][-3:])}
 
 
@@ -235,4 +223,4 @@ def profile(company):
             if reporting_months(company) == 3 else [], "history": history(company), "ttm": trailing(company),
             "derived_quarter": derived_quarter(company), "balance": balance(company),
             "operating_margin": operating_margin(company), "shares": share_count(company),
-            "fiscal_years": fiscal_years(company), "reporting_months": reporting_months(company)}
+            "fiscal_years": fiscal_years(company)}

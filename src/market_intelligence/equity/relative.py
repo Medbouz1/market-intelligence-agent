@@ -49,7 +49,7 @@ def multiples(company, cfg, *, price=None, forward_eps=None):
             "ev_sales": _positive(ratio(ev, revenue), conf["max_multiple"]),
             "price_book": _positive(ratio(quoted, book), conf["max_multiple"]),
             "operating_margin": sheet.get("operatingMargins"), "roe": sheet.get("returnOnEquity"),
-            "revenue_growth": sheet.get("revenueGrowth"), "dividend_yield": sheet.get("dividendYield")}
+            "revenue_growth": sheet.get("revenueGrowth")}
 
 
 # --- own history -------------------------------------------------------------------------------------------
@@ -94,8 +94,10 @@ def own_history(ds, cfg):
     """Price over trailing earnings since they are known, and its place today; None under a year of history."""
     conf = settings(cfg)["relative"]
     label, points = "bénéfices trimestriels publiés (ajustés, Yahoo)", _reported(ds)
+    timing = "Chaque résultat compte à partir du lendemain de sa publication."
     if not _coherent(points, ds, conf):
         label, points = "résultats annuels publiés", _annual(ds, cfg)
+        timing = "Chaque exercice compte " + str(settings(cfg)["annual_lag_days"]) + " jours après sa clôture (délai supposé)."
         if not _coherent(points, ds, conf):
             return None
     days, series = [day for day, _ in points], []
@@ -108,10 +110,9 @@ def own_history(ds, cfg):
     if len(values) < conf["own_min_sessions"] or not series or series[-1][0] != ds.price_date:
         return None
     current = series[-1][1]
-    return {"label": label, "series": series, "current": current, "median": median(values),
-            "p25": quantile(values, 0.25), "p75": quantile(values, 0.75), "low": min(values), "high": max(values),
-            "percentile": percentile_of(values, current), "sessions": len(values), "start": max(start, series[0][0]),
-            "eps": points[-1][1]}
+    return {"label": label, "timing": timing, "series": series, "current": current, "median": median(values),
+            "p25": quantile(values, 0.25), "p75": quantile(values, 0.75), "percentile": percentile_of(values, current),
+            "start": max(start, series[0][0])}
 
 
 # --- value ---------------------------------------------------------------------------------------------------
@@ -186,7 +187,7 @@ def at_price(found, price, conf):
     return {name: base * s["earnings_factor"] * s["multiple_factor"] for name, s in found["scenarios"].items()}
 
 
-def build(ds, profile, kind, loss_making, cfg):
+def build(ds, kind, loss_making, cfg):
     """Relative value of each scenario, with every multiple that entered it; {"reason"} when none can be used."""
     conf, eps = settings(cfg)["relative"], eps_consensus(ds)
     own = multiples(ds.company, cfg, price=ds.price, forward_eps=(eps.get("+1y") or {}).get("avg"))
@@ -196,8 +197,9 @@ def build(ds, profile, kind, loss_making, cfg):
     parts = _against_peers(names_for(kind, loss_making), own, peers, net_debt, conf)
     if history:
         found = history["median"] / history["current"]
-        parts.append({"multiple": "pe_own", "label": LABELS["pe_own"] + " (médiane sur " + str(conf["own_years"])
-                      + " ans)", "own": history["current"], "reference": history["median"], "ratio": found,
+        since = " (médiane depuis " + history["start"][5:7] + "/" + history["start"][:4] + ")"
+        parts.append({"multiple": "pe_own", "label": LABELS["pe_own"] + since, "own": history["current"],
+                      "reference": history["median"], "ratio": found,
                       "bounded": clamp(found, 1 / conf["ratio_cap"], conf["ratio_cap"])})
     out = {"own": own, "peers": peers, "history": history, "parts": parts, "weight": conf["gap_weight"],
            "price": ds.price, "net_debt": net_debt}

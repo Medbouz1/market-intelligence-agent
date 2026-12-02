@@ -13,17 +13,16 @@ from .universe import BALANCE_SHEET_KINDS, settings
 YES, NO, UNKNOWN = "oui", "non", "inconnu"
 
 
-def _sign(ident, label, rule, now, before, value, threshold, worse_below=True):
-    """A sign: on when ``value`` is at or beyond the threshold, on the bad side."""
+def _sign(ident, label, rule, now, before, value, threshold, worse_below=True, counts=True):
+    """A sign: on when ``value`` is at or beyond the threshold, on the bad side. ``counts``: False at a harmless level."""
     state = UNKNOWN
     if value is not None:
-        state = YES if (value <= threshold if worse_below else value >= threshold) else NO
-    return {"id": ident, "label": label, "rule": rule, "now": now, "before": before, "value": value,
-            "threshold": threshold, "state": state}
+        state = YES if counts and (value <= threshold if worse_below else value >= threshold) else NO
+    return {"id": ident, "label": label, "rule": rule, "now": now, "before": before, "value": value, "state": state}
 
 
-def _latest_pair(ds, profile):
-    """(latest period, the same one a year before) of the quarterly table, else of the annual one; with periods a year."""
+def _latest_pair(ds):
+    """(latest period, the same one a year before, periods a year) of the quarterly table, else of the annual one."""
     quarters = [row for row in ds.company.quarterly if row.get("revenue") is not None]
     if quarters and fu.reporting_months(ds.company) == 3:
         before = fu.year_before(quarters, quarters[-1])
@@ -36,7 +35,7 @@ def _latest_pair(ds, profile):
 
 def revenue(ds, profile, conf):
     """Latest growth of revenue, the sheet when it knows a more recent quarter."""
-    last, before, _ = _latest_pair(ds, profile)
+    last, before, _ = _latest_pair(ds)
     found, derived = change(last.get("revenue"), before.get("revenue")), ds.company.sheet.get("revenueGrowth")
     if profile["ttm"]["basis"] == "sheet" and derived is not None:
         found = derived
@@ -61,10 +60,10 @@ def conversion(ds, profile, conf):
     rows = [r["ocf_to_income"] for r in profile["annual"]]
     now = ratio(ocf, income) if income and income > 0 else rows[-1] if rows else None
     usual = median(rows)
-    value = None if now is None or usual is None else now - usual if now < conf["conversion_level"] else 0.0
+    value = None if now is None or usual is None else now - usual
     return _sign("conversion", "Bénéfice moins bien encaissé", "flux d'exploitation / résultat net : sous "
                  + str(conf["conversion_level"]).replace(".", ",") + " et sous la médiane du titre",
-                 now, usual, value, conf["conversion_drop"])
+                 now, usual, value, conf["conversion_drop"], counts=value is not None and now < conf["conversion_level"])
 
 
 def _days(pair, balance, flow):
@@ -75,13 +74,13 @@ def _days(pair, balance, flow):
 
 
 def receivables(ds, profile, conf):
-    now, then = _days(_latest_pair(ds, profile), "receivables", "revenue")
+    now, then = _days(_latest_pair(ds), "receivables", "revenue")
     return _sign("receivables", "Créances qui s'allongent", "délai de paiement des clients sur un an",
                  now, then, change(now, then), conf["receivables"], worse_below=False)
 
 
 def inventory(ds, profile, conf):
-    now, then = _days(_latest_pair(ds, profile), "inventory", "cost_of_revenue")
+    now, then = _days(_latest_pair(ds), "inventory", "cost_of_revenue")
     return _sign("inventory", "Stocks qui s'accumulent", "délai d'écoulement des stocks sur un an",
                  now, then, change(now, then), conf["inventory"], worse_below=False)
 
@@ -93,10 +92,10 @@ def leverage(ds, profile, conf):
     now = ratio(debt, ebitda) if ebitda and ebitda > 0 and debt is not None else None
     before = rows[-1]["net_debt_to_ebitda"] if rows and profile["balance"]["end"] != rows[-1]["end"] else (
         rows[-2]["net_debt_to_ebitda"] if len(rows) >= 2 else None)
-    value = None if now is None or before is None else now - before if now > conf["leverage_level"] else 0.0
+    value = None if now is None or before is None else now - before
     return _sign("leverage", "Dette nette qui monte", "dette nette / EBITDA : au-dessus de "
                  + str(conf["leverage_level"]).replace(".", ",") + " et en hausse", now, before, value,
-                 conf["leverage_rise"], worse_below=False)
+                 conf["leverage_rise"], worse_below=False, counts=value is not None and now > conf["leverage_level"])
 
 
 def dilution(ds, profile, conf):

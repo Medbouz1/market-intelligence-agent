@@ -7,22 +7,21 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime
 
 from .. import __version__
 from . import METHOD_VERSION, backtest, capm, checks, events, rating, scores, signals, technical
 from . import fundamentals as fu
 from . import returns as rt
 from . import valuation as va
-from .dataset import fiscal_label
 from .forecast import eps_consensus
 from .universe import KIND_LABELS, settings
 
 REPORT_VERSION = "equity-report-1"
 YEARS = (1, 3, 5, 10)
-_IDENTITY = ("longName", "fullExchangeName", "sector", "industry", "country", "currency", "financialCurrency", "website",
-             "longBusinessSummary", "shortPercentOfFloat", "heldPercentInsiders")
-_NOT_METHOD = ("output_dir", "raw_dir", "history_dir", "ledger_dir", "ai_calls_dir", "max_minutes", "yahoo", "prose")
+_IDENTITY = ("fullExchangeName", "sector", "industry", "country", "financialCurrency", "website", "longBusinessSummary")
+_NOT_METHOD = ("output_dir", "raw_dir", "history_dir", "ledger_dir", "ai_calls_dir", "max_minutes", "yahoo")
+_PEER = ("market_value", "pe_forward", "pe_trailing", "ev_ebitda", "ev_sales", "price_book", "operating_margin", "roe",
+         "revenue_growth")
 
 
 def parameters_hash(cfg):
@@ -36,33 +35,24 @@ def parameters_hash(cfg):
 def risk_block(ds):
     """Performance and risk of the share, its benchmark and its sector fund over several years."""
     own, riskfree = rt.series(ds.company.prices), ds.rate["value"] if ds.rate else 0.0
-    others = [("benchmark", ds.benchmark), ("sector", ds.sector_etf)]
-    out = {"performance": {y: rt.performance(own, y, riskfree) for y in YEARS},
-           "var": rt.value_at_risk(own), "var99": rt.value_at_risk(own, level=0.99),
-           "distribution": rt.distribution(own),
+
+    def performance(points):
+        return {y: row for y in YEARS if (row := rt.performance(points, y, riskfree))}
+    out = {"performance": performance(own), "var": rt.value_at_risk(own), "var99": rt.value_at_risk(own, level=0.99),
            "episodes": rt.drawdown_episodes([(r["date"], r["close"]) for r in ds.company.prices], -0.25)}
-    out["performance"] = {y: row for y, row in out["performance"].items() if row}
-    for name, company in others:
-        if company is None:
-            continue
-        points = rt.series(company.prices)
-        out[name] = {"performance": {y: row for y in YEARS if (row := rt.performance(points, y, riskfree))},
-                     "correlation": rt.weekly_correlation(own, points)}
+    for name, company in (("benchmark", ds.benchmark), ("sector", ds.sector_etf)):
+        if company is not None:
+            points = rt.series(company.prices)
+            out[name] = {"performance": performance(points), "correlation": rt.weekly_correlation(own, points)}
     return out
 
 
 def peer_rows(ds, valuation):
     """Table of the peers: multiples, growth and margins, the company first."""
-    rows = [{"ticker": ds.company.ticker, "name": ds.company.name, "own": True} | _peer_view(valuation["relative"]["own"])] \
-        if valuation["relative"].get("own") else []
-    for peer in valuation["relative"].get("peers") or []:
-        rows.append({"ticker": peer["ticker"], "name": peer["name"], "own": False} | _peer_view(peer))
-    return rows
-
-
-def _peer_view(row):
-    return {key: row.get(key) for key in ("market_value", "pe_forward", "pe_trailing", "ev_ebitda", "ev_sales", "price_book",
-                                          "operating_margin", "roe", "revenue_growth", "dividend_yield")}
+    relative = valuation["relative"]
+    rows = [relative["own"] | {"ticker": ds.company.ticker, "name": ds.company.name}] if relative.get("own") else []
+    return [{"ticker": row["ticker"], "name": row["name"], "own": i == 0} | {key: row[key] for key in _PEER}
+            for i, row in enumerate(rows + (relative.get("peers") or []))]
 
 
 def chart_block(ds, valuation):
@@ -81,21 +71,16 @@ def chart_block(ds, valuation):
             "pe": [list(p) for p in rt.weekly(history["series"])] if history else []}
 
 
-def _dividends(ds):
-    """Dividends of the last twelve months and the yield on the last close."""
-    last = [d for d in ds.dividends if rt.add_year(d["date"], 1) > ds.price_date]
-    total = sum(d["value"] for d in last)
-    return {"last_12m": total, "yield": total / ds.price if ds.price else None, "count": len(last)}
+def dividend_yield(ds):
+    """Dividends of the last twelve months over the last close."""
+    return sum(d["value"] for d in ds.dividends if rt.add_year(d["date"], 1) > ds.price_date) / ds.price
 
 
 def _strip(valuation):
     """Valuation as stored: without the daily series of the earnings multiple (the chart holds the weekly one)."""
-    out = dict(valuation)
-    relative = dict(out["relative"])
-    if relative.get("history"):
-        relative["history"] = {key: value for key, value in relative["history"].items() if key != "series"}
-    out["relative"] = relative
-    return out
+    history = valuation["relative"].get("history")
+    kept = {key: value for key, value in history.items() if key != "series"} if history else None
+    return valuation | {"relative": valuation["relative"] | {"history": kept}}
 
 
 # --- the study ------------------------------------------------------------------------------------------------
@@ -112,14 +97,13 @@ def analyse(ds, cfg, entries=()):
     marks = scores.evaluate(ctx)
     conf = settings(cfg)["rating"]
     before = rating.previous_rating(entries, ds.company.ticker, ds.price_date, conf)
-    facts = {"valuation": valuation, "scores": marks, "signs": signs, "technical": tech, "price": ds.price, "checks": found,
-             "blocking": checks.blocking(found), "eps": eps, "operating_margin": profile["operating_margin"][0],
-             "deterioration_max": conf["deterioration_max"]}
+    facts = {"valuation": valuation, "scores": marks, "signs": signs, "technical": tech, "price": ds.price,
+             "checks": found, "blocking": checks.blocking(found), "eps": eps,
+             "operating_margin": profile["operating_margin"][0], "deterioration_max": conf["deterioration_max"]}
     decision = rating.decide(facts, cfg, before)
     if decision["rating"] != rating.NOT_RATED:
         decision["confidence"] = rating.confidence(facts, decision, cfg)
         decision["invalidation"] = rating.invalidation(facts)
-    decision["horizon"] = "douze mois"
     return {"report_version": REPORT_VERSION, "method": METHOD_VERSION, "code_version": __version__,
             "parameters": parameters_hash(cfg), "ticker": ds.company.ticker, "name": ds.company.name,
             "asof": ds.asof.isoformat(), "mode": ds.mode, "region": ds.region,
@@ -127,11 +111,10 @@ def analyse(ds, cfg, entries=()):
             "price": {"value": ds.price, "date": ds.price_date, "time": ds.price_time.isoformat(),
                       "currency": ds.company.currency},
             "identity": {key: ds.company.sheet.get(key) for key in _IDENTITY},
-            "fiscal": {"last": profile["fiscal_years"][0], "current": profile["fiscal_years"][1],
-                       "label": fiscal_label(profile["fiscal_years"][0]) if profile["fiscal_years"][0] else None,
-                       "reporting_months": profile["reporting_months"]},
-            "checks": found, "missing": ds.missing, "fundamentals": profile, "dividends": _dividends(ds), "signs": signs,
-            "valuation": _strip(valuation), "peers": {"origin": ds.peers_origin, "rows": peer_rows(ds, valuation)},
+            "fiscal": {"last": profile["fiscal_years"][0], "current": profile["fiscal_years"][1]},
+            "checks": found, "missing": ds.missing, "fundamentals": profile, "dividend_yield": dividend_yield(ds),
+            "signs": signs, "valuation": _strip(valuation),
+            "peers": {"origin": ds.peers_origin, "rows": peer_rows(ds, valuation)},
             "consensus": {"eps": eps, "revisions": revisions, "recommendations": events.recommendations(ds),
                           "targets": _targets(ds)},
             "technical": tech, "risk": risk, "events": {"reactions": moves, "summary": events.summary(moves),
@@ -144,9 +127,9 @@ def analyse(ds, cfg, entries=()):
 
 def _targets(ds):
     """Analysts' price targets of the sheet: printed as information, never used."""
-    sheet = ds.company.sheet
-    return {"mean": sheet.get("targetMeanPrice"), "low": sheet.get("targetLowPrice"), "high": sheet.get("targetHighPrice"),
-            "count": sheet.get("numberOfAnalystOpinions")}
+    sheet, scale = ds.company.sheet, ds.company.scale
+    found = {"low": sheet.get("targetLowPrice"), "mean": sheet.get("targetMeanPrice"), "high": sheet.get("targetHighPrice")}
+    return {key: None if value is None else value * scale for key, value in found.items()}
 
 
 def ledger_entry(report, now):
@@ -162,11 +145,4 @@ def ledger_entry(report, now):
             "required_return": decision["required_return"], "buy_below": decision["levels"]["buy_below"],
             "sell_above": decision["levels"]["sell_above"], "benchmark": report["benchmark"]["ticker"],
             "sector_etf": (report["sector_etf"] or {}).get("ticker"), "method": report["method"],
-            "parameters": report["parameters"], "recorded_at": now.isoformat(timespec="seconds"),
-            "horizon": decision["horizon"]}
-
-
-def produced(report, now):
-    """Stamp of the production of the report."""
-    return report | {"produced_at": now.isoformat(timespec="seconds"),
-                     "delay_days": (now.date() - datetime.fromisoformat(report["price"]["time"]).date()).days}
+            "parameters": report["parameters"], "recorded_at": now.isoformat(timespec="seconds"), "horizon": "douze mois"}

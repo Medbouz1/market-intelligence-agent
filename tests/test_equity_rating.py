@@ -72,10 +72,10 @@ class DecisionTests(unittest.TestCase):
             self.assertEqual([l["id"] for l in found["lines"] if l["decisive"]], [gate])
             self.assertTrue(next(l for l in found["lines"] if l["id"] == gate)["reasons"])
 
-    def test_unknown_signs_close_nothing_but_are_listed(self):
+    def test_unknown_signs_close_nothing_and_are_not_counted(self):
         found = decide(price=85.0, unknown=5)
         self.assertEqual(found["rating"], rating.BUY)
-        self.assertEqual(len(next(l for l in found["lines"] if l["id"] == "deterioration")["unknown"]), 5)
+        self.assertEqual(next(l for l in found["lines"] if l["id"] == "deterioration")["values"]["known"], 0)
 
     def test_a_sell_on_price_needs_a_confirmation(self):
         found = decide(price=130.0)
@@ -213,7 +213,6 @@ class ScoreTests(unittest.TestCase):
         found = scores.total("growth", part)
         self.assertAlmostEqual(found["score"], 5.0)
         self.assertAlmostEqual(found["coverage"], 1.0 / 2.5)
-        self.assertEqual(found["missing"], ["b"])
 
     def test_no_criterion_at_all_gives_no_score(self):
         self.assertIsNone(scores.total("growth", [])["score"])
@@ -330,7 +329,7 @@ class LedgerTests(unittest.TestCase):
         self.assertFalse(ledger.outcome(entry(day=day, rated="SELL"), tables.get, own[-1]["date"])["1m"]["right"])
         self.assertIsNone(ledger.outcome(entry(day=day, rated="HOLD"), tables.get, own[-1]["date"])["1m"]["right"])
         board = ledger.scoreboard([entry(day=day, id="x")], tables.get, own[-1]["date"])
-        self.assertEqual(board["table"]["BUY 1m"]["count"], 1)
+        self.assertEqual((board["BUY 1m"]["count"], board["BUY 1m"]["right"]), (1, 1.0))
 
 
 class EventTests(unittest.TestCase):
@@ -357,7 +356,9 @@ class EventTests(unittest.TestCase):
     def test_next_announcement_and_summary(self):
         ds = dataset(earnings=[{"at": "2030-02-05T16:00:00-05:00", "estimate": 1.0, "reported": None, "surprise_pct": None}])
         self.assertEqual(events.next_announcement(ds), {"date": "2030-02-05", "confirmed": False})
-        self.assertIsNone(events.summary([]))
+        found = [{"reaction": r, "drift": 0.0, "surprise": r} for r in (0.02, -0.04, 0.06, 0.08)]
+        self.assertAlmostEqual(events.summary(found)["absolute"], 0.05)
+        self.assertIsNone(events.summary(found[:3]))                          # too few to average
         self.assertIsNone(events.next_announcement(dataset()))
 
     def test_revisions(self):

@@ -1,4 +1,4 @@
-"""Vector charts of the report: lines on dates, columns, horizontal ranges. Palette and helpers of the newsletter.
+"""Vector charts of the report: lines on dates, columns, horizontal ranges, with the palette of the newsletter.
 
 One axis per chart. Series colours follow the entity (company blue, then amber, teal); green and red are kept for a sign.
 """
@@ -8,6 +8,7 @@ from datetime import date
 
 from reportlab.lib import colors
 from reportlab.lib.units import mm
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import Flowable
 
 from ..fmt import number
@@ -17,6 +18,11 @@ from ..pdf_charts import LINE_W, label, nice_ticks
 SERIES = (ACCENT, H("#d97706"), H("#0f9b8e"))       # checked with a colour-vision validator on white
 WASH = mix(ACCENT, 0.12)
 _MONTHS = ("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
+
+
+def _ticks(values):
+    low, high = min(values), max(values)
+    return nice_ticks(low, high if high > low else low + 1)
 
 
 def _places(values):
@@ -45,13 +51,13 @@ class Chart(Flowable):
             c.rect(x, self.h - 6.9 * mm, 3 * mm, 1.8 * mm, stroke=0, fill=1)
             x += 4 * mm + label(c, f, x + 4 * mm, self.h - 6.8 * mm, name, f.regular, 6.6, INK2, self.w - x) + 3 * mm
 
-    def grid(self, values, y_of, left, right, suffix=""):
+    def grid(self, values, y_of, left, right):
         c, f = self.canv, self.f
         c.setLineWidth(0.4)
         for value in values:
             c.setStrokeColor(GRID)
             c.line(left, y_of(value), right, y_of(value))
-            label(c, f, left - 1.4 * mm, y_of(value) - 2, number(value, _places(values)) + suffix, f.regular, 6.2, MUTED,
+            label(c, f, left - 1.4 * mm, y_of(value) - 2, number(value, _places(values)), f.regular, 6.2, MUTED,
                   left - 1.5 * mm, "right")
 
 
@@ -61,18 +67,17 @@ class LineChart(Chart):
 
     RIGHT = 24 * mm
 
-    def __init__(self, title, series, width, height, fonts, *, unit="", band=None, lines=(), suffix="", area=False, decimals=None):
+    def __init__(self, title, series, width, height, fonts, *, unit="", band=None, lines=(), area=False, decimals=None):
         series = [s for s in series if s[1]]
         super().__init__(title, width, height, fonts, unit, [(n, c) for n, _, c in series] if len(series) > 1 else [])
-        self.series, self.band, self.lines, self.suffix, self.area = series, band, list(lines), suffix, area
-        self.decimals = decimals
+        self.series, self.band, self.lines, self.area, self.decimals = series, band, list(lines), area, decimals
 
     def draw(self):
         c = self.canv
         self.head()
         left, right, base, top = 10 * mm, self.w - self.RIGHT, 5 * mm, self.h - self.HEAD - 1 * mm
         values = [v for _, p, _ in self.series for _, v in p] + [v for v, _, _ in self.lines] + list(self.band or ())
-        grid = nice_ticks(min(values), max(values))
+        grid = _ticks(values)
         low, high = grid[0], grid[-1]
         days = [date.fromisoformat(d).toordinal() for _, p, _ in self.series for d, _ in (p[0], p[-1])]
         first, last = min(days), max(days)
@@ -85,7 +90,7 @@ class LineChart(Chart):
         if self.band:
             c.setFillColor(WASH)
             c.rect(left, y_of(self.band[0]), right - left, y_of(self.band[1]) - y_of(self.band[0]), stroke=0, fill=1)
-        self.grid(grid, y_of, left, right, self.suffix)
+        self.grid(grid, y_of, left, right)
         self._dates(first, last, left, right, base)
         for value, _name, color in self.lines:
             c.setStrokeColor(color)
@@ -133,8 +138,8 @@ class LineChart(Chart):
         found = [(y_of(v), name, color) for v, name, color in self.lines]
         for _name, points, color in self.series:
             value = points[-1][1]
-            places = self.decimals if self.decimals is not None else 0 if abs(value) >= 1000 else 2 if abs(value) < 10 else 1
-            found.append((y_of(value), number(value, places) + self.suffix, color))
+            places = self.decimals if self.decimals is not None else 0 if abs(value) >= 1000 else 1
+            found.append((y_of(value), number(value, places), color))
         place = base - 8
         for y, text, color in sorted(found, key=lambda item: item[0]):
             place = max(place + 7.4, y - 2)
@@ -144,25 +149,25 @@ class LineChart(Chart):
 
 
 class ColumnChart(Chart):
-    """``groups`` = [(label, [value or None per series])]; the last ``faded`` categories (estimates) are lighter; values on
-    the caps when there is one series; ``signed``: green above zero, red below."""
+    """``groups`` = [(label, [value or None per series])]; the last ``faded`` categories (estimates) are lighter; values
+    on the caps when there is one series; ``signed``: green above zero, red below."""
 
-    def __init__(self, title, groups, width, height, fonts, *, unit="", names=("",), faded=0, suffix="", decimals=1, signed=False):
+    def __init__(self, title, groups, width, height, fonts, *, unit="", names=("",), faded=0, signed=False):
         super().__init__(title, width, height, fonts, unit,
                          [(name, SERIES[i]) for i, name in enumerate(names)] if len(names) > 1 else [])
-        self.groups, self.faded, self.suffix, self.decimals, self.signed = groups, faded, suffix, decimals, signed
+        self.groups, self.faded, self.signed = groups, faded, signed
 
     def draw(self):
         c, f = self.canv, self.f
         self.head()
         values = [v for _, row in self.groups for v in row if v is not None] + [0.0]
-        grid = nice_ticks(min(values), max(values))
+        grid = _ticks(values)
         low, high = grid[0], grid[-1]
         left, right, base, top = 9 * mm, self.w, 5 * mm, self.h - self.HEAD - 3 * mm
 
         def y_of(value):
             return base + (value - low) / (high - low) * (top - base)
-        self.grid(grid, y_of, left, right, self.suffix)
+        self.grid(grid, y_of, left, right)
         slot = (right - left) / len(self.groups)
         for i, (name, row) in enumerate(self.groups):
             bar = min(8 * mm, slot * 0.64 / len(row))
@@ -174,8 +179,8 @@ class ColumnChart(Chart):
                 c.setFillColor(mix(color, 0.45) if i >= len(self.groups) - self.faded else color)
                 c.rect(x, min(y, zero), bar - 0.6 * mm, max(abs(y - zero), 0.5), stroke=0, fill=1)
                 if len(row) == 1:
-                    label(c, f, x + bar / 2, y + 1 * mm if value >= 0 else y - 2.8 * mm, number(value, self.decimals, self.signed)
-                          + self.suffix, f.semibold, 6.2, INK, slot, "centre")
+                    label(c, f, x + bar / 2, y + 1 * mm if value >= 0 else y - 2.8 * mm, number(value, 1, self.signed),
+                          f.semibold, 6.2, INK, slot, "centre")
             label(c, f, left + (i + 0.5) * slot, 1.2 * mm, name, f.regular, 6.2, MUTED, slot - 1, "centre")
         c.setStrokeColor(AXIS)
         c.setLineWidth(0.6)
@@ -183,7 +188,7 @@ class ColumnChart(Chart):
 
 
 class RangeChart(Chart):
-    """Horizontal ranges on one axis: ``rows`` = [(label, low, middle or None, high, colour)], the price as a vertical line."""
+    """Horizontal ranges on one axis: ``rows`` = [(label, low, middle or None, high, colour)], the price as a line."""
 
     ROW, LABEL = 7 * mm, 56 * mm
 
@@ -205,6 +210,10 @@ class RangeChart(Chart):
             c.setStrokeColor(GRID)
             c.line(x_of(tick), base, x_of(tick), top)
             label(c, f, x_of(tick), 2 * mm, number(tick, _places(grid)), f.regular, 6.2, MUTED, align="centre")
+        c.setStrokeColor(INK)
+        c.setLineWidth(0.9)
+        c.line(x_of(self.price), base, x_of(self.price), top + 1 * mm)
+        label(c, f, x_of(self.price), top + 1.8 * mm, self.price_label, f.semibold, 6.8, INK, align="centre")
         for i, (name, low, middle, high, color) in enumerate(self.rows):
             y = top - (i + 0.5) * self.ROW
             label(c, f, 0, y - 2.2, name, f.regular, 7.2, INK, left - 12 * mm)
@@ -214,8 +223,8 @@ class RangeChart(Chart):
                 c.setFillColor(colors.white)
                 c.rect(x_of(middle) - 0.5 * mm, y - 1.6 * mm, 1 * mm, 3.2 * mm, stroke=0, fill=1)
             for value, x, side in ((low, x_of(low) - 1 * mm, "right"), (high, x_of(high) + 1 * mm, "left")):
-                label(c, f, x, y - 2.1, number(value, 0 if high >= 50 else 1), f.regular, 6.4, INK2, align=side)
-        c.setStrokeColor(INK)
-        c.setLineWidth(0.9)
-        c.line(x_of(self.price), base, x_of(self.price), top + 1 * mm)
-        label(c, f, x_of(self.price), top + 1.8 * mm, self.price_label, f.semibold, 6.8, INK, align="centre")
+                text = number(value, 0 if high >= 50 else 1)
+                width = stringWidth(text, f.regular, 6.4)
+                c.setFillColor(colors.white)                           # the price line stays behind the figure
+                c.rect(x - (width if side == "right" else 0) - 1, y - 3, width + 2, 7, stroke=0, fill=1)
+                label(c, f, x, y - 2.1, text, f.regular, 6.4, INK2, align=side)

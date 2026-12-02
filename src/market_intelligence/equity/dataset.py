@@ -216,11 +216,6 @@ def fiscal_years(company):
     return last, add_year(last)
 
 
-def fiscal_label(day):
-    """« exercice clos en 01/2026 »: no assumption on how the company numbers its years."""
-    return day[5:7] + "/" + day[:4]
-
-
 def reporting_months(company):
     """Months between two reports of the quarterly table: 3 (quarters), 6 (half-years) or None."""
     ends = [row["end"] for row in company.quarterly if row.get("revenue") is not None]

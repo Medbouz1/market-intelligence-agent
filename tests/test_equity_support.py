@@ -49,13 +49,13 @@ def year_row(end, revenue, margin=0.20, tax=0.25, **more):
     operating = revenue * margin
     income = operating * (1 - tax)
     row = {"end": end, "revenue": revenue, "cost_of_revenue": revenue * 0.5, "gross_profit": revenue * 0.5,
-           "operating_income": operating, "ebit": operating, "ebitda": operating + revenue * 0.04,
-           "depreciation": revenue * 0.04, "interest_expense": 0.0, "tax_rate": tax, "pretax": operating,
+           "operating_income": operating, "ebitda": operating + revenue * 0.04, "interest_expense": 0.0,
+           "tax_rate": tax, "pretax": operating,
            "net_income": income, "shares_diluted": 100.0, "assets": revenue, "current_assets": revenue * 0.4,
            "current_liabilities": revenue * 0.2, "inventory": revenue * 0.1, "receivables": revenue * 0.1,
-           "payables": revenue * 0.05, "cash": revenue * 0.1, "debt": revenue * 0.1, "equity": revenue * 0.5,
+           "cash": revenue * 0.1, "debt": revenue * 0.1, "equity": revenue * 0.5,
            "shares": 100.0, "ocf": income + revenue * 0.04, "capex": -revenue * 0.06, "fcf": income - revenue * 0.02,
-           "sbc": 0.0, "da": revenue * 0.04, "buybacks": 0.0, "dividends": -income * 0.2}
+           "sbc": 0.0, "buybacks": 0.0, "dividends": -income * 0.2}
     return row | more
 
 
@@ -65,12 +65,12 @@ def years(revenues, first=2025, **more):
 
 
 def sheet(**more):
-    base = {"symbol": "TEST", "longName": "Société Test SA", "quoteType": "EQUITY", "exchange": "NMS",
+    base = {"symbol": "TEST", "longName": "Société Test SA", "quoteType": "EQUITY",
             "fullExchangeName": "NasdaqGS", "exchangeTimezoneName": "America/New_York", "currency": "USD",
             "financialCurrency": "USD", "sector": "Industrials", "sectorKey": "industrials",
             "industry": "Specialty Industrial Machinery", "industryKey": "specialty-industrial-machinery",
             "country": "United States", "sharesOutstanding": 100.0, "impliedSharesOutstanding": 100.0,
-            "marketCap": 10_000.0, "currentPrice": 100.0, "numberOfAnalystOpinions": 12.0}
+            "marketCap": 10_000.0, "currentPrice": 100.0}
     return base | more
 
 

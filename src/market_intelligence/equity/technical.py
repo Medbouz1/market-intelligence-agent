@@ -1,11 +1,10 @@
 """Trend, momentum and price levels of a share, from its daily rows. Descriptive: past prices only, no forecast."""
 from __future__ import annotations
 
-from datetime import date
-
 from .. import technicals as ti
 from . import returns as rt
-from .maths import mean, percentile_of
+from .dataset import add_year
+from .maths import mean, median
 
 LEVELS = {4: "haussière", 3: "haussière fragile", 2: "neutre", 1: "baissière fragile", 0: "baissière"}
 
@@ -88,18 +87,6 @@ def levels(rows, tolerance=0.025, top=6):
 
 # --- indicators -----------------------------------------------------------------------------------------
 
-def stochastic(rows, k=14, smooth=3):
-    """Slow stochastic (%K smoothed) of the last session."""
-    if len(rows) < k + smooth - 1:
-        return None
-    out = []
-    for end in range(len(rows) - smooth + 1, len(rows) + 1):
-        part = rows[end - k:end]
-        low, high = min(r["low"] for r in part), max(r["high"] for r in part)
-        out.append(50.0 if high == low else 100 * (part[-1]["close"] - low) / (high - low))
-    return mean(out)
-
-
 def money_flow(rows, n=20):
     """Chaikin money flow of the last ``n`` sessions, None when a volume is missing."""
     part = rows[-n:]
@@ -136,41 +123,25 @@ def relative(own, other, days):
 def snapshot(ds):
     """Everything technical about the share at its last close."""
     rows = ds.company.prices
-    closes, points = [r["close"] for r in rows], rt.series(rows)
-    sma200 = sma_series(closes, 200)
-    gaps = [c / s - 1 for c, s in zip(closes, sma200) if s is not None]
-    vols = rt.volatility_series(closes, 60)
-    year = [c for day, c in ((r["date"], r["close"]) for r in rows) if day > _year_ago(rows[-1]["date"])]
+    closes, points, year_ago = [r["close"] for r in rows], rt.series(rows), add_year(rows[-1]["date"], -1)
+    gaps = [c / s - 1 for c, s in zip(closes, sma_series(closes, 200)) if s is not None]
+    vols = rt.volatility_series(closes, 60)[-756:]
+    year = [r["close"] for r in rows if r["date"] > year_ago]
     macd = ti.macd(closes)
     highs, lows = [r["high"] for r in rows[-400:]], [r["low"] for r in rows[-400:]]
     atr = ti.atr(highs, lows, closes[-400:]) if None not in highs and None not in lows else None
     market = rt.series(ds.benchmark.prices) if ds.benchmark else None
     fund = rt.series(ds.sector_etf.prices) if ds.sector_etf else None
-    volumes = [r["volume"] for r in rows[-50:]]
-    return {"close": closes[-1], "sma20": ti.sma(closes, 20), "sma50": ti.sma(closes, 50), "sma100": ti.sma(closes, 100),
-            "sma200": ti.sma(closes, 200), "trends": trends(rows), "cross": last_cross(rows), "levels": levels(rows),
-            "rsi": ti.rsi(closes[-400:]), "macd": None if macd is None else {"line": macd[0], "signal": macd[1],
-                                                                             "histogram": macd[2]},
-            "stochastic": stochastic([r for r in rows[-40:] if r["high"] is not None and r["low"] is not None]),
-            "money_flow": money_flow(rows), "atr_share": None if atr is None else atr / closes[-1],
+    return {"trends": trends(rows), "cross": last_cross(rows), "levels": levels(rows), "rsi": ti.rsi(closes[-400:]),
+            "macd": None if macd is None else macd[2], "money_flow": money_flow(rows),
+            "atr_share": None if atr is None else atr / closes[-1],
             "change_1m": _change(closes, 21), "change_3m": _change(closes, 63), "change_6m": _change(closes, 126),
             "change_1y": _change(closes, 252), "momentum_12_1": momentum_12_1(points),
             "vs_market_3m": relative(points, market, 63) if market else None,
             "vs_market_1y": relative(points, market, 252) if market else None,
             "vs_sector_3m": relative(points, fund, 63) if fund else None,
             "vs_sector_1y": relative(points, fund, 252) if fund else None,
-            "gap_200": gaps[-1] if gaps else None, "gap_200_percentile": percentile_of(gaps, gaps[-1]) if gaps else None,
-            "vol20": rt.volatility(closes, 20), "vol60": rt.volatility(closes, 60),
-            "vol60_percentile": percentile_of(vols[-756:], vols[-1]) if len(vols) >= 252 else None,
-            "vol60_median": sorted(vols[-756:])[len(vols[-756:]) // 2] if len(vols) >= 252 else None,
+            "gap_200": gaps[-1] if gaps else None, "vol20": rt.volatility(closes, 20), "vol60": rt.volatility(closes, 60),
+            "vol60_median": median(vols) if len(vols) >= 252 else None,
             "high_52w": max(year), "low_52w": min(year), "from_high": closes[-1] / max(year) - 1,
-            "volume_ratio": volumes[-1] / mean(volumes) if len(volumes) == 50 and all(volumes) else None,
             "traded_value": mean([r["volume"] * r["close"] for r in rows[-60:] if r["volume"]])}
-
-
-def _year_ago(day):
-    found = date.fromisoformat(day)
-    try:
-        return found.replace(year=found.year - 1).isoformat()
-    except ValueError:
-        return found.replace(year=found.year - 1, day=28).isoformat()

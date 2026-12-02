@@ -3,7 +3,7 @@ import csv
 import json
 import tempfile
 import unittest
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -325,7 +325,6 @@ class FrozenTests(unittest.TestCase):
     def test_fiscal_year_is_read_in_the_accounts(self):
         own = company(annual=years([100.0, 110.0], first=2028))
         self.assertEqual(dataset.fiscal_years(own), ("2029-12-31", "2030-12-31"))
-        self.assertEqual(dataset.fiscal_label("2026-01-31"), "01/2026")
         self.assertEqual(dataset.add_year("2028-02-29"), "2029-02-28")
 
 

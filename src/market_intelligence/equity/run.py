@@ -23,6 +23,7 @@ from ..yahoo.guards import clean
 from . import bundle as bd
 from . import collect, dataset, disclosures, frozen, ledger, markdown, pdf, rating, study
 from .client import EquityClient
+from .texts import pct, points
 from .universe import settings
 
 NAME = "equity"
@@ -93,7 +94,7 @@ class Study(Edition):
         engine = self._ai(report)
         if engine is None:
             from .tasks import BLOCKS
-            prose = {"blocks": {}, "missing": [{"block": b, "reason": "ai_disabled"} for b in BLOCKS], "sources": [], "facts": []}
+            prose = {"blocks": {}, "missing": [{"block": b, "reason": "ai_disabled"} for b in BLOCKS], "sources": []}
         else:
             from .prose import write
             prose, pending = write(report, found["facts"], found["sources"], engine, self.cfg)
@@ -105,15 +106,16 @@ class Study(Edition):
         return SKIPPED if engine is None else PARTIAL if prose["missing"] else OK, None, ["prose.json"]
 
     def render(self):
-        report = study.produced(read_json(self.file("analysis.json")), self.now())
-        report["prose"] = read_json(self.file("prose.json"))
-        entry = study.ledger_entry(report, self.now())
-        entries = ledger.load(self.folders.ledger) + ([entry] if entry else [])
+        report = read_json(self.file("analysis.json")) | {"produced_at": self.now().isoformat(timespec="seconds"),
+                                                          "prose": read_json(self.file("prose.json"))}
+        entry, entries = study.ledger_entry(report, self.now()), ledger.load(self.folders.ledger)
+        if entry and not ledger.recorded(entries, entry):
+            entries.append(entry)
         report["disclosures"] = disclosures.build(report, entries, self.cfg)
         out = self.file("report")
         write_json(out / (NAME + ".json"), report)
         (out / (NAME + ".md")).write_text(markdown.render(report), encoding="utf-8")
-        pages = pdf.render(report, out / (NAME + ".pdf"))["pages"]
+        pages = pdf.render(report, out / (NAME + ".pdf"))
         self.lines.append(report["name"] + " : " + report["rating"]["rating"] + ", confiance "
                           + report["rating"]["confidence"]["level"] + " ; " + str(pages) + " pages.")
         for source in sorted(out.iterdir()):
@@ -144,7 +146,8 @@ class Study(Edition):
             try:
                 self.step(name, getattr(self, name))
             except Waiting as exc:
-                self.lines.append("EN ATTENTE DE L'IA : " + str(exc) + ". Consigne : " + str(self.file("ai") / "orders" / "INDEX.md"))
+                self.lines.append("EN ATTENTE DE L'IA : " + str(exc) + ". Consigne : "
+                                  + str(self.file("ai") / "orders" / "INDEX.md"))
                 return "waiting"
             except Exception as exc:
                 return self._fail(name, exc)
@@ -164,22 +167,22 @@ def scoreboard(folders, today, client):
         return cache[ticker]
     board = ledger.scoreboard(entries, prices, today)
     lines = [str(len(entries)) + " note(s) au registre ; horizons échus au " + today + " :"]
-    for name, row in board["table"].items():
-        lines.append("  " + name + " : " + str(row["count"]) + " note(s), écart moyen à l'indice "
-                     + "{:+.1f} pts".format(100 * (row["mean_vs_benchmark"] or 0.0)))
-    return lines if board["table"] else lines + ["  aucun horizon échu."]
+    for name, row in board.items():
+        lines.append("  " + name + " : " + str(row["count"]) + " note(s), écart moyen à l'indice " + points(row["vs_benchmark"])
+                     + ", au secteur " + points(row["vs_sector"]) + ", dans le bon sens " + pct(row["right"], 0))
+    return lines if board else lines + ["  aucun horizon échu."]
 
 
 def _parser():
     parser = argparse.ArgumentParser(description="Étude d'une société cotée : données, valeur, note par règle, rapport")
     parser.add_argument("--ticker", help="symbole Yahoo (NVDA, SU.PA, BNP.PA...)")
     parser.add_argument("--peers", help="sociétés comparables, séparées par des virgules")
-    parser.add_argument("--asof", type=_day, help="date de l'étude (défaut : aujourd'hui) ; passée : estimations écartées")
+    parser.add_argument("--asof", type=_day, help="date de l'étude (aujourd'hui) ; passée : estimations écartées")
     parser.add_argument("--data", type=Path, help="dossier de données figées au lieu d'une collecte")
     parser.add_argument("--score", action="store_true", help="résultats des notes enregistrées, sans nouvelle étude")
     parser.add_argument("--force", action="store_true", help="nouvelle exécution ; l'ancienne est conservée")
     parser.add_argument("--no-ai", action="store_true", help="aucun texte rédigé")
-    parser.add_argument("--no-wait", action="store_true", help="n'attend plus la session : les textes sans réponse manquent")
+    parser.add_argument("--no-wait", action="store_true", help="n'attend plus la session : ses textes manquent")
     parser.add_argument("--config", type=Path)
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="dossier des données (défaut : dossier courant)")
     return parser
@@ -204,10 +207,10 @@ def main(argv=None):
         return 2
     asof = now() if args.asof in (None, now().date()) else datetime.combine(args.asof, time(23, 59), PARIS)
     asof = frozen.Folder(args.data).read_at.astimezone(PARIS) if args.data else asof
-    item = Study(ticker, asof, cfg, folders, now=now, peers=[p.strip() for p in args.peers.split(",")] if args.peers else None,
-                 data=args.data, use_ai=not args.no_ai, wait=not args.no_wait, env=os.environ,
-                 resume_command="python -m market_intelligence.equity.run " + " ".join(
-                     [a for a in argv if a != "--force"] + ([] if args.asof else ["--asof", asof.date().isoformat()])))
+    again = [a for a in argv if a != "--force"] + ([] if args.asof else ["--asof", asof.date().isoformat()])
+    item = Study(ticker, asof, cfg, folders, now=now, data=args.data, use_ai=not args.no_ai, wait=not args.no_wait,
+                 peers=[p.strip() for p in args.peers.split(",")] if args.peers else None, env=os.environ,
+                 resume_command="python -m market_intelligence.equity.run " + " ".join(again))
     try:
         with EditionLock(item.dir, now, timedelta(minutes=settings(cfg)["max_minutes"])):
             outcome = item.run(args.force)

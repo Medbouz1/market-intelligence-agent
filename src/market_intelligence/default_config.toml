@@ -2122,6 +2122,7 @@ terminal_share = 0.75
 wide_range = 1.00
 coverage_doubt = 0.70
 near_level = 0.03
-doubt_checks = ["market_value", "currency", "estimate_currency", "rate", "statement_age", "history", "analysts", "peers"]
+doubt_checks = ["market_value", "currency", "estimate_currency", "rate", "statement_age", "history", "trailing_revenue",
+                "consensus_base", "analysts", "peers"]
 confidence_high = 1                    # points de doute au plus pour « élevée », « moyenne » ; au-delà « faible »
 confidence_medium = 3
