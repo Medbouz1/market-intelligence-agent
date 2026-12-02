@@ -110,6 +110,8 @@ La lecture reste une **hypothèse** : elle s'accompagne d'explications alternati
 
 **Régime de marché.** C'est une règle descriptive et transparente, appliquée aux variations affichées : appétit pour le risque, aversion au risque, mixte ou indéterminé. Ses entrées sont affichées. Elle ne prédit rien.
 
+**Instrument non collecté (schéma 0.4 et suivants).** Une règle de régime ou un co-mouvement qui demande un instrument non collecté, ou sans variation, ne peut pas être lu : il est « indéterminé », et le rapport nomme ce qui manque **(code)**. Pour le régime, une règle plus haute dans la liste, vérifiée sur des instruments tous collectés, l'emporte. Les éditions 0.3 gardent l'ancienne lecture : un signe inconnu n'y contredit rien.
+
 ## 7. Risques et scénarios
 
 Chaque risque majeur reçoit trois trajectoires mutuellement exclusives : **central**, **favorable** et **défavorable**. Chacune contient :
@@ -193,7 +195,8 @@ Un système ne s'améliore que s'il se mesure.
    - taux de réalisation du scénario le plus probable ;
    - calibration par tranche de probabilité.
 4. **Hypothèses de marché.** Pour chacune, on calcule le rendement hypothétique à l'horizon, coûts de transaction déduits (`cost_bps`), avec le taux de réussite, la volatilité et le drawdown maximal **(code : `learning.evaluate_hypotheses`)**.
-5. **Seuil d'échantillon.** Sous 20 résolutions, le rapport écrit « échantillon insuffisant : aucune conclusion ». Il faut aussi garder à l'esprit :
+5. **Heure d'arrêt.** Le suivi affiché dans une édition ne lit que ce qui était connu à son heure d'arrêt : anticipations et issues enregistrées avant, clôtures publiées et collectées avant. Une édition régénérée plus tard ne montre donc rien de postérieur **(code : `learning.block`)**.
+6. **Seuil d'échantillon.** Sous 20 résolutions (une par risque suivi), le rapport écrit « échantillon insuffisant : aucune conclusion », et aucun score ne figure dans le rapport, JSON compris. Il faut aussi garder à l'esprit :
    - les horizons qui se chevauchent : les observations ne sont alors pas indépendantes ;
    - les tests multiples ;
    - la dépendance au régime de marché.

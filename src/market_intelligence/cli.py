@@ -1,8 +1,9 @@
 """Command line entry point: the reports, then the local history and the ledger of a real edition.
 
 The only stage that touches files. It reads the snapshot, the local history and the forecast ledger,
-writes the reports (JSON, Markdown, then PDF) and, for a real 0.3 edition (``synthetic`` false), adds
-it to the history and to the ledger once validated. ``generated_at`` and ``code_version`` are set
+writes the reports (JSON, Markdown, then PDF) and, for a real edition of schema 0.3 or later
+(``synthetic`` false, not failed), adds it to the history and to the ledger once validated. The ledger
+and the history are read as of the edition's cutoff. ``generated_at`` and ``code_version`` are set
 here, never typed in the snapshot. No network, no IBKR connection, no order.
 """
 import argparse
@@ -13,10 +14,11 @@ from pathlib import Path
 
 from . import __version__, history, learning
 from .config import instrument_spec, load_config
-from .engine import build_report
+from .engine import at_least, build_report
 from .fmt import MINUS, NB, PARIS, edition_day
 from .markdown import render_markdown
 from .pdf import dashboard_overflows, render_pdf
+from .schema_v4 import is_failed
 
 REPORT = "market_intelligence"
 
@@ -69,18 +71,17 @@ def _edition_day(snapshot):
 
 
 def _ledger_block(snapshot, folders, cfg):
-    """Due forecasts, scores and hypothetical returns of the ledger; None without the ledger folder."""
+    """Due forecasts, scores and hypothetical returns of the ledger as of the edition's cutoff; None without
+    the ledger folder."""
     history_dir, ledger_dir = folders
-    day = _edition_day(snapshot)
-    if day is None or not ledger_dir.is_dir():
+    if _edition_day(snapshot) is None or not ledger_dir.is_dir():
         return None
-    return {"due": learning.due(ledger_dir, day), "score": learning.score(ledger_dir, cfg),
-            "hypotheses": learning.evaluate_hypotheses(ledger_dir, history_dir, cfg, day)}
+    return learning.block(ledger_dir, history_dir, cfg, snapshot["edition"]["asof"])
 
 
 def _build(snapshot, cfg, folders):
-    """Validated report; the history and the ledger are read for a 0.3 edition only."""
-    current = snapshot.get("schema_version") == "0.3"
+    """Validated report; the history and the ledger are read from schema 0.3 on only."""
+    current = at_least(snapshot.get("schema_version"), "0.3")
     rows = _load_history(snapshot, folders[0], cfg) if current else None
     ledger = _ledger_block(snapshot, folders, cfg) if current else None
     report = build_report(snapshot, cfg, history=rows, ledger=ledger)
@@ -111,9 +112,11 @@ def _skip_reason(report, no_record):
     """Why the edition is not recorded, or None when it is."""
     if report["synthetic"]:
         return "Édition fictive : historique et registre non alimentés."
-    if report["schema_version"] != "0.3":
+    if not at_least(report["schema_version"], "0.3"):
         return ("Édition au schéma " + report["schema_version"]
                 + " : historique et registre réservés au schéma 0.3.")
+    if is_failed(report):
+        return "Édition en échec : historique et registre non alimentés."
     if no_record:
         return "--no-record : historique et registre non alimentés."
     return None
@@ -173,7 +176,7 @@ def _snapshot(path, parser):
 
 
 def main(argv=None):
-    """Generate the reports and record a real 0.3 edition; returns 0. A refusal exits with status 2
+    """Generate the reports and record a real edition (0.3 and later); returns 0. A refusal exits with status 2
     (fictitious data without --allow-synthetic) or 1 (« ERREUR : » invalid snapshot, history or ledger)."""
     parser = _parser()
     args = parser.parse_args(argv)

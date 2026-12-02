@@ -1,0 +1,490 @@
+{
+  "schema_version": "0.4",
+  "edition": {
+    "date": "2026-12-03",
+    "asof": "2026-12-03T08:00:00+01:00",
+    "timezone": "Europe/Paris",
+    "period_start": "2026-12-02T08:00:00+01:00",
+    "collection": {
+      "started_at": "2026-12-03T08:00:04+01:00",
+      "ended_at": "2026-12-03T08:06:30+01:00",
+      "pages_opened": 8,
+      "budget_pages": 40,
+      "log": [
+        {"url": "https://example.org/tresor-fictif/courbe", "at": "2026-12-03T08:00:21+01:00", "status": "ok"},
+        {"url": "https://example.org/banque-nationale-fictive/rendements", "at": "2026-12-03T08:00:48+01:00", "status": "ok"},
+        {"url": "https://example.org/banque-centrale-fictive/change", "at": "2026-12-03T08:01:05+01:00", "status": "ok"},
+        {"url": "https://example.org/office-statistique-fictif/inflation", "at": "2026-12-03T08:01:40+01:00", "status": "ok"},
+        {"url": "https://example.org/banque-centrale-fictive/communiques", "at": "2026-12-03T08:02:10+01:00", "status": "ok"},
+        {"url": "https://example.org/tresor-fictif/communiques", "at": "2026-12-03T08:02:32+01:00", "status": "ok"},
+        {"url": "https://example.org/autorite-fictive/communiques", "at": "2026-12-03T08:02:55+01:00", "status": "ok"},
+        {"url": "https://example.org/office-statistique-fictif/calendrier", "at": "2026-12-03T08:03:20+01:00", "status": "ok"},
+        {
+          "url": "https://example.org/statistique-energie-fictive/stocks",
+          "at": "2026-12-03T08:04:02+01:00",
+          "status": "failed",
+          "note": "EXEMPLE FICTIF : délai d'attente dépassé."
+        },
+        {
+          "url": "https://example.org/institut-fictif/climat",
+          "at": "2026-12-03T08:04:30+01:00",
+          "status": "not_found",
+          "note": "EXEMPLE FICTIF : fichier du jour absent."
+        }
+      ]
+    },
+    "production": {
+      "mode": "degraded",
+      "pipeline": "automated",
+      "bundle_id": "2026-12-03_0800_9f2c1a7b",
+      "stages": [
+        {
+          "name": "collect",
+          "status": "partial",
+          "started_at": "2026-12-03T08:00:04+01:00",
+          "ended_at": "2026-12-03T08:06:30+01:00",
+          "note": "EXEMPLE FICTIF : 2 sources sur 10 en échec."
+        },
+        {"name": "normalize", "status": "ok", "started_at": "2026-12-03T08:06:30+01:00", "ended_at": "2026-12-03T08:06:32+01:00", "note": null},
+        {"name": "extract", "status": "skipped", "started_at": null, "ended_at": null, "note": "EXEMPLE FICTIF : IA désactivée."},
+        {"name": "validate_data", "status": "ok", "started_at": "2026-12-03T08:06:32+01:00", "ended_at": "2026-12-03T08:06:33+01:00", "note": null},
+        {"name": "analyse", "status": "ok", "started_at": "2026-12-03T08:06:33+01:00", "ended_at": "2026-12-03T08:06:34+01:00", "note": null},
+        {"name": "write", "status": "skipped", "started_at": null, "ended_at": null, "note": "EXEMPLE FICTIF : IA désactivée."},
+        {"name": "final_check", "status": "ok", "started_at": "2026-12-03T08:06:34+01:00", "ended_at": "2026-12-03T08:06:35+01:00", "note": null}
+      ],
+      "missing": [
+        {"block": "markets", "items": ["S&P 500", "Nasdaq 100", "CAC 40", "Euro Stoxx 50", "Gold", "Brent", "WTI"], "reason": "not_licensed"},
+        {"block": "sources", "items": ["FIC-ENERGIE"], "reason": "source_unavailable"},
+        {"block": "summary", "reason": "ai_disabled"},
+        {"block": "macro", "reason": "ai_disabled"},
+        {"block": "diagnostic", "reason": "ai_disabled"},
+        {"block": "key_event", "reason": "ai_disabled"},
+        {"block": "risks", "reason": "ai_disabled"},
+        {"block": "cross_asset", "reason": "ai_disabled"},
+        {"block": "cross_signal", "reason": "ai_disabled"},
+        {"block": "opportunities", "reason": "ai_disabled"},
+        {"block": "watchlist", "reason": "ai_disabled"},
+        {"block": "sectors", "reason": "not_licensed"},
+        {"block": "morning", "reason": "not_licensed"}
+      ]
+    }
+  },
+  "synthetic": true,
+  "sources": [
+    {
+      "id": "FIC-UST-37e842e0",
+      "kind": "official",
+      "title": "Trésor fictif - Courbe nominale quotidienne (EXEMPLE FICTIF)",
+      "url": "https://example.org/tresor-fictif/courbe",
+      "origin": "Trésor fictif",
+      "published_at": "2026-12-02T18:30:00-05:00",
+      "published_precision": "exact",
+      "retrieved_at": "2026-12-03T08:00:21+01:00",
+      "read_mode": "verbatim",
+      "document": "37e842e0c6b101b270a8d9a71e87bce05104cad286ab1f155bc4f2f3628f07d9"
+    },
+    {
+      "id": "FIC-BBK-5746f361",
+      "kind": "official",
+      "title": "Banque centrale nationale fictive - Rendements des emprunts d'État (EXEMPLE FICTIF)",
+      "url": "https://example.org/banque-nationale-fictive/rendements",
+      "origin": "Banque centrale nationale fictive",
+      "published_at": "2026-12-02T18:00:00+01:00",
+      "published_precision": "exact",
+      "retrieved_at": "2026-12-03T08:00:48+01:00",
+      "read_mode": "verbatim",
+      "document": "5746f361cf14805006d79cda3b9319e35a4ae0738f2840f704ed4895352c8dd8"
+    },
+    {
+      "id": "FIC-BC-FX-db3f2b60",
+      "kind": "official",
+      "title": "Banque centrale fictive - Taux de change de référence (EXEMPLE FICTIF)",
+      "url": "https://example.org/banque-centrale-fictive/change",
+      "origin": "Banque centrale fictive",
+      "published_at": "2026-12-02T16:00:00+01:00",
+      "published_precision": "exact",
+      "retrieved_at": "2026-12-03T08:01:05+01:00",
+      "read_mode": "verbatim",
+      "document": "db3f2b6043dcdc73246f1e8c46fd2f3f60d4f52801bdf889578f5187ca1f85fa"
+    },
+    {
+      "id": "FIC-STAT-d95e26aa",
+      "kind": "official",
+      "title": "Office statistique fictif - Inflation de la zone fictive (EXEMPLE FICTIF)",
+      "url": "https://example.org/office-statistique-fictif/inflation",
+      "origin": "Office statistique fictif",
+      "published_at": "2026-12-02T11:00:00+01:00",
+      "published_precision": "exact",
+      "retrieved_at": "2026-12-03T08:01:40+01:00",
+      "read_mode": "verbatim",
+      "document": "d95e26aaaf9a0e279039259d127d99f5f0a9188b01a03ed052adb0360537c649"
+    },
+    {
+      "id": "FIC-BC-PRESSE-984351ac",
+      "kind": "official",
+      "title": "Banque centrale fictive - Fil des communiqués (EXEMPLE FICTIF)",
+      "url": "https://example.org/banque-centrale-fictive/communiques",
+      "origin": "Banque centrale fictive",
+      "published_precision": "unknown",
+      "retrieved_at": "2026-12-03T08:02:10+01:00",
+      "read_mode": "verbatim",
+      "document": "984351ac5f5b515364e31d7f5ef2730c2d0ce9132bbef30407714accd5e3bfc8"
+    },
+    {
+      "id": "FIC-TRESOR-PRESSE-8506ea86",
+      "kind": "official",
+      "title": "Trésor fictif - Fil des communiqués (EXEMPLE FICTIF)",
+      "url": "https://example.org/tresor-fictif/communiques",
+      "origin": "Trésor fictif",
+      "published_precision": "unknown",
+      "retrieved_at": "2026-12-03T08:02:32+01:00",
+      "read_mode": "verbatim",
+      "document": "8506ea86cca8b1771a6e706504210e43bc27b35aca0dd85dc7d30ffa11e18c87"
+    },
+    {
+      "id": "FIC-REG-PRESSE-03f7cf2c",
+      "kind": "official",
+      "title": "Autorité des marchés fictive - Fil des communiqués (EXEMPLE FICTIF)",
+      "url": "https://example.org/autorite-fictive/communiques",
+      "origin": "Autorité des marchés fictive",
+      "published_precision": "unknown",
+      "retrieved_at": "2026-12-03T08:02:55+01:00",
+      "read_mode": "verbatim",
+      "document": "03f7cf2cd88c0ca2fd49b1113f34bad1c55d97b443f030d8a526ece6340e9487"
+    },
+    {
+      "id": "FIC-CAL-023685f6",
+      "kind": "official",
+      "title": "Office statistique fictif - Calendrier des publications (EXEMPLE FICTIF)",
+      "url": "https://example.org/office-statistique-fictif/calendrier",
+      "origin": "Office statistique fictif",
+      "published_precision": "unknown",
+      "retrieved_at": "2026-12-03T08:03:20+01:00",
+      "read_mode": "verbatim",
+      "document": "023685f69de54c732f70e1bd50f4a5dc6186cc69164ae3a97ce535218adcf4cb"
+    }
+  ],
+  "markets": [
+    {
+      "instrument": "S&P 500",
+      "id": "SPX",
+      "value": null,
+      "status": "unavailable",
+      "change_value": null,
+      "source_id": null,
+      "asof": null,
+      "notes": "non collecté"
+    },
+    {
+      "instrument": "Nasdaq 100",
+      "id": "NDX",
+      "value": null,
+      "status": "unavailable",
+      "change_value": null,
+      "source_id": null,
+      "asof": null,
+      "notes": "non collecté"
+    },
+    {
+      "instrument": "CAC 40",
+      "id": "PX1",
+      "value": null,
+      "status": "unavailable",
+      "change_value": null,
+      "source_id": null,
+      "asof": null,
+      "notes": "non collecté"
+    },
+    {
+      "instrument": "Euro Stoxx 50",
+      "id": "SX5E",
+      "value": null,
+      "status": "unavailable",
+      "change_value": null,
+      "source_id": null,
+      "asof": null,
+      "notes": "non collecté"
+    },
+    {
+      "instrument": "UST 2Y",
+      "id": "US2Y",
+      "value": 3.12,
+      "unit": "%",
+      "change_value": 4,
+      "change_unit": "pb",
+      "change_origin": "computed",
+      "comparison_basis": "EXEMPLE FICTIF : calculé depuis l'observation du 01/12/2026 de l'historique local",
+      "status": "reference",
+      "data_type": "yield_curve",
+      "asof": "2026-12-02T15:30:00-05:00",
+      "asof_precision": "convention",
+      "source_id": "FIC-UST-37e842e0",
+      "collector": "fictive_par_yield",
+      "verification": {"status": "confirmed", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : 2 ans 3,12 %",
+      "changes": {"1w": {"value": 6, "unit": "pb", "origin": "computed"}, "1m": {"value": -3, "unit": "pb", "origin": "computed"}}
+    },
+    {
+      "instrument": "UST 10Y",
+      "id": "US10Y",
+      "value": 3.31,
+      "unit": "%",
+      "change_value": 2,
+      "change_unit": "pb",
+      "change_origin": "computed",
+      "comparison_basis": "EXEMPLE FICTIF : calculé depuis l'observation du 01/12/2026 de l'historique local",
+      "status": "reference",
+      "data_type": "yield_curve",
+      "asof": "2026-12-02T15:30:00-05:00",
+      "asof_precision": "convention",
+      "source_id": "FIC-UST-37e842e0",
+      "collector": "fictive_par_yield",
+      "verification": {"status": "confirmed", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : 10 ans 3,31 %",
+      "changes": {"1w": {"value": 5, "unit": "pb", "origin": "computed"}, "1m": {"value": 9, "unit": "pb", "origin": "computed"}}
+    },
+    {
+      "instrument": "Bund 2Y",
+      "id": "DE2Y",
+      "value": 2.06,
+      "unit": "%",
+      "change_value": -1,
+      "change_unit": "pb",
+      "change_origin": "computed",
+      "comparison_basis": "EXEMPLE FICTIF : calculé depuis l'observation du 01/12/2026 de l'historique local",
+      "status": "reference",
+      "data_type": "yield_curve",
+      "asof": "2026-12-02T17:00:00+01:00",
+      "asof_precision": "convention",
+      "source_id": "FIC-BBK-5746f361",
+      "collector": "fictive_bund_yield",
+      "verification": {"status": "confirmed", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : Bund 2 ans 2,06 %"
+    },
+    {
+      "instrument": "Bund 10Y",
+      "id": "DE10Y",
+      "value": 2.24,
+      "unit": "%",
+      "change_value": -3,
+      "change_unit": "pb",
+      "change_origin": "computed",
+      "comparison_basis": "EXEMPLE FICTIF : calculé depuis l'observation du 01/12/2026 de l'historique local",
+      "status": "reference",
+      "data_type": "yield_curve",
+      "asof": "2026-12-02T17:00:00+01:00",
+      "asof_precision": "convention",
+      "source_id": "FIC-BBK-5746f361",
+      "collector": "fictive_bund_yield",
+      "verification": {"status": "confirmed", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : Bund 10 ans 2,24 %"
+    },
+    {
+      "instrument": "EUR/USD",
+      "id": "EURUSD",
+      "value": 1.0912,
+      "unit": "",
+      "change_value": -0.35,
+      "change_unit": "%",
+      "change_origin": "computed",
+      "comparison_basis": "EXEMPLE FICTIF : calculé depuis l'observation du 01/12/2026 de l'historique local",
+      "status": "reference",
+      "data_type": "reference_rate",
+      "asof": "2026-12-02T14:15:00+01:00",
+      "asof_precision": "convention",
+      "source_id": "FIC-BC-FX-db3f2b60",
+      "collector": "fictive_reference_rates",
+      "verification": {"status": "confirmed", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : EUR/USD 1,0912"
+    },
+    {
+      "instrument": "Gold",
+      "id": "XAU",
+      "value": null,
+      "status": "unavailable",
+      "change_value": null,
+      "source_id": null,
+      "asof": null,
+      "notes": "non collecté"
+    },
+    {
+      "instrument": "Brent",
+      "id": "BRN",
+      "value": null,
+      "status": "unavailable",
+      "change_value": null,
+      "source_id": null,
+      "asof": null,
+      "notes": "non collecté"
+    },
+    {
+      "instrument": "WTI",
+      "id": "WTI",
+      "value": null,
+      "status": "unavailable",
+      "change_value": null,
+      "source_id": null,
+      "asof": null,
+      "notes": "non collecté"
+    }
+  ],
+  "markets_ext": [
+    {
+      "instrument": "UST 30Y",
+      "id": "US30Y",
+      "value": 3.52,
+      "unit": "%",
+      "change_value": 1,
+      "change_unit": "pb",
+      "change_origin": "computed",
+      "comparison_basis": "EXEMPLE FICTIF : calculé depuis l'observation du 01/12/2026 de l'historique local",
+      "status": "reference",
+      "data_type": "yield_curve",
+      "asof": "2026-12-02T15:30:00-05:00",
+      "asof_precision": "convention",
+      "source_id": "FIC-UST-37e842e0",
+      "collector": "fictive_par_yield",
+      "verification": {"status": "confirmed", "checks": [], "discrepancy": null},
+      "extract": "EXEMPLE FICTIF : 30 ans 3,52 %",
+      "changes": {"1w": {"value": 3, "unit": "pb", "origin": "computed"}, "1m": {"value": 12, "unit": "pb", "origin": "computed"}}
+    }
+  ],
+  "releases": [
+    {
+      "id": "FIC-IPC-2026-11",
+      "indicator": "Inflation, estimation rapide (EXEMPLE FICTIF)",
+      "zone": "Zone fictive",
+      "period": "2026-11",
+      "status": "published",
+      "released_at": "2026-12-02T11:00:00+01:00",
+      "scheduled_at": null,
+      "source_id": "FIC-STAT-d95e26aa",
+      "unit": "%",
+      "decimals": 1,
+      "actual": 2.3,
+      "previous": 2.1,
+      "revised_previous": null,
+      "consensus": null,
+      "importance": "high"
+    },
+    {
+      "id": "FIC-IPC-SJ-2026-11",
+      "indicator": "Inflation hors énergie et alimentation (EXEMPLE FICTIF)",
+      "zone": "Zone fictive",
+      "period": "2026-11",
+      "status": "published",
+      "released_at": "2026-12-02T11:00:00+01:00",
+      "scheduled_at": null,
+      "source_id": "FIC-STAT-d95e26aa",
+      "unit": "%",
+      "decimals": 1,
+      "actual": 2.5,
+      "previous": 2.4,
+      "revised_previous": 2.5,
+      "consensus": null,
+      "importance": "high"
+    },
+    {
+      "id": "FIC-CHOM-2026-10",
+      "indicator": "Taux de chômage (EXEMPLE FICTIF)",
+      "zone": "Zone fictive",
+      "period": "2026-10",
+      "status": "published",
+      "released_at": "2026-12-02T11:00:00+01:00",
+      "scheduled_at": null,
+      "source_id": "FIC-STAT-d95e26aa",
+      "unit": "%",
+      "decimals": 1,
+      "actual": 6.2,
+      "previous": 6.3,
+      "revised_previous": null,
+      "consensus": null,
+      "importance": "high"
+    }
+  ],
+  "headlines": [
+    {
+      "title": "EXAMPLE ONLY: Fictitious Council keeps its demonstration rates unchanged",
+      "publisher": "Banque centrale fictive",
+      "published_at": "2026-12-02T14:15:00+01:00",
+      "published_precision": "exact",
+      "lang": "en",
+      "source_id": "FIC-BC-PRESSE-984351ac"
+    },
+    {
+      "title": "EXAMPLE ONLY: speech by a fictitious board member on inflation expectations",
+      "publisher": "Banque centrale fictive",
+      "published_at": "2026-12-02T18:30:00+01:00",
+      "published_precision": "exact",
+      "lang": "en",
+      "source_id": "FIC-BC-PRESSE-984351ac"
+    },
+    {
+      "title": "EXAMPLE ONLY: Treasury of Nowhere announces the sizes of its quarterly auctions, with a deliberately long title to show how a long official title wraps in the list",
+      "publisher": "Trésor fictif",
+      "published_at": "2026-12-02T15:00:00-05:00",
+      "published_precision": "exact",
+      "lang": "en",
+      "source_id": "FIC-TRESOR-PRESSE-8506ea86"
+    },
+    {
+      "title": "EXEMPLE FICTIF : consultation publique sur la transparence des marchés de démonstration",
+      "publisher": "Autorité des marchés fictive",
+      "published_at": "2026-12-02T10:00:00+01:00",
+      "published_precision": "exact",
+      "lang": "fr",
+      "source_id": "FIC-REG-PRESSE-03f7cf2c"
+    },
+    {
+      "title": "NUR BEISPIEL: Haushaltsstatistik der Demonstration veröffentlicht",
+      "publisher": "Office statistique fictif",
+      "published_at": "2026-12-01",
+      "published_precision": "date",
+      "lang": "de",
+      "source_id": "FIC-STAT-d95e26aa"
+    }
+  ],
+  "events": [
+    {
+      "title": "Emploi américain de novembre (EXEMPLE FICTIF)",
+      "date": "2026-12-04",
+      "asof": "2026-12-04T14:30:00+01:00",
+      "impact": "",
+      "verified": true,
+      "source_ids": ["FIC-CAL-023685f6"]
+    },
+    {
+      "title": "Inflation américaine de novembre (EXEMPLE FICTIF)",
+      "date": "2026-12-10",
+      "asof": "2026-12-10T14:30:00+01:00",
+      "impact": "",
+      "verified": true,
+      "source_ids": ["FIC-CAL-023685f6"]
+    },
+    {
+      "title": "Réunion de la banque centrale fictive (EXEMPLE FICTIF)",
+      "date": "2026-12-11",
+      "asof": null,
+      "impact": "",
+      "verified": false,
+      "source_ids": ["FIC-CAL-023685f6"]
+    }
+  ],
+  "agenda": [
+    {
+      "date": "2026-12-03",
+      "title": "Ventes au détail, zone fictive (EXEMPLE FICTIF)",
+      "when": "11h00",
+      "time_verified": true,
+      "source_ids": ["FIC-CAL-023685f6"]
+    },
+    {
+      "date": "2026-12-07",
+      "title": "Production industrielle (EXEMPLE FICTIF)",
+      "when": "8h00",
+      "time_verified": true,
+      "source_ids": ["FIC-CAL-023685f6"]
+    }
+  ],
+  "portfolio": {"status": "inaccessible"}
+}

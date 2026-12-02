@@ -10,7 +10,8 @@ from __future__ import annotations
 import re
 
 from .fmt import NB, number
-from .view import CALCULATED, LEGEND, SAFETY, VIGILANCE, build_view
+from .view import CALCULATED, LEGEND, VIGILANCE, build_view
+from .view_production import CATEGORY_LABELS, CATEGORY_NOTE, HEADLINES_NOTE, NO_CONSENSUS_NOTE, NOT_COLLECTED
 
 ARROW = {1: "▲", -1: "▼", 0: "►"}
 DASH = "–"
@@ -103,7 +104,7 @@ def _variation(row):
 
 
 def _level(tile):
-    unit = tile["unit"] if tile["value_text"] != "Indisponible" else ""
+    unit = tile["unit"] if tile["value_text"] not in ("Indisponible", NOT_COLLECTED) else ""
     return tile["value_text"] + (NB + unit if unit else "")
 
 
@@ -119,14 +120,25 @@ def _source(row):
     return _anchor(row["source"]) if row["source"] else DASH
 
 
+def _badge(item):
+    """« Établi · » before a categorised item (0.5), nothing otherwise."""
+    return CATEGORY_LABELS[item["category"]] + " · " if item.get("category") else ""
+
+
+def _legend(out, v, block):
+    """Meaning of the badges, once, in the first block that shows one."""
+    if v["category_legend"] == block:
+        out.p("_" + CATEGORY_NOTE + "_")
+
+
 def _claim(block):
-    kind = block["kind"]
+    kind, badge = block["kind"], _badge(block)
     if kind == "interpretation":
-        return "LECTURE ATTRIBUÉE — " + block["text"] + _links(block["links"])
+        return badge + "LECTURE ATTRIBUÉE — " + block["text"] + _links(block["links"])
     if kind == "hypothesis":
-        return "HYPOTHÈSE — _" + block["text"] + "_" + _links(block["links"])
+        return badge + "HYPOTHÈSE — _" + block["text"] + "_" + _links(block["links"])
     theme = "**" + block["theme"].rstrip(".") + ".** " if block.get("theme") else ""
-    return theme + block["text"] + _links(block["links"])
+    return badge + theme + block["text"] + _links(block["links"])
 
 
 def _number_of(v, block):
@@ -138,10 +150,13 @@ def _number_of(v, block):
 def _header(out, v):
     out.lines += ["MARKET INTELLIGENCE — %s — %s Europe/Paris" % (v["date_iso"], v["time_hm"]), "",
                   v["title_date"] + " · heure de Paris"]
-    out.lines += [line for line in (v["stamp"]["text"], v["stamp"]["produced"], v["period_text"], SAFETY) if line]
+    out.lines += [line for line in (v["stamp"]["text"], v["stamp"]["produced"], v["period_text"], v["safety"]) if line]
     if v["synthetic"]:
         out.lines.append("> DONNÉES FICTIVES — démonstration")
     out.last = "p"
+    if v["degraded"]:
+        out.p("> **" + v["degraded"]["title"] + "**")
+        out.lines += [">", "> " + v["degraded"]["line"]]
 
 
 def _diagnostic(out, v):
@@ -172,7 +187,7 @@ def _tile_rows(out, v):
         out.h("#### " + row["title"])
         out.table(TILE_HEAD, [(t["label"], _level(t), _variation(t), t["status_text"], _observed(t), _quality(t),
                                _source(t)) for t in row["tiles"]])
-    out.p(LEGEND)
+    out.p(LEGEND + (" " + v["tile_note"] if v["tile_note"] else ""))
 
 
 def _morning(out, v):
@@ -223,15 +238,30 @@ def _releases(out, v):
     out.h("### Statistiques publiées")
     out.table(RELEASE_HEAD, [(_release_label(r), r["actual"], r["consensus"], r["previous"], r["surprise"],
                               r["delta"], _reading_text(r["reading"])) for r in rows])
-    out.p(SURPRISE_NOTE)
+    out.p("_" + NO_CONSENSUS_NOTE + "_" if v["no_consensus"] else SURPRISE_NOTE)
+    if v["release_links"]:
+        out.p(_sources_line(v["release_links"]))
     for r in rows:
         if r["details"] or r["links"]:
             details = " ; ".join(d.rstrip(" .") for d in r["details"])
             out.li("**" + r["label"] + "** : " + (details + "." if details else "") + _links(r["links"]))
 
 
+def _headlines(out, v):
+    out.h("### Communiqués officiels")
+    for h in v["headlines"]:
+        lang = " (" + h["lang"] + ")" if h["lang"] else ""
+        number = " [%d]" % h["number"] if h["number"] else ""
+        out.li(h["when_text"] + " · " + _badge(h) + "**" + h["publisher"] + "** — " + h["title"] + lang + number)
+    if v["headlines_more"]:
+        out.p(str(v["headlines_more"]) + " autre(s) communiqué(s) dans market_intelligence.json (headlines).")
+    out.p("_" + HEADLINES_NOTE + "_")
+    _legend(out, v, "headlines")
+
+
 def _macro(out, v):
     out.h("### Analyse par zone et par thème")
+    _legend(out, v, "macro")
     for group in v["macro"]:
         if group["title"]:
             out.h("#### " + group["title"])
@@ -251,6 +281,7 @@ def _upcoming(out, v):
 
 def _summary(out, v):
     out.h("### Mouvements du jour")
+    _legend(out, v, "summary")
     for block in v["summary"]:
         out.p(_claim(block))
 
@@ -283,6 +314,8 @@ def _alignment(out, v):
 
 def _comovements(out, v):
     out.h("### Co-mouvements")
+    if v["comovements_blind"]:
+        out.p(v["comovements_blind"])
     for c in v["comovements"]:
         out.p("**" + c["name"] + "**")
         out.li("Attendu : " + c["expected_text"])
@@ -291,7 +324,8 @@ def _comovements(out, v):
         out.li("Statistique : " + c["statistics_text"])
         if c["alternatives"]:
             out.li("Autres explications possibles : " + " ; ".join(c["alternatives"]))
-    out.p("_" + v["comovements"][0]["note"] + "_")
+    if v["comovements"]:
+        out.p("_" + v["comovements"][0]["note"] + "_")
 
 
 def _readings(out, v):
@@ -508,6 +542,8 @@ def _provenance(out, v):
     out.p(PROVENANCE_NOTE)
     out.table(PROVENANCE_HEAD, [(r["label"], r["type_text"], r["observed"], r["collected"], _source_cell(r),
                                  r["verification"], r["confidence"], r["basis"], r["notes"]) for r in v["provenance"]])
+    if v["provenance_absent"]:
+        out.p(v["provenance_absent"])
 
 
 def _sources(out, v):
@@ -518,12 +554,17 @@ def _sources(out, v):
             head = ("**%s** — [%s](%s)" % (s["org"], s["title"], s["url"]) if s["title"]
                     else "[**%s**](%s)" % (s["org"], s["url"]))
             origin = "origine : " + s["origin"] if s["origin"] else None
-            out.li(_dotted(head, origin, s["published_text"], s["retrieved_text"], s["read_mode_text"]))
+            number = "[%d] " % s["number"] if s["number"] else ""
+            out.li(number + _dotted(head, origin, s["published_text"], s["retrieved_text"], s["read_mode_text"]))
 
 
 def _collection(out, v):
     c = v["collection"]
     out.h("### Journal de collecte")
+    _log_lines(out, c)
+
+
+def _log_lines(out, c):
     out.p(_dotted(c["pages_text"], c["counts_text"]))
     if c.get("grouped"):
         for g in c["failure_groups"]:
@@ -547,24 +588,47 @@ def _calendar(out, v):
         out.li(row["label"] + " : " + row["value"])
 
 
+def _production(out, v):
+    out.h("### Production de l'édition")
+    for line in v["production"]:
+        out.li(line)
+
+
 def _warnings(out, v):
     out.h("### Contrôles automatiques")
     for w in v["warnings"]:
         out.li(w)
 
 
+# --- failed edition --------------------------------------------------------------------------------
+
+def _failure(out, v):
+    """Short diagnosis of a failed edition: no market table, no analysis."""
+    f, log = v["failure"], v["collection"]
+    out.p("> **" + f["title"] + "**")
+    out.h("## " + v["parts"][0]["title"])
+    out.p(f["note"])
+    for cause in f["causes"]:
+        out.li(cause)
+    for line in ([f["stages"]] if f["stages"] else []) + f["missing"]:
+        out.li(line)
+    if log:
+        out.h("### Sources en échec")
+        _log_lines(out, log)
+
+
 # Text renderer of each block; the stamp is in the header, the bars and the timeline are graphics.
 RENDER = {
     "diagnostic": _diagnostic, "regime": _regime, "weather": _weather, "tile_rows": _tile_rows,
     "morning": _morning, "key_event": _key_event, "watchlist": _watchlist, "sectors_watch": _sectors_watch,
-    "releases": _releases, "macro": _macro, "upcoming": _upcoming,
+    "releases": _releases, "headlines": _headlines, "macro": _macro, "upcoming": _upcoming,
     "summary": _summary, "markets_ext": _markets_ext, "coverage": _coverage, "derived": _derived,
     "alignment": _alignment, "comovements": _comovements, "readings": _readings, "technicals": _technicals,
     "scenarios": _scenarios, "cross_signal": _cross_signal, "learning": _learning,
     "sectors": _sectors, "opportunities": _opportunities, "registers": _registers, "portfolio": _portfolio,
     "exposures": _exposures,
     "events": _events, "provenance": _provenance, "sources": _sources, "collection": _collection,
-    "limits": _limits, "calendar": _calendar, "warnings": _warnings,
+    "limits": _limits, "calendar": _calendar, "production": _production, "warnings": _warnings,
 }
 
 
@@ -574,6 +638,9 @@ def render_markdown(report, cfg=None):
     v = build_view(report, cfg)
     out = _Lines()
     _header(out, v)
+    if v.get("failure"):
+        _failure(out, v)
+        return out.text()
     for part in v["parts"]:
         names = [name for name in part["blocks"] if name in RENDER]
         if names:

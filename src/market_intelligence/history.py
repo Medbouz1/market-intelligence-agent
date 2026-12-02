@@ -347,6 +347,32 @@ def append_from_report(report, directory, allow_synthetic=False):
     return result
 
 
+# --- collected rows -------------------------------------------------------------------------
+
+def append_rows(code, rows, directory):
+    """Merge collected rows (dicts of ``COLUMNS``; date and close required) into the history of ``code``.
+
+    Same rules as an edition: append-only, an existing value is kept and the conflict reported. Returns
+    {"added", "skipped", "enriched", "conflicts", "new_break"}; an invalid row raises ValueError before
+    anything is written.
+    """
+    incoming, seen = [], set()
+    for row in rows:
+        where, day, close = "Historique " + str(code), row.get("date"), row.get("close")
+        if not isinstance(day, str) or not _valid_date(day) or day in seen:
+            raise ValueError(where + " : date invalide ou en double « " + str(day) + " »")
+        if isinstance(close, bool) or not isinstance(close, (int, float)) or not math.isfinite(close):
+            raise ValueError(where + " : close invalide au " + day)
+        if row.get("origin") not in ORIGINS:
+            raise ValueError(where + " : origine inconnue " + repr(row.get("origin")))
+        seen.add(day)
+        incoming.append(_row(**{key: row.get(key) for key in COLUMNS}))
+    if not incoming:
+        return {"added": 0, "skipped": 0, "enriched": 0, "conflicts": [], "new_break": False}
+    counts, conflicts, new_break = _store(code, directory, incoming)
+    return dict(counts, conflicts=conflicts, new_break=new_break)
+
+
 # --- user CSV ---------------------------------------------------------------------------
 
 def _csv_columns(header, label):
