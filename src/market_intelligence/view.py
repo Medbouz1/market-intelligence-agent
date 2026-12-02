@@ -65,7 +65,8 @@ TILE_ROWS = (("Actions", ("S&P 500", "Nasdaq 100", "CAC 40", "Euro Stoxx 50")),
              ("Taux", ("UST 2Y", "UST 10Y", "Bund 2Y", "Bund 10Y")),
              ("Change et matières premières", ("EUR/USD", "Gold", "Brent", "WTI")))
 ASSET_CLASSES = (("actions", "Actions"), ("taux", "Taux"), ("devises", "Devises"),
-                 ("matieres_premieres", "Matières premières"), ("volatilite", "Volatilité"), ("credit", "Crédit"))
+                 ("matieres_premieres", "Matières premières"), ("volatilite", "Volatilité"), ("credit", "Crédit"),
+                 ("cryptoactifs", "Cryptoactifs"))
 OTHER_CLASS = "Autres"
 PRECISION_WORDS = {"exact": "heure exacte", "convention": "heure conventionnelle", "date": "date seule",
                    "estimated": "heure estimée"}
@@ -563,9 +564,10 @@ def _ext_row(item, sources, prov, cfg, causes, said):
 
 
 def _markets_ext(report, sources, prov, cfg, causes):
-    """Extended markets grouped by asset class, in the configuration's class order."""
+    """Extended markets grouped by asset class, in the configuration's class order (without those of the morning
+    band, already on page 1)."""
     said = _all_computed(report)
-    rows = [_ext_row(item, sources, prov, cfg, causes, said) for item in report.get("markets_ext") or []]
+    rows = [_ext_row(item, sources, prov, cfg, causes, said) for item in prod_view.table_markets(report)]
     known = [key for key, _ in ASSET_CLASSES]
     groups = [(title, [r for r in rows if r["asset_class"] == key]) for key, title in ASSET_CLASSES]
     groups.append((OTHER_CLASS, [r for r in rows if r["asset_class"] not in known]))

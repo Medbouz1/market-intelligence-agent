@@ -229,6 +229,25 @@ class TestCompleteView(unittest.TestCase):
             self.assertEqual([b for b in new_part["blocks"] if b not in extra],
                              [b for b in old_part["blocks"] if b != "warnings"])
 
+    def test_morning_instruments_are_not_in_the_extended_table(self):
+        report = copy.deepcopy(COMPLETE)
+        marked = report["markets_ext"][0]
+        marked["morning"] = True
+        labels = (lambda view: [r["code"] for g in view["markets_ext"] for r in g["rows"]])
+        self.assertIn(marked["instrument"], labels(V5))
+        self.assertNotIn(marked["instrument"], labels(build_view(report)))
+        report["morning"] = []                          # no band: the table keeps them
+        self.assertIn(marked["instrument"], labels(build_view(report)))
+
+    def test_crypto_assets_have_their_title(self):
+        report = copy.deepcopy(COMPLETE)
+        item = copy.deepcopy(report["markets_ext"][0])
+        item["instrument"] = "BTC-USD"
+        report["markets_ext"].append(item)
+        report["provenance"]["BTC-USD"] = copy.deepcopy(report["provenance"][report["markets_ext"][0]["instrument"]])
+        titles = {r["code"]: g["title"] for g in build_view(report)["markets_ext"] for r in g["rows"]}
+        self.assertEqual(titles["BTC-USD"], "Cryptoactifs")
+
     def test_categories(self):
         self.assertEqual([b["category"] for b in V5["summary"]],
                          ["established", "established", "established", "expectation", "statement", "expectation"])

@@ -13,6 +13,7 @@ from .config import instrument_spec
 from .engine import MARKETS
 from .fmt import NB, _round, date_words, day_label, number, to_paris, typo
 from .schema_v6 import note, rows
+from .view_production import table_markets
 
 ARROWS = {1: "▲", -1: "▼", 0: "="}
 DECIMALS = {"%": 2, "pb": 0, "pts": 2}
@@ -35,7 +36,7 @@ MARKETS_NOTE = ("12 marchés suivis : niveau et variation du jour dans les tuile
 COUNTRIES = {"US": "États-Unis", "DE": "Allemagne", "UK": "Royaume-Uni", "JP": "Japon", "FR": "France", "IT": "Italie"}
 CHART_COUNTRIES = ("US", "DE")
 GROUP_TITLES = {"actions": "Actions", "taux": "Taux", "devises": "Devises", "matieres_premieres": "Matières premières",
-                "volatilite": "Volatilité", "credit": "Crédit"}
+                "volatilite": "Volatilité", "credit": "Crédit", "cryptoactifs": "Cryptoactifs"}
 MAX_MOVERS = 5
 MAX_EARNINGS_DAY = 6
 ENOUGH_SMA = "50"                        # an instrument without its 50-day average has not enough history
@@ -156,8 +157,10 @@ def _market_row(code, item, horizon, tile, cfg):
 
 def markets_table(report, tiles, cfg):
     """Every collected market by asset class: level (extended markets only), then the horizons."""
-    horizons = {row["instrument"]: row for row in rows(report.get("quant"), "horizons")}
-    items = {m["instrument"]: m for m in report["markets"] + (report.get("markets_ext") or [])}
+    table = table_markets(report)
+    band = {m["instrument"] for m in report.get("markets_ext") or []} - {m["instrument"] for m in table}
+    horizons = {row["instrument"]: row for row in rows(report.get("quant"), "horizons") if row["instrument"] not in band}
+    items = {m["instrument"]: m for m in report["markets"] + table}
     by_tile = {t["code"]: t for t in tiles}
     codes = [c for c, m in items.items() if m.get("value") is not None] + [c for c in horizons if c not in items]
     if not any(c in horizons or c not in MARKETS for c in codes):

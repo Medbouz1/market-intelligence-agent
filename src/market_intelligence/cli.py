@@ -12,8 +12,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, history, learning
-from .config import instrument_spec, load_config
+from . import __version__, history, history_series, learning
+from .config import load_config
 from .engine import at_least, build_report, config_for
 from .fmt import MINUS, NB, PARIS, edition_day
 from .markdown import render_markdown
@@ -46,20 +46,7 @@ def _folders(cfg, args):
     return history.directory_from(cfg, args.history_dir), ledger if ledger.is_absolute() else Path.cwd() / ledger
 
 
-def _codes(snapshot, cfg):
-    """Configured instrument codes of markets and markets_ext (the snapshot is not validated yet)."""
-    items = [item for key in ("markets", "markets_ext") if isinstance(snapshot.get(key), list)
-             for item in snapshot[key]]
-    codes = [item.get("instrument") for item in items if isinstance(item, dict)]
-    return list(dict.fromkeys(c for c in codes if isinstance(c, str) and instrument_spec(c, cfg)))
-
-
-def _load_history(snapshot, folder, cfg):
-    """{code: rows} of the edition's instruments that have a local history; None without the folder."""
-    if not folder.is_dir():
-        return None
-    rows = {code: history.load(code, folder) for code in _codes(snapshot, cfg)}
-    return {code: found for code, found in rows.items() if found}
+_load_history = history_series.load_edition            # the series each market shows; also read by ``run``
 
 
 def _edition_day(snapshot):
