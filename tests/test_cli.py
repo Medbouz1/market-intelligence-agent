@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 import market_intelligence
-from market_intelligence import cli, config, history
+from market_intelligence import cli, config, history, history_series
 from market_intelligence.config import reset_cache
 from market_intelligence.engine import parse_time
 from market_intelligence.fmt import PARIS
@@ -194,6 +194,18 @@ class TestRealEdition(Base):
         technicals = self.report()["analytics"]["technicals"]
         self.assertEqual((technicals["UST 2Y"]["n"], technicals["UST 2Y"]["last_date"]), (len(days), "2026-10-30"))
 
+    def test_a_04_edition_reads_the_series_it_shows(self):
+        snapshot = real_edition()
+        snapshot["schema_version"] = "0.4"
+        row = {"unit": "", "data_type": "spot", "contract": "", "source": "X", "origin": "series",
+               "collected_at": "2026-11-13T18:00:00+01:00"}
+        history.append_rows("EUR/USD", [row | {"date": "2026-11-10", "close": 1.09, "data_type": "fixing"}], self.hist)
+        history.append_rows(history_series.name("EUR/USD", "spot"),
+                            [row | {"date": "2026-11-12", "close": 1.101}, row | {"date": "2026-11-13", "close": 1.102}], self.hist)
+        self.run_cli(snapshot, "--no-record")
+        technicals = self.report()["analytics"]["technicals"]
+        self.assertEqual((technicals["EUR/USD"]["n"], technicals["EUR/USD"]["last_date"]), (2, "2026-11-13"))
+
     def test_no_record(self):
         code, text = self.run_cli(real_edition(), "--no-record")
         self.assertEqual(code, 0)
@@ -300,7 +312,8 @@ class TestEntryPoints(unittest.TestCase):
         self.assertEqual(scripts, {"market-intelligence": "market_intelligence.cli:main",
                                    "market-intelligence-history": "market_intelligence.history:main",
                                    "market-intelligence-eval": "market_intelligence.learning:main",
-                                   "market-intelligence-collect": "market_intelligence.collect.run:main"})
+                                   "market-intelligence-collect": "market_intelligence.collect.run:main",
+                                   "market-intelligence-run": "market_intelligence.run:main"})
         for target in scripts.values():
             module, name = target.split(":")
             self.assertTrue(callable(getattr(importlib.import_module(module), name)), target)

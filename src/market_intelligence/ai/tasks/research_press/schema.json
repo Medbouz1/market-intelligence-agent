@@ -1,0 +1,114 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["documents", "facts", "consensus", "movers", "log"],
+  "properties": {
+    "documents": {
+      "type": "array",
+      "maxItems": 60,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "url", "title", "publisher", "origin", "kind", "published_at", "published_precision",
+                     "retrieved_at", "read_mode", "lang"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^D[0-9]{1,3}$"},
+          "url": {"type": "string", "pattern": "^https://", "maxLength": 600},
+          "title": {"type": "string", "minLength": 5, "maxLength": 300},
+          "publisher": {"type": "string", "minLength": 2, "maxLength": 80},
+          "origin": {"type": "string", "minLength": 2, "maxLength": 80},
+          "kind": {"enum": ["official", "press", "aggregator", "calendar"]},
+          "published_at": {"type": "string", "minLength": 10, "maxLength": 40},
+          "published_precision": {"enum": ["exact", "date"]},
+          "retrieved_at": {"type": "string", "minLength": 16, "maxLength": 40},
+          "read_mode": {"enum": ["browser", "verbatim", "summary"]},
+          "lang": {"type": "string", "pattern": "^[a-z]{2}$"}
+        }
+      }
+    },
+    "facts": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "kind", "category", "attribution", "theme", "section", "zone", "sector", "company",
+                     "figures", "evidence"],
+        "properties": {
+          "text": {"type": "string", "minLength": 15, "maxLength": 300},
+          "kind": {"enum": ["fact", "interpretation"]},
+          "category": {"enum": ["established", "statement", "expectation", "rumour"]},
+          "attribution": {"type": "string", "maxLength": 100},
+          "theme": {"type": "string", "minLength": 2, "maxLength": 40},
+          "section": {"type": "string", "minLength": 2, "maxLength": 40},
+          "zone": {"type": "string", "minLength": 2, "maxLength": 40},
+          "sector": {"type": "string", "maxLength": 60},
+          "company": {"type": "string", "maxLength": 80},
+          "figures": {"type": "array", "maxItems": 12, "items": {"type": "string", "maxLength": 40}},
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["document", "extract"],
+              "properties": {
+                "document": {"type": "string", "pattern": "^D[0-9]{1,3}$"},
+                "extract": {"type": "string", "minLength": 12, "maxLength": 600}
+              }
+            }
+          }
+        }
+      }
+    },
+    "consensus": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["release", "value", "low", "high", "asof", "document", "extract"],
+        "properties": {
+          "release": {"type": "string", "pattern": "^RL[0-9]{1,2}$"},
+          "value": {"type": "number"},
+          "low": {"type": "number"},
+          "high": {"type": "number"},
+          "asof": {"type": "string", "minLength": 10, "maxLength": 40},
+          "document": {"type": "string", "pattern": "^D[0-9]{1,3}$"},
+          "extract": {"type": "string", "minLength": 12, "maxLength": 600}
+        }
+      }
+    },
+    "movers": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["mover", "reason", "document", "extract"],
+        "properties": {
+          "mover": {"type": "string", "pattern": "^MV[0-9]{1,2}$"},
+          "reason": {"type": "string", "minLength": 4, "maxLength": 60},
+          "document": {"type": "string", "pattern": "^D[0-9]{1,3}$"},
+          "extract": {"type": "string", "minLength": 12, "maxLength": 600}
+        }
+      }
+    },
+    "log": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["url", "at", "status", "note"],
+        "properties": {
+          "url": {"type": "string", "pattern": "^https://", "maxLength": 600},
+          "at": {"type": "string", "minLength": 16, "maxLength": 40},
+          "status": {"enum": ["ok", "failed", "paywall", "not_found", "stale", "summary_only", "blocked"]},
+          "note": {"type": "string", "maxLength": 200}
+        }
+      }
+    }
+  }
+}

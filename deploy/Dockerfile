@@ -4,7 +4,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-co
 WORKDIR /opt/mia
 COPY pyproject.toml README.md ./
 COPY src ./src
-RUN pip install --no-cache-dir ".[ai]" && useradd --uid 10001 --create-home mia && mkdir /data && chown mia /data
+RUN pip install --no-cache-dir ".[ai,market]" && useradd --uid 10001 --create-home mia && mkdir /data && chown mia /data
 USER mia
 ENV TZ=Europe/Paris PYTHONUTF8=1
 VOLUME /data

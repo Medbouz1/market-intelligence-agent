@@ -1,0 +1,222 @@
+{
+  "$defs": {
+    "refs": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {"type": "string", "maxLength": 12},
+      "description": "Références du dossier sur lesquelles le texte repose"
+    },
+    "alternatives": {
+      "type": "array",
+      "maxItems": 2,
+      "items": {"type": "string", "maxLength": 160},
+      "description": "Explications de rechange, obligatoires pour une hypothèse, vide sinon"
+    },
+    "short_texts": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {"type": "string", "maxLength": 180}
+    },
+    "summary": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "theme", "text", "alternatives", "refs"],
+        "properties": {
+          "kind": {"enum": ["fact", "interpretation", "hypothesis"]},
+          "theme": {"type": "string", "maxLength": 40},
+          "text": {"type": "string", "maxLength": 340},
+          "alternatives": {"$ref": "#/$defs/alternatives"},
+          "refs": {"$ref": "#/$defs/refs"}
+        }
+      }
+    },
+    "macro": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "section", "text", "alternatives", "refs"],
+        "properties": {
+          "kind": {"enum": ["fact", "interpretation", "hypothesis"]},
+          "section": {"type": "string", "maxLength": 40},
+          "text": {"type": "string", "maxLength": 380},
+          "alternatives": {"$ref": "#/$defs/alternatives"},
+          "refs": {"$ref": "#/$defs/refs"}
+        }
+      }
+    },
+    "cross_signal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "alternatives", "refs"],
+      "properties": {
+        "text": {"type": "string", "maxLength": 300},
+        "alternatives": {"$ref": "#/$defs/alternatives"},
+        "refs": {"$ref": "#/$defs/refs"}
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "refs"],
+      "properties": {
+        "text": {"type": "string", "minLength": 40, "maxLength": 620},
+        "refs": {"$ref": "#/$defs/refs"}
+      }
+    },
+    "key_event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event", "why", "watch", "refs"],
+      "properties": {
+        "event": {"type": "string", "maxLength": 8, "description": "Référence EV du rendez-vous, ou chaîne vide"},
+        "why": {"type": "string", "maxLength": 210},
+        "watch": {"type": "string", "maxLength": 180},
+        "refs": {"$ref": "#/$defs/refs"}
+      }
+    },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hypothesis", "catalysts", "triggers", "horizon", "horizon_end", "assets", "impacts",
+                   "confirmations", "invalidation", "probability", "rationale", "refs"],
+      "properties": {
+        "hypothesis": {"type": "string", "minLength": 10, "maxLength": 240},
+        "catalysts": {"$ref": "#/$defs/short_texts"},
+        "triggers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["indicator", "condition"],
+            "properties": {
+              "indicator": {"type": "string", "minLength": 2, "maxLength": 70},
+              "condition": {"type": "string", "minLength": 2, "maxLength": 110}
+            }
+          }
+        },
+        "horizon": {"type": "string", "minLength": 3, "maxLength": 90},
+        "horizon_end": {"type": "string", "description": "AAAA-MM-JJ, parmi horizons_autorises"},
+        "assets": {"type": "array", "maxItems": 5, "items": {"type": "string", "maxLength": 40}},
+        "impacts": {"type": "string", "maxLength": 220},
+        "confirmations": {"$ref": "#/$defs/short_texts"},
+        "invalidation": {"type": "string", "minLength": 10, "maxLength": 180},
+        "probability": {"type": "integer", "description": "0 à 100, ou -1 quand aucune base ne permet de la chiffrer"},
+        "rationale": {"type": "string", "maxLength": 240, "description": "Base de la probabilité, chaîne vide si -1"},
+        "refs": {"$ref": "#/$defs/refs"}
+      }
+    },
+    "risks": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "trigger", "invalidation", "refs", "central", "favorable", "adverse"],
+        "properties": {
+          "title": {"type": "string", "minLength": 4, "maxLength": 80},
+          "trigger": {"type": "string", "minLength": 10, "maxLength": 200},
+          "invalidation": {"type": "string", "minLength": 10, "maxLength": 200},
+          "refs": {"$ref": "#/$defs/refs"},
+          "central": {"$ref": "#/$defs/scenario"},
+          "favorable": {"$ref": "#/$defs/scenario"},
+          "adverse": {"$ref": "#/$defs/scenario"}
+        }
+      }
+    },
+    "cross_asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["readings"],
+      "properties": {
+        "readings": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "comovement", "text", "alternatives", "refs"],
+            "properties": {
+              "kind": {"enum": ["correlation", "attributed", "hypothesis"]},
+              "comovement": {"type": "string", "maxLength": 80, "description": "Nom exact d'un co-mouvement CM, sinon chaîne vide"},
+              "text": {"type": "string", "minLength": 10, "maxLength": 320},
+              "alternatives": {"$ref": "#/$defs/alternatives"},
+              "refs": {"$ref": "#/$defs/refs"}
+            }
+          }
+        }
+      }
+    },
+    "sectors": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "catalysts", "risks", "exposed", "nature", "nature_rationale", "refs"],
+        "properties": {
+          "name": {"type": "string", "maxLength": 60},
+          "catalysts": {"type": "array", "maxItems": 2, "items": {"type": "string", "maxLength": 120}},
+          "risks": {"type": "array", "maxItems": 2, "items": {"type": "string", "maxLength": 120}},
+          "exposed": {"type": "array", "maxItems": 4, "items": {"type": "string", "maxLength": 50}},
+          "nature": {"enum": ["structurel", "conjoncturel", "indetermine"]},
+          "nature_rationale": {"type": "string", "maxLength": 160},
+          "refs": {"$ref": "#/$defs/refs"}
+        }
+      }
+    },
+    "opportunities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "statement", "items"],
+      "properties": {
+        "status": {"enum": ["none", "some"]},
+        "statement": {"type": "string", "maxLength": 260},
+        "items": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["asset", "instrument", "thesis", "expected_move", "conditions", "risks", "invalidation",
+                         "horizon_end", "refs"],
+            "properties": {
+              "asset": {"type": "string", "minLength": 2, "maxLength": 60},
+              "instrument": {"type": "string", "maxLength": 40, "description": "Référence MK ou MX du marché"},
+              "thesis": {"type": "string", "minLength": 10, "maxLength": 260},
+              "expected_move": {"enum": ["hausse", "baisse"]},
+              "conditions": {"type": "string", "minLength": 10, "maxLength": 200},
+              "risks": {"type": "string", "minLength": 10, "maxLength": 200},
+              "invalidation": {"type": "string", "minLength": 10, "maxLength": 180},
+              "horizon_end": {"type": "string", "description": "AAAA-MM-JJ, parmi horizons_autorises"},
+              "refs": {"$ref": "#/$defs/refs"}
+            }
+          }
+        }
+      }
+    },
+    "watchlist": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["mover", "reason", "refs"],
+        "properties": {
+          "mover": {"type": "string", "maxLength": 8, "description": "Référence MV de la valeur"},
+          "reason": {"type": "string", "minLength": 4, "maxLength": 60},
+          "refs": {"$ref": "#/$defs/refs"}
+        }
+      }
+    }
+  }
+}

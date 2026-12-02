@@ -120,6 +120,12 @@ def absent_blocks(report):
     return {entry["block"] for entry in missing_entries(report) if not entry.get("items")}
 
 
+def table_markets(report):
+    """Extended markets of the tables: all of them but those the morning band shows (marked ``morning``)."""
+    items = report.get("markets_ext") or []
+    return [item for item in items if not item.get("morning")] if report.get("morning") else items
+
+
 # --- headlines and categories ----------------------------------------------------------------
 
 def _published(item):

@@ -7,6 +7,7 @@ computed is absent; ``meta[<sub-block>]`` always gives its source ids and, when 
 from __future__ import annotations
 
 import importlib
+
 from ..engine import MARKETS
 from ..normalize_base import safe_text
 from . import members as constituents

@@ -97,8 +97,9 @@ class TestCompleteReport(unittest.TestCase):
                 self.assertEqual(new[key], old[key], key)
         self.assertEqual(new["headlines"], [])
         for key in ANALYTICS_KEYS:
-            if key not in ("regime", "comovements"):
+            if key not in ("regime", "comovements", "coverage"):
                 self.assertEqual(new["analytics"][key], old["analytics"][key], key)
+        self.assertEqual(new["analytics"]["coverage"]["collected"], old["analytics"]["coverage"]["collected"])
 
 
 class TestOlderReports(unittest.TestCase):

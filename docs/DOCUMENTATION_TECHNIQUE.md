@@ -80,6 +80,7 @@ Les signatures ci-dessous sont celles du code. Les fonctions dont le nom commenc
 | `engine.py` | règles 0.1, routage des versions, rapport | `engine.validate(data, cfg=None, stage="full")` → avertissements (`stage="data"` : données seules, étape ④) ; `engine.at_least(version, minimum)` ; `engine.parse_time(value)` (ISO 8601 avec fuseau obligatoire) ; constantes `engine.MARKETS`, `engine.STATES`, `engine.KINDS`, `engine.SCHEMA_VERSIONS`, `engine.V03_KEYS`, `engine.ANALYTICS_KEYS`, `engine.DATA_ANALYTICS_KEYS`, `engine.REPORT_KEYS` |
 | `schema_v2.py` | règles 0.2 : page 1, variations numériques, « un chiffre, une seule place » | `schema_v2.validate_v2(data, sources, cutoff, relaxed=frozenset())`, `schema_v2.find_advice(text)` (garde anti-recommandation commune) ; `schema_v2.SOURCE_KINDS` |
 | `schema_v4.py` | règles 0.4 et 0.5 (§4.16) : production, mode dégradé, documents, collecteurs, communiqués, catégories, extraction | contrôles : `schema_v4.check_structure(data, cfg=None, stage="full")`, `schema_v4.validate_v4(data, sources, cutoff, cfg=None, stage="full")` ; écriture par la chaîne : `schema_v4.mark_missing(snapshot, block, reason, items=None)`, `schema_v4.finalize_mode(snapshot)`, `schema_v4.settle_categories(snapshot, cfg=None)` ; décision : `schema_v4.decide_category(item, sources, cfg=None)` ; constantes `schema_v4.WRITTEN_BLOCKS`, `schema_v4.DATA_BLOCKS`, `schema_v4.REASONS`, `schema_v4.CATEGORIES`, `schema_v4.STAGES` |
+| `schema_v6.py` | règles 0.6 (§4.17) : bloc calculé `quant`, aucun identifiant interne dans la prose | `schema_v6.validate_v6(data, sources, cutoff, stage="full")`, `schema_v6.check_quant(data, sources, cutoff)` ; lecture : `schema_v6.rows(quant, name)`, `schema_v6.note(quant, name)`, `schema_v6.source_ids(quant, name)` ; `schema_v6.prose_ids(sources)` |
 | `schema_v3.py` | orchestration des règles 0.3 | `schema_v3.validate_v3(data, sources, cutoff, cfg=None, citing=None)` ; `schema_v3.MODULE_CHECKS` (liste ordonnée de couples bloc, contrôle) ; `schema_v3.RISK_TEXTS`, `schema_v3.EVENT_TEXTS` |
 | `provenance.py` | origines, indépendance, vérification, confiance, point-in-time | contrôles : `provenance.check_edition(edition, cutoff)`, `provenance.check_sources(data, cutoff, cfg)`, `provenance.check_collection_log(edition)`, `provenance.check_observation(item, spec, sources, cutoff, cfg, where)`, `provenance.check_point_in_time(data, sources, cutoff)` ; calculs : `provenance.origin_of(source, cfg)`, `provenance.independent_origins(source_ids, sources, cfg)`, `provenance.evidence_origins(item, sources, cfg, unit=None)`, `provenance.agrees(a, b, unit, cfg)`, `provenance.change_agrees(a, b, unit, cfg)`, `provenance.confidence(item, sources, cfg)`, `provenance.data_class(item, sources)`, `provenance.describe(item, sources, cfg)`, `provenance.time_alignment(items)`, `provenance.value_in_extract(value, extract)`, `provenance.organisation(source)` |
 
@@ -110,9 +111,15 @@ Contenu des calculs :
 |---|---|---|
 | `view.py` | modèle de présentation commun au texte et au PDF | `view.build_view(report, cfg=None)` ; `view.PART_TITLES`, `view.PART_BLOCKS`, `view.TILE_ROWS`, `view.ASSET_CLASSES`, `view.MISSING_SCENARIOS`, `view.NO_LEDGER`, `view.NO_TECHNICALS`, `view.NO_OPPORTUNITY` |
 | `view_production.py` | ce que 0.4 et 0.5 ajoutent au modèle : bandeau dégradé, causes, communiqués, catégories, production, échec | `view_production.degraded(report)`, `view_production.missing_lines(report, cfg)`, `view_production.headlines(report, sources, numbers, cfg)`, `view_production.production_lines(report)`, `view_production.failure(report, cfg)` ; libellés `BLOCK_LABELS`, `REASON_TEXTS`, `REASON_SHORT`, `CATEGORY_LABELS` |
+| `view_final.py` | édition finale (0.6) : blocs courts, textes nettoyés, annexes compactes | `view_final.clean(report)`, `view_final.overlay(…)`, `view_final.arrange(view)` ; `view_final.PART_BLOCKS`, `view_final.MAX_SECTORS`, `view_final.SCENARIO_HEADS` |
+| `view_quant.py` | modèle d'affichage du bloc `quant`, en fonctions pures | `view_quant.markets_table`, `curves`, `rotation`, `styles`, `breadth`, `movers`, `volatility`, `correlations`, `technicals`, `earnings` ; `view_quant.HEAT` (seuils de teinte) |
 | `markdown.py` | version texte en six parties | `markdown.render_markdown(report, cfg=None)` ; `markdown.RENDER` (bloc → fonction de rendu) |
+| `markdown_final.py` | texte de l'édition finale (0.6), mêmes blocs et même ordre que le PDF | `markdown_final.RENDER_FINAL` (complète `markdown.RENDER`) |
 | `pdf.py` | PDF A4 en six parties | `pdf.render_pdf(report, output, fonts=None, cfg=None)` → `{pages, sections}` (première page de chaque partie), `pdf.dashboard_overflows(layout)` ; `pdf.SECTIONS` (titres des parties), `pdf.RENDER` (bloc → méthode de rendu) |
 | `pdf_production.py` | blocs PDF de 0.4 et 0.5 (mixin de `pdf._Builder`) | `pdf_production.ProductionBlocks` |
+| `pdf_final.py`, `pdf_quant.py` | PDF de l'édition finale (0.6) : mise en page et blocs écrits ; blocs calculés de la partie 3 | `pdf_final.FinalBuilder`, `pdf_final.fitted(view, fonts, part_break)`, `pdf_final.density(view, fonts)` ; `pdf_final.SCALES`, `pdf_final.PAGES`, `pdf_final.MIN_FILL` |
+| `pdf_charts.py` | graphiques vectoriels : mini-courbes, courbes de taux, matrice de corrélations, barre hausses / baisses | `draw_sparkline`, `Sparkline`, `CurvePanel`, `Heatmap`, `SplitBar` |
+| `pdf_base.py` | palette et ajustement des textes | `fit_text`, `heat_color(step)`, `mix(color, amount)` |
 | `pdf_widgets.py` | éléments vectoriels du PDF | tuiles avec pastille de confiance, pastilles de la météo, barres, frise (`Tiles`, `Chips`, `Bars`, `Timeline`) |
 | `fonts.py` | polices : Segoe UI (Windows), DejaVu Sans (Linux, CI), sinon Helvetica | `fonts.register_fonts(candidates=None)`, `fonts.safe_text(text, fonts)` |
 
@@ -153,10 +160,12 @@ Légende : **B** = bloquant (`ValueError`), **A** = avertissement, **—** = fac
 
 | Règle | Type |
 |---|---|
-| `schema_version` ∈ « 0.1 », « 0.2 », « 0.3 », « 0.4 », « 0.5 » ; absent = 0.1. Chaque version est un sur-ensemble de la précédente (`engine.at_least`) | B |
+| `schema_version` ∈ « 0.1 » à « 0.6 » ; absent = 0.1. Chaque version est un sur-ensemble de la précédente (`engine.at_least`) | B |
 | Bloc 0.2 (`diagnostic`, `key_event`, `watchlist`, `morning`, `agenda`, `cross_signal`, variations numériques) sans `schema_version` | B |
 | Bloc 0.3 (`markets_ext`, `releases`, `sectors`, `opportunities`, `cross_asset`, `resolutions`, `fx_rates`) ou `risks[].scenarios` hors 0.3 | B |
 | Blocs 0.5 (`edition.production.ai`, `extraction`, `category`) en 0.4 | B |
+| Bloc 0.6 (`quant`) en 0.4 ou 0.5 | B |
+| À partir de 0.4, `engine.config_for(version, cfg)` ajoute les instruments de `[instruments.extended_v4]` ; 0.1 à 0.3 ne les connaissent pas | — |
 | Les règles d'une version s'appliquent à cette version et aux suivantes | — |
 | `stage="data"` : réservé à 0.3 et suivantes ; les blocs écrits (`schema_v4.WRITTEN_BLOCKS`) sont ignorés | B |
 
@@ -409,6 +418,32 @@ Décision des catégories : `established` exige une source officielle lue en ent
 
 Une édition en échec n'est contrôlée que pour ce que son diagnostic imprime.
 
+### 4.17 Schéma 0.6 (`schema_v6`)
+
+Le bloc `quant` est facultatif, chacun de ses sous-blocs aussi. Il est calculé à partir des séries archivées (`market_intelligence.quant`, docs/METHODE_QUANT.md) ; ici sont contrôlés sa structure, ses types, ses sources et ses dates.
+
+| Élément | Règle | Type |
+|---|---|---|
+| `quant.<sous-bloc>` | structure et types de chaque sous-bloc (`horizons`, `sparklines`, `curves`, `rotation`, `styles`, `breadth`, `movers`, `volatility`, `correlations`, `technicals`, `earnings`) ; une liste peut être donnée telle quelle ou sous `{"rows", "source_ids", "note"}` | B |
+| `quant.meta.<sous-bloc>` | `source_ids` connus, `note` texte ou nulle : sources et note du sous-bloc, ou raison de son absence | B |
+| `source_ids`, à toute profondeur | identifiants de sources connues | B |
+| `asof`, `date`, `refs`… | rien après le cutoff (une date du jour même est admise) ; `earnings[].date` : jamais avant l'édition | B |
+| `movers[].reason` | exige `source_ids` sur la ligne | B |
+| Textes libres (`note`, `reason`) | garde anti-recommandation | B |
+| Identifiant interne de source dans un texte rédigé | nommé dans l'avertissement ; remplacé par l'organisme au rendu | A |
+
+### 4.18 Édition finale (0.6)
+
+Une édition 0.6 se rend dans une seule version courte (`view["layout"] == "final"`) ; 0.1 à 0.5 gardent leur mise en page.
+
+- **Page 1** : tableau de bord, une mini-courbe de 60 séances par tuile (aucun chiffre ajouté), trois densités (`density`). Les contrats à terme et cryptoactifs de la bande du matin (`"morning": true` dans `markets_ext`) ne sont pas répétés dans la table « Marchés ».
+- **Table « Marchés »** : niveau (marchés étendus seulement), 1 j, 5 j, mois, année, écart au plus haut 52 semaines ; les 12 marchés n'y montrent que leurs horizons, leur « 1 j » est une flèche. La teinte donne l'ampleur, le signe le sens (`view_quant.HEAT`, sur la valeur affichée).
+- **Risques** : trois colonnes, au plus six champs courts. **Secteurs** : six au plus, cinq lignes chacun. **Indicateurs techniques** : instruments dont l'historique suffit, les autres sur une ligne.
+- **Annexes** : provenance, une ligne par famille de sources avec les calculs qu'elle nourrit ; sources groupées par organisme (plage de numéros au-delà de six pages) ; avertissements par type, avec leur nombre ; instruments absents avec leur cause.
+- **Textes** : identifiant interne de source → organisme ; citation que les polices ne dessinent pas → retirée, la phrase chiffrée reste ; texte complet dans `market_intelligence.json`.
+- **Taille** : `fitted` essaie les tailles `SCALES` pour obtenir 10 à 12 pages (pas de minimum pour une édition dégradée) et une dernière page remplie à 40 % au moins. Un titre n'est jamais seul en bas de page (`titled`), une note ne commence jamais une page (dernière ligne de sa table).
+- **Données seules** (sans texte d'IA) : les parties sans contenu ne sont pas publiées et le bandeau le dit ; les registres passent alors en partie 6.
+
 ## 5. Configuration
 
 `src/market_intelligence/default_config.toml` est livré avec le paquet. Une surcharge vient de `--config chemin.toml`, sinon de la variable d'environnement `MI_CONFIG`. Fusion (`config.deep_merge`) :
@@ -426,6 +461,8 @@ Un fichier introuvable, non UTF-8 ou TOML invalide lève `ValueError` ; chaque m
 | `[instruments.extended."<code>"]` | `label`, `decimals`, `unit`, `change_unit`, `threshold`, `asset_class`, `kind`, `id`, `freshness_hours` | `markets_ext`, couverture, rendu |
 | `[[derived]]` | `code`, `label`, `minuend`, `subtrahend`, `unit` | écarts calculés |
 | `[regime]` et `[[regime.rules]]` | `min_inputs`, `default_label` ; règles `label`, `all`, `any`, `none` | régime de marché |
+| `[regime.substitutes."<code>"]` (0.4 et suivantes, valeur du code si absente) | `code`, `sign` (1 ou −1), `label` ; par défaut « US HY OAS » → HYG, signe inversé | régime et co-mouvements, quand l'instrument attendu n'est pas collecté |
+| `[instruments.extended_v4."<code>"]` | mêmes clés que `extended` | instruments connus à partir de 0.4 (`engine.config_for`) |
 | `[[comovements]]` | `name`, `expected` (code → signe), `alternatives` | co-mouvements, lectures calculées |
 | `[history]` et `[history.min_points]` | `dir` ; points minimaux de `sma20` à `sma200`, `rsi14`, `macd`, `atr14`, `hv20`, `momentum20`, `correlation` | historique, indicateurs, corrélations |
 | `[ledger]` | `dir`, `min_resolved` (20), `cost_bps` (5) | registre, scores, rendement hypothétique |
@@ -530,7 +567,7 @@ PYTHONPATH=src python -B -m unittest discover -s tests            # suite compl�
 PYTHONPATH=src python -B -m unittest tests.test_provenance       # un module
 ```
 
-Toutes les données de test sont fictives (« EXEMPLE FICTIF », URL `example.org`) ; les fichiers sont écrits en dossiers temporaires. `tests/helpers.py` fournit `DEMO` (0.2), `strip_v02(DEMO)` (0.1), `DEMO_V3`, `DEMO_V3_FULL` (chargé depuis `examples/demo_snapshot_v3.json`), `DEMO_V4` (édition automatique dégradée, `examples/demo_snapshot_v4_degraded.json`), `DEMO_V5` (édition automatique complète, `examples/demo_snapshot_v5.json`), `to_v04` et `failed_edition`.
+Toutes les données de test sont fictives (« EXEMPLE FICTIF », URL `example.org`) ; les fichiers sont écrits en dossiers temporaires. `tests/helpers.py` fournit `DEMO_V4`, `DEMO_V5`, `DEMO_V6` (0.6 complète), `data_only()` (0.6 sans texte d'IA), `DEMO` (0.2), `strip_v02(DEMO)` (0.1), `DEMO_V3`, `DEMO_V3_FULL` (chargé depuis `examples/demo_snapshot_v3.json`), `DEMO_V4` (édition automatique dégradée, `examples/demo_snapshot_v4_degraded.json`), `DEMO_V5` (édition automatique complète, `examples/demo_snapshot_v5.json`), `to_v04` et `failed_edition`.
 
 | Module de test | Objet |
 |---|---|
@@ -542,6 +579,8 @@ Toutes les données de test sont fictives (« EXEMPLE FICTIF », URL `example.or
 | `test_cli`, `test_research_workspace`, `test_demo_v3` | CLI, gabarit, démonstration 0.3 complète |
 | `test_schema_v4`, `test_report_v4`, `test_render_v4` | schémas 0.4 et 0.5 : contrôles, rapports (données, dégradé, complet, échec), rendu |
 | `test_learning_pit` | bloc du registre à l'heure d'arrêt, seuil d'échantillon |
+| `test_schema_v6` | schéma 0.6 : bloc `quant`, `meta`, dates et sources, identifiants dans la prose, substituts du régime |
+| `test_view_quant`, `test_view_final`, `test_render_v6`, `test_pdf_charts` | édition finale : modèle, texte, PDF (pages, titres, taille, page 1, données seules, sous-blocs absents), graphiques |
 
 Intégration continue (`.github/workflows/tests.yml`, à chaque push et pull request) : Ubuntu, Python 3.11, polices DejaVu, `pip install -e .`, contrôle qu'une police Unicode est trouvée, suite complète, puis rendu de `examples/demo_snapshot.json` (schéma 0.2) avec `--allow-synthetic` et vérification que le PDF, le JSON et le Markdown existent. La démonstration 0.3 n'est pas encore rendue en CI (voir [ROADMAP.md](../ROADMAP.md)).
 

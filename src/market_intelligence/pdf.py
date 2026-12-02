@@ -151,12 +151,12 @@ def _height(flowables, width=W):
 def _split_lead(body):
     """(flowables kept with the part title, the rest): the leading headings, then the first content
     unless it is a long table, which splits on its own. Never a page break, never a nested KeepTogether."""
-    i = 0
-    while i < len(body) and isinstance(body[i], CondPageBreak):
-        i += 1
-    lead = []
+    i, lead = 0, []
     while i < len(body):
         fl = body[i]
+        if isinstance(fl, CondPageBreak):           # the part title and its first content stay together anyway
+            i += 1
+            continue
         items = list(fl._content) if isinstance(fl, KeepTogether) else [fl]
         long_table = isinstance(fl, Table) and _height(items) > LEAD_MAX
         if not long_table:
@@ -171,6 +171,7 @@ class _Builder(ProductionBlocks):
     """Builds the flowables of one edition for one font set; ``dense`` tightens part 1."""
 
     width = W
+    key_width, watch_width = 88 * mm, 88 * mm              # key event and stocks to watch, side by side
 
     def __init__(self, view, fonts, dense=False):
         self.v, self.f, self.dense, self.st = view, fonts, dense, _styles(fonts, dense)
@@ -299,7 +300,8 @@ class _Builder(ProductionBlocks):
                             for i in r["inputs"])
         count = " (%d connues sur %d)" % (r["known"], len(r["inputs"]))
         right = [self.P(self.font(self.esc("Entrées : ") + inputs + self.esc(count), INK2), "regime"),
-                 self.P(self.esc("Règle : " + r["rule"] + ". ") + "<i>%s</i>" % self.esc(r["note"]), "rule")]
+                 self.P(self.esc("Règle : " + r["rule"] + ". ") + (self.esc(r["substitutes"] + " ") if r["substitutes"] else "")
+                        + "<i>%s</i>" % self.esc(r["note"]), "rule")]
         pad = 3.5 if self.dense else 4.5
         box = Table([["", left, right]], colWidths=[2.2 * mm, 44 * mm, W - 46.2 * mm])
         box.setStyle(TableStyle([
@@ -336,7 +338,7 @@ class _Builder(ProductionBlocks):
         key, right = self.key_event(), self.watchlist()
         out = [Spacer(1, 4 if self.dense else 6)]
         if key and right:
-            return out + [self.two_columns(self.stripe_box(key, AMB, AMB_BG, 88 * mm), right, 90 * mm)]
+            return out + [self.two_columns(self.stripe_box(key, AMB, AMB_BG, self.key_width), right, self.key_width + 2 * mm)]
         if key:
             return out + [self.stripe_box(key, AMB, AMB_BG, W)]
         return out + right
@@ -372,7 +374,7 @@ class _Builder(ProductionBlocks):
                 for w, move in zip(rows, moves)]
         # The move column grows to its longest unbreakable run (« ► Assemblée ») plus the 6 pt right padding.
         move_w = min(max(21 * mm, max(p.minWidth() for p in moves) + 6), 32 * mm)
-        table = Table(data, colWidths=[22 * mm, move_w, 66 * mm - move_w])
+        table = Table(data, colWidths=[22 * mm, move_w, self.watch_width - 22 * mm - move_w])
         table.setStyle(TableStyle([
             ("LINEBELOW", (0, 0), (-1, -2), 0.35, LINE), ("TOPPADDING", (0, 0), (-1, -1), 2),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 2), ("LEFTPADDING", (0, 0), (-1, -1), 0),
@@ -606,7 +608,7 @@ class _Builder(ProductionBlocks):
             style += [("SPAN", (0, 3), (-1, 3)), ("BACKGROUND", (0, 3), (-1, 3), colors.white)]
         card = Table(rows, colWidths=[W / cols] * cols)
         card.setStyle(TableStyle(style))
-        card.mi_scenarios = True
+        card.mi_scenarios, card.mi_style = True, style
         return card
 
     def scenario_top(self, s):
@@ -879,10 +881,14 @@ class _Builder(ProductionBlocks):
         return self.h2("Contrôles automatiques") + [self.item(self.esc(w), AMB) for w in self.v["warnings"]]
 
     # ---------------------------------------------------------------- assembly
+    def methods(self):
+        """{block name: method that renders it}."""
+        return RENDER
+
     def blocks(self, part):
         out, done = [], set()
         for name in part["blocks"]:
-            method = RENDER.get(name)
+            method = self.methods().get(name)
             if method and method not in done:
                 done.add(method)
                 out += getattr(self, method)()
@@ -911,7 +917,7 @@ class _Builder(ProductionBlocks):
         if len(self.v["parts"]) > 1 and not self.v["degraded"]:         # a failed edition has one part
             story.append(PageBreak())
         for part in self.v["parts"][1:]:
-            if any(name in RENDER for name in part["blocks"]):
+            if any(name in self.methods() for name in part["blocks"]):
                 story += self.part(part, min(part_break, FRAME_H - 1 * mm))
         return story
 
@@ -933,15 +939,18 @@ RENDER = {
 }
 
 
-def _builder(view, fonts):
-    """Builder of the edition, denser when part 1 does not hold on page 1."""
+def _builder(view, fonts, part_break=PART_BREAK_MM * mm):
+    """Builder of the edition (that of the final layout from 0.6 on), denser when part 1 does not hold on page 1."""
+    if view.get("layout") == "final":
+        from .pdf_final import fitted               # imported here: pdf_final extends this module
+        return fitted(view, fonts, part_break)
     builder = _Builder(view, fonts)
     return _Builder(view, fonts, dense=True) if builder.dashboard_height() > ROOM else builder
 
 
 def build_story(view, fonts, part_break=PART_BREAK_MM * mm):
     """All flowables of one edition: part 1 on page 1 (denser when needed), then parts 2 to 6."""
-    return _builder(view, fonts).story(part_break)
+    return _builder(view, fonts, part_break).story(part_break)
 
 
 def dashboard_overflows(layout):
@@ -1021,21 +1030,23 @@ def draw_later_page(c, doc, view, fonts):
 
 
 class _Doc(SimpleDocTemplate):
-    """Records the page on which each part starts."""
+    """Records the page on which each part starts, and the share of each page its blocks fill."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.sections = {}
+        self.sections, self.fills = {}, {}
 
     def afterFlowable(self, flowable):
         title = getattr(flowable, "mi_section", None)
         if title and title not in self.sections:
             self.sections[title] = self.page
+        if self.frame is not None and flowable.__class__.__name__ not in ("PageBreak", "CondPageBreak"):
+            self.fills[self.page] = 1 - (self.frame._y - self.frame._y1p) / FRAME_H
 
 
 def make_doc(output, date_iso):
     """A4 document whose frame content starts at the 14 mm margin and is exactly ``W`` wide."""
-    return _Doc(str(output), pagesize=PAGE, leftMargin=MARGIN - FRAME_PAD, rightMargin=MARGIN - FRAME_PAD,
+    return _Doc(output if hasattr(output, "write") else str(output), pagesize=PAGE, leftMargin=MARGIN - FRAME_PAD, rightMargin=MARGIN - FRAME_PAD,
                 topMargin=TOP, bottomMargin=BOTTOM, title="Market Intelligence — " + date_iso,
                 author="Market Intelligence")
 
@@ -1050,9 +1061,9 @@ def render_pdf(report, output, fonts=None, cfg=None):
     part_break = (cfg.get("report") or {}).get("part_break_min_space_mm", PART_BREAK_MM) * mm
     path = Path(output)
     path.parent.mkdir(parents=True, exist_ok=True)
-    doc, builder = make_doc(path, view["date_iso"]), _builder(view, fonts)
+    doc, builder = make_doc(path, view["date_iso"]), _builder(view, fonts, part_break)
     doc.build(builder.story(part_break),
               onFirstPage=lambda c, d: draw_first_page(c, d, view, fonts),
               onLaterPages=lambda c, d: draw_later_page(c, d, view, fonts))
-    overflow = bool(view["degraded"]) and builder.dashboard_height() > ROOM
+    overflow = bool(view["degraded"] or view.get("layout") == "final") and builder.dashboard_height() > ROOM
     return {"pages": doc.page, "sections": dict(doc.sections), "overflow": overflow}

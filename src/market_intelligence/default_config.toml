@@ -1505,6 +1505,194 @@ exclude_urls = ["/live/", "/live-", "livecoverage", "/video/"]
 "Utilities" = "Services aux collectivités"
 "Real Estate" = "Immobilier"
 
+
+
+# Intelligence artificielle : extraction et rédaction. Désactivée par défaut.
+# Sans clé, sans SDK ou avec enabled = false, l'édition est produite par le code
+# seul (mode dégradé). Les clés ne viennent que des variables d'environnement.
+# Guide : docs/AI_PROVIDER_INTERFACE.md ; coûts : docs/COST_CONTROL.md.
+# ---------------------------------------------------------------------------
+
+[ai]
+enabled = false
+timeout_s = 180
+max_retries = 2              # fournisseur indisponible : nouvelles tentatives
+retry_base_s = 2.0           # attente exponentielle : 2 s, 4 s
+max_retry_wait_s = 60        # délai demandé plus long : candidat suivant
+breaker_failures = 3         # échecs consécutifs avant coupure
+breaker_minutes = 30
+repair = true                # une demande de réparation par candidat
+chars_per_token = 2.5        # estimation par excès des jetons d'entrée
+# Le cache de la consigne est toujours demandé. Celui du dossier ne sert pas entre deux tâches
+# de rédaction : changer de schéma de sortie invalide le cache de la requête (Claude).
+cache_dossier = false
+evaluations_dir = "ai_evaluations"   # résultats datés de « python -m market_intelligence.ai.evaluate »
+
+[ai.budget]
+day_usd = 2.50
+month_usd = 40.0
+critical_reserve = 0.40      # part du plafond journalier gardée pour les tâches critiques
+month_alert = 0.90           # alerte : part du plafond mensuel
+expected_edition_usd = 1.05  # prévision de la combinaison retenue (A), marge comprise
+edition_alert_ratio = 1.2    # alerte : dépense du mois au-dessus de 120 % de la prévision au prorata
+
+[ai.extraction]
+max_documents = 40           # documents lus par édition, les plus récents d'abord
+max_document_chars = 12000   # au-delà, le document est coupé et le journal le dit
+max_age_hours = 96           # publication la plus ancienne retenue
+batch_documents = 6          # documents par appel
+batch_chars = 30000
+max_event_days = 45          # horizon des rendez-vous extraits
+
+# Session Claude de l'abonnement (mode nuage) : ordres et réponses échangés par fichiers, dans le dossier
+# ai/ de l'exécution. Aucune clé, aucun coût d'API. C'est la couche rédactionnelle par défaut.
+[ai.session]
+page_budget = 40             # pages que la recherche peut ouvrir
+time_budget_minutes = 25     # durée visée de la recherche
+resume_command = "python -m market_intelligence.run"
+# Sites que la session n'ouvre jamais (sous-domaines compris). Un document de ces sites est refusé.
+forbidden_hosts = ["stoxx.com", "nasdaq.com", "euronext.com", "cmegroup.com", "investing.com", "yahoo.com"]
+# Hôtes dont une page est « officielle ». Ailleurs, une source déclarée officielle est traitée comme de la presse :
+# son contenu est attribué, pas établi.
+official_hosts = [
+  "federalreserve.gov", "newyorkfed.org", "treasury.gov", "bls.gov", "bea.gov", "census.gov", "eia.gov", "sec.gov",
+  "whitehouse.gov", "ustr.gov", "dol.gov", "europa.eu", "bundesbank.de", "bundesfinanzministerium.de", "destatis.de",
+  "banque-france.fr", "insee.fr", "gouv.fr", "bankofengland.co.uk", "ons.gov.uk", "gov.uk", "boj.or.jp", "go.jp",
+  "snb.ch", "admin.ch", "stats.gov.cn", "pbc.gov.cn", "imf.org", "bis.org", "oecd.org", "iea.org", "opec.org",
+  "worldbank.org", "istat.it", "ine.es", "bde.es", "bancaditalia.it",
+]
+
+[ai.providers.session]
+adapter = "session"
+enabled = false
+data_classes = ["public"]
+repairs = 2                  # réparations demandées avant de laisser un bloc de côté
+
+# Prix en dollars par million de jetons, relevés le 2 décembre 2026 dans la documentation officielle.
+[ai.providers.anthropic]
+adapter = "anthropic"
+enabled = false
+api_key_env = "ANTHROPIC_API_KEY"
+base_url = "https://api.anthropic.com"
+data_classes = ["public"]
+
+[ai.providers.anthropic.capabilities]
+structured_output = true
+max_context_tokens = 1000000
+max_output_tokens = 128000
+tools = true
+vision = true
+batch = true
+effort = true
+
+[ai.providers.anthropic.models."claude-haiku-5-5".prices]
+input = 0.10
+output = 0.50
+cache_read = 0.01
+cache_write = 0.125
+long_threshold = 100000      # au-delà, toute la requête est au second tarif
+long_input = 0.50
+long_output = 2.50
+long_cache_read = 0.05
+long_cache_write = 0.625
+
+[ai.providers.anthropic.models."claude-sonnet-5-5".prices]
+input = 2.0
+output = 10.0
+cache_read = 0.10
+cache_write = 2.5
+
+[ai.providers.anthropic.models."claude-opus-5-5".prices]
+input = 4.0
+output = 20.0
+cache_read = 0.20
+cache_write = 5.0
+
+# OpenAI ou service compatible : déclarer un modèle, ses capacités et ses prix avant d'activer.
+[ai.providers.openai]
+adapter = "openai_compat"
+enabled = false
+api_key_env = "OPENAI_API_KEY"
+base_url = "https://api.openai.com/v1"
+max_tokens_param = "max_completion_tokens"
+data_classes = ["public"]
+
+# Profil local de l'adaptateur compatible OpenAI (Ollama, vLLM, llama.cpp) : sans clé, coût nul.
+[ai.providers.local]
+adapter = "openai_compat"
+enabled = false
+base_url = "http://127.0.0.1:8000/v1"
+max_tokens_param = "max_tokens"
+data_classes = ["public", "private"]
+
+[ai.providers.local.capabilities]
+structured_output = false
+max_context_tokens = 32768
+max_output_tokens = 16384
+free = true
+
+# Une route par tâche : candidats dans l'ordre de préférence.
+# min_quality : seuil de qualité mesurée ; allow_unevaluated : période d'amorçage seulement, à retirer
+# dès que l'évaluation existe. extract_releases publie des statistiques : jamais sans évaluation.
+
+[ai.routes.research_press]
+candidates = ["session:claude"]
+critical = true
+allow_unevaluated = true
+
+[ai.routes.write_edition]
+candidates = ["session:claude"]
+critical = true
+allow_unevaluated = true
+
+[ai.routes.extract_facts]
+candidates = ["anthropic:claude-haiku-5-5", "anthropic:claude-sonnet-5-5"]
+min_quality = 0.80
+allow_unevaluated = true
+
+[ai.routes.extract_events]
+candidates = ["anthropic:claude-haiku-5-5", "anthropic:claude-sonnet-5-5"]
+min_quality = 0.80
+allow_unevaluated = true
+
+[ai.routes.extract_releases]
+candidates = ["anthropic:claude-haiku-5-5", "anthropic:claude-sonnet-5-5"]
+min_quality = 0.95
+allow_unevaluated = false
+
+[ai.routes.write_summary]
+candidates = ["anthropic:claude-sonnet-5-5", "anthropic:claude-opus-5-5"]
+critical = true
+min_quality = 0.90
+allow_unevaluated = true
+
+[ai.routes.write_diagnostic]
+candidates = ["anthropic:claude-sonnet-5-5", "anthropic:claude-opus-5-5"]
+critical = true
+min_quality = 0.90
+allow_unevaluated = true
+
+[ai.routes.write_risks]
+candidates = ["anthropic:claude-sonnet-5-5", "anthropic:claude-opus-5-5"]
+critical = true
+min_quality = 0.90
+allow_unevaluated = true
+
+[ai.routes.write_cross_asset]
+candidates = ["anthropic:claude-sonnet-5-5", "anthropic:claude-opus-5-5"]
+min_quality = 0.90
+allow_unevaluated = true
+
+[ai.routes.write_sectors]
+candidates = ["anthropic:claude-sonnet-5-5", "anthropic:claude-opus-5-5"]
+min_quality = 0.90
+allow_unevaluated = true
+
+[ai.routes.write_watch]
+candidates = ["anthropic:claude-sonnet-5-5", "anthropic:claude-opus-5-5"]
+min_quality = 0.90
+allow_unevaluated = true
+
 # ---------------------------------------------------------------------------
 # EQUITY RESEARCH (market-intelligence-equity) : étude d'une société cotée, méthode docs/EQUITY_RESEARCH.md.
 # La note (BUY, HOLD, SELL) sort de ces paramètres et de rien d'autre ; ils sont imprimés dans le rapport.

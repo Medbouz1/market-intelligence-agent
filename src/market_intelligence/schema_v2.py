@@ -31,6 +31,9 @@ _ADVICE = [re.compile(p) for p in (
 )]
 
 
+_COMPANY = re.compile(r"\bBest Buy\b")
+
+
 def _normalize(text):
     text = unicodedata.normalize("NFKD", text.replace("’", "'"))
     return "".join(c for c in text if not unicodedata.combining(c)).lower()
@@ -48,8 +51,8 @@ _TRACKED = sorted(
 
 
 def find_advice(text):
-    """Return the recommendation wording found in ``text``, or None."""
-    norm = _normalize(text or "")
+    """Return the recommendation wording found in ``text``, or None (a company named Best Buy is not one)."""
+    norm = _normalize(_COMPANY.sub("", text or ""))
     for pattern in _ADVICE:
         match = pattern.search(norm)
         if match:

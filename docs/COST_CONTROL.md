@@ -2,7 +2,7 @@
 
 Les appels d'IA payants sont plafonnés par le code, journalisés un par un et estimés avant d'être faits. Un budget atteint ne bloque pas l'édition : il la rend **dégradée**, avec la cause affichée. Le code ne continue jamais d'appeler un modèle payant au-delà d'un plafond.
 
-> **Statut.** Cible de la phase 3 : rien n'est implémenté. Les chiffres de la section 3 sont des **estimations** à remplacer par les mesures des premiers appels réels.
+> **Statut.** Implémenté (`src/market_intelligence/ai/`) : plafonds, réserve critique, estimation avant appel, coût mesuré après, alertes, journal, prix dans la configuration. La voie par défaut, la session Claude de l'abonnement ([AI_PROVIDER_INTERFACE.md](AI_PROVIDER_INTERFACE.md) §3 bis), ne coûte rien en API : les plafonds ne concernent que les fournisseurs payants. **Cible** : la commande de synthèse des dépenses, et les mesures qui remplaceront les **estimations** de la section 3 (aucun appel payant n'a été fait).
 
 ## 1. Principes
 
@@ -18,17 +18,16 @@ Les appels d'IA payants sont plafonnés par le code, journalisés un par un et e
 
 ## 2. Tarifs de référence
 
-Tarifs publics de l'API Anthropic, en dollars par million de jetons, d'après la documentation officielle consultée le 2 décembre 2026. Ils seront revérifiés au début de la phase 3 et gardés dans la configuration, jamais dans le code.
+Tarifs publics de l'API Anthropic, en dollars par million de jetons, d'après la documentation officielle consultée le 2 décembre 2026. Ils sont gardés dans la configuration (`[ai.providers.anthropic.models]`), jamais dans le code. Un modèle payant sans prix déclaré est refusé.
 
 | Modèle | Entrée | Sortie | Lecture de cache | Remarque |
 |---|---|---|---|---|
-| Claude Haiku 5.5 | 0,10 | 0,50 | — | requêtes jusqu'à 100 000 jetons ; 0,50 / 2,50 au-delà |
+| Claude Haiku 5.5 | 0,10 | 0,50 | 0,01 | requêtes jusqu'à 100 000 jetons ; 0,50 / 2,50, cache 0,05, au-delà |
 | Claude Sonnet 5.5 | 2,00 | 10,00 | 0,10 | |
 | Claude Opus 5.5 | 4,00 | 20,00 | 0,20 | |
 | Claude Fable 5.2 | 8,00 | 40,00 | 0,20 | non prévu dans la chaîne quotidienne |
 
-- L'écriture en cache (durée de vie par défaut de 5 minutes) coûte environ 1,25 fois l'entrée. La lecture d'un préfixe en cache suit la colonne du tableau : 0,05 fois l'entrée pour Sonnet 5.5 et Opus 5.5.
-- Le prix de lecture de cache de Haiku 5.5 ne figure pas dans la référence consultée (« — »). La section 3 n'en a pas besoin : elle ne prévoit pas de cache pour l'extraction.
+- L'écriture en cache (durée de vie par défaut de 5 minutes) coûte environ 1,25 fois l'entrée. La lecture d'un préfixe en cache suit la colonne du tableau : 0,05 fois l'entrée pour Sonnet 5.5 et Opus 5.5, 0,1 fois pour Haiku 5.5.
 - Le traitement par lots est facturé moitié prix. Son délai de traitement n'est pas garanti, alors que l'édition du matin est produite dès l'heure d'arrêt de 8h ([OPERATIONS.md](OPERATIONS.md) §3). Il n'est donc pas utilisé pour l'édition. Il convient aux évaluations des fournisseurs (jeux d'évaluation).
 - Le raisonnement du modèle est facturé comme de la sortie. Le niveau d'effort est donc un levier de coût direct.
 
@@ -41,24 +40,21 @@ Hypothèses à mesurer (une édition, un jour ouvré) :
 | Tâche | Volume | Entrée | Sortie (texte + raisonnement) |
 |---|---|---|---|
 | ③ Extraction | 40 documents de 4 000 jetons | 160 000 jetons | 40 × 1 000 = 40 000 jetons |
-| ⑥ Rédaction | 6 tâches sur un dossier de 20 000 jetons mis en cache | 132 000 jetons (6 × 22 000), soit 42 000 en équivalent plein tarif grâce au cache | 6 × 8 500 = 51 000 jetons |
+| ⑥ Rédaction | 6 tâches sur un dossier de 20 000 jetons | 132 000 jetons (6 × 22 000), au plein tarif | 6 × 8 500 = 51 000 jetons |
 
-Équivalent plein tarif de la rédaction :
-- écriture du dossier en cache : 20 000 × 1,25 = 25 000 ;
-- cinq lectures du cache : 5 × 20 000 × 0,05 = 5 000 ;
-- partie propre à chaque tâche : 6 × 2 000 = 12 000 ;
-- total : 42 000 jetons.
+Le dossier n'est pas lu en cache d'une tâche à l'autre. Chaque tâche a son propre schéma de sortie, et changer de schéma (`output_config.format`) invalide le cache de la requête : la première version de cette estimation, qui comptait cinq lectures en cache, était trop basse. Le cache ne sert qu'à une réparation de la même tâche.
 
 | Combinaison | Extraction | Rédaction | Total avec 30 % de marge (nouvelles tentatives, réparations) | Par mois (21 éditions) |
 |---|---|---|---|---|
-| A. Haiku 5.5 extrait, Sonnet 5.5 rédige | 0,04 $ | 0,59 $ | 0,82 $ | environ 17 $ |
-| B. Haiku 5.5 extrait, Opus 5.5 rédige | 0,04 $ | 1,19 $ | 1,59 $ | environ 33 $ |
-| C. Sonnet 5.5 pour tout | 0,72 $ | 0,59 $ | 1,71 $ | environ 36 $ |
+| S. Session Claude (voie par défaut) | 0 $ | 0 $ | 0 $ d'API | 0 $ d'API |
+| A. Haiku 5.5 extrait, Sonnet 5.5 rédige | 0,04 $ | 0,77 $ | 1,05 $ | environ 22 $ |
+| B. Haiku 5.5 extrait, Opus 5.5 rédige | 0,04 $ | 1,55 $ | 2,06 $ | environ 43 $ |
+| C. Sonnet 5.5 pour tout | 0,72 $ | 0,77 $ | 1,94 $ | environ 41 $ |
 | D. Modèle local pour tout (étape C) | 0 $ | 0 $ | 0 $ d'API | 0 $ d'API |
 
 Calcul (volumes en millions de jetons, prix du tableau de la section 2) :
 - extraction Haiku 5.5 : 0,16 × 0,10 + 0,04 × 0,50 = 0,036 $ ; Sonnet 5.5 : 0,16 × 2 + 0,04 × 10 = 0,72 $ ;
-- rédaction Sonnet 5.5 : 0,042 × 2 + 0,051 × 10 = 0,594 $ ; Opus 5.5 : 0,042 × 4 + 0,051 × 20 = 1,188 $ ;
+- rédaction Sonnet 5.5 : 0,132 × 2 + 0,051 × 10 = 0,774 $ ; Opus 5.5 : 0,132 × 4 + 0,051 × 20 = 1,548 $ ;
 - total = (extraction + rédaction) × 1,3 ; mois = total × 21.
 
 Lecture :
@@ -69,7 +65,7 @@ Lecture :
 
 ## 4. Plafonds proposés
 
-À valider par l'utilisateur. Tous figureront dans la section `[ai.budget]` de la configuration (phase 3).
+À valider par l'utilisateur. Ils sont dans la section `[ai.budget]` de la configuration.
 
 | Plafond | Valeur proposée | Effet |
 |---|---|---|
@@ -80,18 +76,18 @@ Lecture :
 | Par appel | sortie maximale fixée par tâche | coupe une réponse anormalement longue |
 | Phase 3 (essais) | annoncé et approuvé avant chaque série d'essais | aucun essai payant sans accord |
 
-- Exemple d'alerte au prorata, combinaison A : après 10 éditions dans le mois, alerte au-delà de 10 × 0,82 $ × 1,2 = 9,84 $.
-- Avec B ou C, le coût prévu avec marge (1,59 $ ou 1,71 $) dépasse le seuil de la réserve critique (60 % de 2,50 $, soit 1,50 $). Un jour de nouvelles tentatives, les dernières tâches non critiques seraient sautées. Les plafonds journalier et mensuel sont donc à recalculer quand la combinaison est choisie : au moins 1,2 fois le coût prévu, pour que l'alerte au prorata se déclenche avant le plafond.
+- Exemple d'alerte au prorata, combinaison A : après 10 éditions dans le mois, alerte au-delà de 10 × 1,05 $ × 1,2 = 12,60 $.
+- Avec B ou C, le coût prévu avec marge (2,06 $ ou 1,94 $) dépasse le seuil de la réserve critique (60 % de 2,50 $, soit 1,50 $) et, sur le mois, le plafond de 40 $. Un jour de nouvelles tentatives, les dernières tâches non critiques seraient sautées. Les plafonds journalier et mensuel sont donc à recalculer quand la combinaison est choisie : au moins 1,2 fois le coût prévu, pour que l'alerte au prorata se déclenche avant le plafond.
 
 ## 5. Comptabilité
 
 - Chaque appel est enregistré dans le journal des appels ([AI_PROVIDER_INTERFACE.md](AI_PROVIDER_INTERFACE.md), §9) : jetons, coût, tâche, modèle, statut.
-- Une commande de synthèse (phase 3) affiche les dépenses par jour, par mois, par tâche et par fournisseur, et le coût par tâche réussie.
-- Le bloc `edition.production.ai` du snapshot (schéma 0.5, phase 3, [DATA_CONTRACT.md](DATA_CONTRACT.md)) donnera le coût de l'édition dans le rapport lui-même.
+- Une commande de synthèse (cible) affichera les dépenses par jour, par mois, par tâche et par fournisseur, et le coût par tâche réussie.
+- Le bloc `edition.production.ai` du snapshot (schéma 0.5, [DATA_CONTRACT.md](DATA_CONTRACT.md)) donne le coût de l'édition dans le rapport lui-même.
 
 ## 6. Leviers, dans l'ordre
 
-1. Mise en cache de la consigne et du dossier, communs à toutes les tâches de rédaction.
+1. Une seule demande pour tous les blocs (ordre `write_edition`) : le dossier n'est lu qu'une fois. La mise en cache de la consigne reste demandée ; celle du dossier ne sert pas entre deux tâches (section 3).
 2. Dossier plus court : n'envoyer que les blocs utiles à chaque tâche.
 3. Effort adapté à chaque tâche : bas pour l'extraction et le classement, moyen pour la rédaction. Toute hausse doit être justifiée par une mesure.
 4. Petit modèle pour l'extraction, si sa précision mesurée tient le seuil.

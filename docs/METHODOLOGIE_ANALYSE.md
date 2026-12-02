@@ -112,6 +112,10 @@ La lecture reste une **hypothèse** : elle s'accompagne d'explications alternati
 
 **Instrument non collecté (schéma 0.4 et suivants).** Une règle de régime ou un co-mouvement qui demande un instrument non collecté, ou sans variation, ne peut pas être lu : il est « indéterminé », et le rapport nomme ce qui manque **(code)**. Pour le régime, une règle plus haute dans la liste, vérifiée sur des instruments tous collectés, l'emporte. Les éditions 0.3 gardent l'ancienne lecture : un signe inconnu n'y contredit rien.
 
+**Substitut déclaré (schéma 0.4 et suivantes).** Quand un instrument attendu n'est pas collecté mais que son substitut l'est, la configuration dit lequel, avec quel signe et sous quel nom : par défaut, l'écart de crédit américain à haut rendement est lu sur l'ETF HYG, en sens inverse. Le rapport écrit toujours « Crédit HY US (ETF HYG, approximation) tient lieu de « Crédit HY US (écart) », non collecté » **(code)**. Un substitut ne remplace jamais un instrument collecté ; sans instrument ni substitut, la lecture reste indéterminée.
+
+**Blocs calculés (schéma 0.6).** Horizons, courbes, rotation, styles, largeur, variations, volatilité, corrélations et indicateurs techniques sont calculés à partir des séries archivées (docs/METHODE_QUANT.md). Ils décrivent ; ils ne prédisent rien. Le quadrant d'un secteur est une règle fixe sur deux horizons : en tête (devant l'indice sur un et trois mois), s'améliore (sur un mois seulement), faiblit (sur trois mois seulement), en retard (sur aucun). Une corrélation est observée, jamais une causalité. Une raison de variation d'un titre n'est écrite qu'avec sa source **(code)**.
+
 ## 7. Risques et scénarios
 
 Chaque risque majeur reçoit trois trajectoires mutuellement exclusives : **central**, **favorable** et **défavorable**. Chacune contient :

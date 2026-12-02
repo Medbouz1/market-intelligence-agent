@@ -4,7 +4,7 @@ Le code métier ne connaît aucun fournisseur. Il soumet une **tâche** et reço
 - Anthropic, OpenAI, services compatibles, modèles locaux ;
 - chacun est activé ou coupé dans la configuration.
 
-> **Statut.** Cible : rien n'est implémenté. Le paquet actuel ne fait aucun appel d'IA, et le rendu d'un snapshot existant ne dépendra jamais d'un fournisseur. L'interface, le routeur et les tâches d'extraction sont prévus en phase 3 ; les tâches de rédaction et leur jeu d'évaluation, en phase 5.
+> **Statut.** Implémenté dans `src/market_intelligence/ai/`, désactivé par défaut : types, routeur, budget, journal, contrôles, adaptateurs `session`, `replay`, `anthropic` et `openai_compat`, tâches de recherche, d'extraction et de rédaction. La voie par défaut est la **session Claude** (§3 bis). Les adaptateurs d'API sont testés sans réseau ; aucun appel payant n'a été fait. **Cible** : le jeu d'évaluation et sa commande (§8), la commande de synthèse des dépenses, les données de classe `private`. Le rendu d'un snapshot ne dépend d'aucun fournisseur.
 >
 > Vocabulaire de la mission : l'**étape A** (Python et API d'IA en nuage) correspond à la phase 3 ; l'**étape B** (routeur et API interchangeables), aux phases 3 à 5 ; l'**étape C** (modèles locaux et API), à la phase 6 et au-delà, quand le serveur héberge des modèles. La production actuelle, par l'assistant conversationnel, est « la voie actuelle » : elle reste la voie de production jusqu'à la bascule ([OPERATIONS.md](OPERATIONS.md) §4), puis devient la voie de secours.
 
@@ -16,31 +16,34 @@ Le code métier ne connaît aucun fournisseur. Il soumet une **tâche** et reço
 | classer un événement (type, zone, importance proposée) | décider qu'une donnée est confirmée : la normalisation calcule ce statut avec les règles 0.3 |
 | rédiger le diagnostic, la synthèse, les lectures macro et cross-asset, les scénarios et les secteurs, à partir du dossier calculé | citer un chiffre absent du dossier ou de l'extrait |
 | proposer des déclencheurs et des invalidations de scénarios | recommander d'acheter ou de vendre, passer un ordre |
-| | naviguer, écrire des fichiers, appeler un outil en production |
+| | naviguer, écrire des fichiers, appeler un outil en production ; seule la session Claude (§3 bis) ouvre des pages, pour chercher des causes et du contexte, et n'écrit que son fichier de réponse |
 
 **Dossier de rédaction.** C'est la sortie de l'étape ⑤ ([ARCHITECTURE.md](ARCHITECTURE.md) §3), complétée par les extractions de ③ qui ont passé le contrôle de preuve :
 - données validées à l'étape ④ (marchés, sources, publications) et leurs calculs : provenance et confiance, surprises macro, écarts dérivés, régime, co-mouvements, indicateurs techniques ;
 - faits et événements extraits, chacun avec son extrait et son `call_id`.
 
-Seules les publications (`releases`) extraites passent par ④. Les faits et les événements passent le contrôle de preuve en ③, puis la validation de schéma en ⑦. Les contrôles et analyses des blocs rédigés (scénarios, secteurs et hypothèses de marché, liens avec le portefeuille) viennent après la rédaction, à l'étape ⑦. Aujourd'hui, `engine.build_report` enchaîne les deux après une validation complète : il faudra le scinder.
+Seules les publications (`releases`) extraites passent par ④. Les faits et les événements passent le contrôle de preuve en ③, puis la validation de schéma en ⑦. Les contrôles et analyses des blocs rédigés (scénarios, secteurs et hypothèses de marché, liens avec le portefeuille) viennent après la rédaction, à l'étape ⑦ (`engine.data_report` avant, `engine.build_report` après).
 
-**Tâches prévues.** Chaque bloc exigé du snapshot 0.2 ou 0.3 qui n'est pas une donnée collectée est confié à une tâche d'extraction (③) ou de rédaction (⑥). Les noms sont indicatifs.
+**Tâches.** Chaque bloc exigé du snapshot 0.2 ou 0.3 qui n'est pas une donnée collectée est confié à une tâche d'extraction (③) ou de rédaction (⑥).
 
-| Tâche | Étape | Blocs du snapshot | Phase |
+| Tâche | Étape | Blocs du snapshot | Fournisseur |
 |---|---|---|---|
-| `extract_releases` | ③ extraction | `releases[]` : réalisé, consensus daté, précédent, révisé | 3 |
-| `extract_events` | ③ extraction | `events[]` (exigé : trois événements), `agenda[]` | 3 |
-| `extract_facts` | ③ extraction | aucun bloc direct : faits avec extrait, versés au dossier. Ils fondent les éléments `kind = "fact"` de `summary[]` et `macro[]` | 3 |
-| `write_summary` | ⑥ rédaction | `summary[]` et `macro[]` (exigés), `cross_signal` | 5 |
-| `write_diagnostic` | ⑥ rédaction | `diagnostic` et `key_event` (exigés) | 5 |
-| `write_risks` | ⑥ rédaction | `risks[]` (exigé : trois risques, avec déclencheur et invalidation ; en 0.3, les trois scénarios) | 5 |
-| `write_cross_asset` | ⑥ rédaction | `cross_asset.readings` | 5 |
-| `write_sectors` | ⑥ rédaction | `sectors[]`, `opportunities` | 5 |
-| `write_watch` | ⑥ rédaction | `morning[]`, `watchlist[]` | 5 |
+| `research_press` | ③ recherche | faits prouvés, consensus datés, raisons des valeurs en mouvement, journal des pages | session |
+| `write_edition` | ⑥ rédaction | tous les blocs rédigés, en un seul ordre | session |
+| `extract_releases` | ③ extraction | `releases[]` : réalisé, consensus daté, précédent, révisé | API |
+| `extract_events` | ③ extraction | `events[]` (exigé : trois événements), `agenda[]`, seulement ce que le calendrier du code ne donne pas | API |
+| `extract_facts` | ③ extraction | aucun bloc direct : faits avec extrait, versés au dossier. Ils fondent les éléments `kind = "fact"` de `summary[]` et `macro[]` | API |
+| `write_summary` | ⑥ rédaction | `summary[]` et `macro[]` (exigés), `cross_signal` | API |
+| `write_diagnostic` | ⑥ rédaction | `diagnostic` et `key_event` (exigés) | API |
+| `write_risks` | ⑥ rédaction | `risks[]` (exigé : trois risques, avec déclencheur et invalidation ; en 0.3, les trois scénarios) | API |
+| `write_cross_asset` | ⑥ rédaction | `cross_asset.readings` | API |
+| `write_sectors` | ⑥ rédaction | `sectors[]`, `opportunities` | API |
+| `write_watch` | ⑥ rédaction | `watchlist[]` | API |
 
 - « Exigé » : la validation actuelle (`engine.validate`, règles 0.2 et 0.3) refuse le snapshot sans ce bloc.
 - Ordre imposé : `write_summary` passe avant `write_diagnostic`. Une règle 0.2 existante exige que chaque source du diagnostic figure dans la synthèse ou les lectures macro.
-- `write_watch` ne choisit que des valeurs présentes dans le dossier. Sans donnée collectée pour ces blocs, la tâche n'est pas appelée.
+- `write_watch` ne choisit que des valeurs présentes dans le dossier : le nom, le mouvement et le sens viennent du calcul, la raison d'une source. Sans donnée collectée pour ce bloc, la tâche n'est pas appelée.
+- `morning[]` vient de la normalisation : aucune tâche ne le rédige. Absent, il est listé avec la cause `input_missing`.
 - Le bloc `resolutions` n'a pas de tâche. Il reste absent des éditions automatisées, ce que le schéma 0.3 permet ; les anticipations échues restent signalées par `learning.due`.
 - En mode `degraded` (schéma 0.4), un bloc rédigé peut manquer. Chaque bloc absent figure alors dans `edition.production.missing[]`, avec sa cause ([DATA_CONTRACT.md](DATA_CONTRACT.md) §5).
 
@@ -90,6 +93,8 @@ class AIProvider(Protocol):
     def run(self, task: AITask, model: str, *, timeout_s: float) -> AIResult: ...
 ```
 
+Le code ajoute à ces types des champs facultatifs (`ai/types.py`) : capacités `free`, `json_mode`, `effort`, `web`, `exchange` et `repairs` ; pour une tâche, `needs`, `blocks` (clés contrôlées une par une), `repair` et `base` ; pour un résultat, `raw`, `stop_reason` et `block_errors`. `Pending(key)` n'est pas une erreur : un ordre a été écrit, l'exécution s'arrête et reprendra à la même étape.
+
 **Erreurs typées levées par un adaptateur** :
 
 | Erreur | Cas | Réaction du routeur |
@@ -104,9 +109,10 @@ class AIProvider(Protocol):
 
 | Adaptateur | Couvre | Bibliothèque | Remarques |
 |---|---|---|---|
-| `anthropic` | Claude | SDK officiel `anthropic` | Clé dans `ANTHROPIC_API_KEY`. Sortie structurée par schéma JSON côté API. Effort et mise en cache de la consigne et du dossier. Jetons lus dans `usage`, avec les lectures et écritures de cache. Refus détectés par la raison d'arrêt. Accès API facturé à l'usage : un abonnement conversationnel ne sert jamais d'API. |
+| `session` | session Claude de l'abonnement, par fichiers | aucune | Voie par défaut (§3 bis). Aucune clé, coût nul, jetons inconnus. Le modèle est celui que la réponse déclare. |
+| `anthropic` | Claude | SDK officiel `anthropic` | Clé dans `ANTHROPIC_API_KEY`. Sortie structurée par schéma JSON côté API. Effort et mise en cache de la consigne ; celle du dossier ne sert pas entre deux tâches, car changer de schéma invalide le cache. Jetons lus dans `usage`, avec les lectures et écritures de cache. Refus détectés par la raison d'arrêt. Accès API facturé à l'usage : un abonnement conversationnel ne sert jamais d'API. |
 | `openai_compat` | OpenAI et tout service compatible : DeepSeek, Mistral selon offre, FreeLLMAPI, serveurs locaux | SDK officiel `openai` avec `base_url` | Les capacités sont **déclarées dans la configuration**, jamais supposées : la compatibilité d'interface ne garantit ni le respect d'un schéma, ni la taille de contexte, ni l'appel d'outils. Sans sortie structurée native : JSON demandé dans la consigne, validation, une réparation au plus. |
-| `openai_compat`, profil `local` | modèles du futur serveur (Ollama, vLLM, llama.cpp), étape C | SDK officiel `openai`, comme ci-dessus | Ce n'est pas un adaptateur distinct : le profil local de l'adaptateur compatible OpenAI, avec une `base_url` locale et des capacités déclarées. Coût marginal compté à zéro. Seul autorisé, avec les fournisseurs explicitement approuvés, pour les données de classe `private`. |
+| `openai_compat`, profil `local` | modèles du futur serveur (Ollama, vLLM, llama.cpp), étape C | SDK officiel `openai`, comme ci-dessus | Ce n'est pas un adaptateur distinct : le profil local de l'adaptateur compatible OpenAI, avec une `base_url` locale et des capacités déclarées. Coût marginal compté à zéro. Seul autorisé, avec les fournisseurs explicitement approuvés, pour les données de classe `private` (cible : aucune tâche n'en envoie). |
 | `replay` | tests, rejeu d'une édition | aucune | Rend les réponses archivées, retrouvées par (tâche, version, empreinte de l'entrée). N'appelle jamais le réseau. |
 
 **FreeLLMAPI** et les services gratuits sont évalués comme fournisseurs `openai_compat` **expérimentaux**. Ils restent :
@@ -116,14 +122,53 @@ class AIProvider(Protocol):
 
 Une panne de leur part ne dégrade jamais une édition qui peut être servie autrement.
 
+## 3 bis. Session Claude : ordres et réponses par fichiers
+
+Une tâche planifiée de l'application Claude lance la commande de l'édition ([consigne](../deploy/tache_claude.md)). Python collecte, calcule, contrôle et rend ; la session cherche les causes et rédige. Tout passe par le dossier `ai/` de l'exécution :
+
+| Fichier | Écrit par | Contenu |
+|---|---|---|
+| `orders/INDEX.md` | le code | ordres en attente, chemin exact de chaque réponse, commande à relancer |
+| `orders/<clé>.md` | le code | consigne complète en français : ce qu'il faut produire, limites, règles, données, schéma |
+| `orders/<clé>.json` | le code | la même demande, lisible par une machine |
+| `answers/<clé>.json` | la session | `{key, input_sha256, model, completed_at, output}` |
+
+1. La clé est `<tâche>-<8 premiers caractères de l'empreinte de l'entrée>`. Une réponse qui ne reprend pas `key` et `input_sha256` est refusée : elle ne sert jamais une autre entrée.
+2. Sans réponse, l'ordre est écrit, l'exécution s'arrête (issue `waiting`, code 10) et reprend à la même étape quand elle est relancée. Relancer sans réponse n'écrit rien de plus.
+3. **Deux ordres.** `research_press` à l'étape ③ : pages publiques lues dans le navigateur intégré ou en texte intégral, budget de pages et de temps, sites interdits, extraits mot pour mot, journal des pages. `write_edition` à l'étape ⑥ : tous les blocs rédigés, à partir du dossier seul, sans ouvrir de page.
+4. Les extraits sont archivés dans le magasin brut (`capture: "session_extract"`) : le code ne détient pas la page, il ne peut donc pas en vérifier l'extrait. Trois garanties le compensent : une source « officielle » n'est admise que sur un hôte de `[ai.session] official_hosts` (ailleurs, elle est traitée comme de la presse) ; un document non daté, postérieur à l'arrêt ou d'un site interdit est refusé ; un document lu par un résumé ne prouve rien.
+5. Un bloc refusé est redemandé, erreurs comprises, par `<clé>.repair1` puis `<clé>.repair2`, qui ne portent que sur les blocs en cause. Une réparation moins bonne que la réponse précédente est ignorée. Ensuite, le bloc manque, avec sa cause (`invalid_output`, `grounding_rejected` ou `advice_rejected`).
+6. Avec `--no-wait`, une réponse absente est abandonnée : ses blocs manquent avec la cause `provider_unavailable`.
+7. `python -m market_intelligence.ai.check_answer <réponse>` contrôle la forme avant de terminer. L'exécution refait tous les contrôles.
+
+`edition.production.ai` vaut alors `{"mode": "session", "calls", "models", "cost_usd": 0}`.
+
 ## 4. Configuration
 
-Section `[ai]`, désactivée par défaut.
+Section `[ai]`, désactivée par défaut. Extrait (tout est dans `default_config.toml`) :
 
 ```toml
 [ai]
 enabled = false
-timeout_s = 120
+timeout_s = 180
+
+[ai.session]
+page_budget = 40
+time_budget_minutes = 25
+resume_command = "python -m market_intelligence.run"
+forbidden_hosts = ["stoxx.com", "nasdaq.com", "…"]
+official_hosts = ["federalreserve.gov", "europa.eu", "…"]
+
+[ai.providers.session]
+adapter = "session"
+enabled = false
+data_classes = ["public"]
+repairs = 2
+
+[ai.routes.write_edition]
+candidates = ["session:claude"]
+critical = true
+allow_unevaluated = true
 
 [ai.providers.anthropic]
 adapter = "anthropic"
@@ -162,7 +207,9 @@ min_quality = 0.90
 allow_unevaluated = true             # période d'amorçage seulement (§8)
 ```
 
-- Les identifiants de modèles et les prix sont des paramètres, revus au début de la phase 3 ([COST_CONTROL.md](COST_CONTROL.md)).
+- **Mode nuage (session)** : `[ai] enabled = true` et `[ai.providers.session] enabled = true`. Aucune clé.
+- **Mode API** : `pip install ".[ai]"`, la clé en variable d'environnement, `[ai] enabled = true` et `[ai.providers.anthropic] enabled = true`.
+- Les identifiants de modèles et les prix sont des paramètres ([COST_CONTROL.md](COST_CONTROL.md)).
 - `allow_unevaluated` vaut `false` par défaut. Il n'est mis à `true` que pendant la période d'amorçage d'une route (§8), puis retiré.
 
 ## 5. Routeur
@@ -176,7 +223,8 @@ Le routeur est déterministe. Il ne tient **jamais** compte de la confiance qu'u
 
 Après un appel :
 - sortie valide et contrôlée : le résultat est retenu ;
-- `invalid_output` : une demande de réparation, avec l'erreur de validation, puis le candidat suivant ;
+- `invalid_output` : une demande de réparation (deux pour la session), avec l'erreur de validation, puis le candidat suivant ;
+- réponse déjà archivée du même bundle à la même entrée : reprise sans nouvel appel ;
 - `Refused` ou panne après les nouvelles tentatives : candidat suivant.
 
 Si aucun candidat n'aboutit, les blocs de la tâche (§1) sont absents. L'édition est alors dégradée : chaque bloc absent est inscrit dans `edition.production.missing[]`, avec son nom (`block`) et sa cause (`reason`).
@@ -188,22 +236,26 @@ Ordre fixe, chaque étape pouvant refuser :
 1. Lecture JSON, puis validation par le schéma de la tâche (`jsonschema`).
 2. **Contrôle de preuve.**
    - Extraction : l'extrait est présent mot pour mot dans le document archivé, et chaque nombre de la donnée figure dans l'extrait. Le contrôle peut réutiliser `provenance.value_in_extract` et `provenance._figures`, qui reconnaissent déjà les formats `0,62 %`, `0.62%`, `1 100,50` et `1,100.50` comme le même nombre.
-   - Rédaction : chaque nombre du texte figure dans le dossier calculé, à l'arrondi affiché près. Exceptions énumérées : années, dates et heures présentes dans le dossier.
-3. Garde anti-recommandation existante (`find_advice`) sur tout texte rédigé.
+   - Rédaction : chaque nombre du texte, avec son unité, figure dans une entrée du dossier **que le texte cite**, à l'arrondi affiché près. Exceptions énumérées : noms et échéances des instruments, années, dates et heures présentes dans le dossier, libellés courts. Les niveaux, variations du jour et valeurs de statistiques sont réservés aux tableaux et aux risques ; un chiffre n'a qu'une place ; un fait n'est présenté qu'une fois.
+   - Catégorie d'un fait : le modèle propose, le vocabulaire ne peut que l'abaisser (rumeur, anticipation), `schema_v4.decide_category` tranche. Une rumeur reste dans le journal.
+   - Hypothèses au conditionnel, avec leur lecture de rechange ; sens des variations, auteurs cités et références internes contrôlés.
+3. Garde anti-recommandation (`find_advice`, formes de `sectors` et formes propres à la rédaction) sur tout texte rédigé. Le nom exact d'une société suivie (« Best Buy ») n'est pas un conseil.
 4. **Validation du snapshot, en deux temps.**
-   - Étape ④ : les données, dont les extractions, passent par un mode de validation des données seules, à écrire (par exemple `validate(data, stage="data")`). L'`engine.validate` actuel ne convient pas tel quel : il exige le diagnostic, trois risques, trois événements et le rendez-vous clé.
+   - Étape ④ : les données, dont les extractions, passent par `engine.validate(data, stage="data")`.
    - Étape ⑦ : le snapshot complet passe par `engine.validate`, avec la règle 0.4 du mode dégradé (blocs rédigés facultatifs, chaque absence inscrite dans `missing[]`), puis par les contrôles des blocs rédigés (scénarios, secteurs, hypothèses de marché, liens avec le portefeuille).
 
 Un élément refusé est retiré et journalisé, avec sa cause. Il n'est jamais corrigé en silence.
 
 ## 7. Consignes versionnées
 
-- Une tâche vit dans `ai/tasks/<tâche>/` : consigne, schéma de sortie, exemples, numéro de version.
+- Une tâche vit dans `ai/tasks/<tâche>/` : consigne, schéma de sortie, exemples (vides pour l'instant), numéro de version et empreinte de son contenu. Un contenu modifié sans nouvelle empreinte est refusé par les tests.
 - Toute modification de consigne passe par une revue de code et une nouvelle version.
 - Elle doit s'accompagner des résultats du jeu d'évaluation avant et après.
 - Aucune consigne ni règle n'est modifiée automatiquement, ni après un échec isolé. Voir [LEARNING_METHODOLOGY.md](LEARNING_METHODOLOGY.md).
 
-## 8. Évaluation des fournisseurs
+## 8. Évaluation des fournisseurs (cible)
+
+Le routeur lit déjà les résultats datés (`ai/quality.py`, dossier `evaluations_dir`). La commande qui les produit et les jeux d'évaluation restent à écrire.
 
 **Jeux d'évaluation.** Un par tâche, construit à partir d'éditions passées :
 - extraction, livrés en phase 3 : documents archivés et extractions attendues, vérifiées à la main ;
@@ -226,7 +278,7 @@ Un élément refusé est retiré et journalisé, avec sa cause. Il n'est jamais 
 
 ## 9. Journal des appels
 
-Un enregistrement par appel dans `ai_calls/` (JSONL, ajout seul ; PostgreSQL en phase 6). Champs :
+Un enregistrement par appel dans `ai_calls/calls-AAAA-MM.jsonl` (ajout seul ; PostgreSQL en phase 6, cible). D'autres lignes gardent les estimations engagées, les candidats écartés, les éléments refusés, les catégories changées, les ordres en attente et les alertes. Champs d'un appel :
 - `call_id`, `bundle_id`, tâche et version ;
 - fournisseur et modèle ;
 - empreinte de l'entrée ;
@@ -237,7 +289,7 @@ Un enregistrement par appel dans `ai_calls/` (JSONL, ajout seul ; PostgreSQL en 
 
 Ni clé, ni en-tête d'authentification, ni document entier n'y figurent.
 
-Dans le snapshot, deux ajouts du schéma 0.5 (phase 3) renvoient à ce journal ([DATA_CONTRACT.md](DATA_CONTRACT.md) §5) :
+Dans le snapshot, deux ajouts du schéma 0.5 renvoient à ce journal ([DATA_CONTRACT.md](DATA_CONTRACT.md) §5) :
 - `*.extraction` sur chaque élément extrait par l'IA : `{call_id, task, task_version}` ;
 - `edition.production.ai` : nombre d'appels, coût et modèles de l'édition.
 
@@ -247,14 +299,17 @@ Dans le snapshot, deux ajouts du schéma 0.5 (phase 3) renvoient à ce journal (
 - **Classes de données.** Les données `private` (relevé de portefeuille fourni par l'utilisateur) ne partent que vers les fournisseurs qui l'autorisent explicitement, par défaut le modèle local seul.
 - **Clés.** Une par fournisseur, en variable d'environnement, avec un plafond de dépense fixé chez le fournisseur quand il le permet. Sur le serveur, un secret systemd est envisagé ; systemd y est déclaré par l'utilisateur, à confirmer par l'audit de la phase 6.
 
-## 11. Ordre de réalisation (phase 3)
+## 11. État de la réalisation
 
-1. Types, erreurs, adaptateur `replay`, journal des appels, budget.
-2. Contrôle de preuve et validation par schéma, testés sans réseau.
-3. Adaptateur `anthropic`. Tests unitaires sur réponses archivées. Un test d'intégration réel, ignoré tant qu'aucune clé n'est fournie.
-4. Routeur, disjoncteur et mode dégradé.
-5. Adaptateur `openai_compat` et son profil `local`, avec capacités déclarées.
-6. Tâches d'extraction (§1) et leurs jeux d'évaluation.
-7. Schéma 0.5 : `edition.production.ai` et `*.extraction`. Les snapshots 0.1 à 0.4 restent validés, avec tests de non-régression.
+Fait, testé sans réseau :
+1. types, erreurs, adaptateur `replay`, journal des appels, budget ;
+2. contrôle de preuve et validation par schéma ;
+3. session : ordres, attente, réparations, recherche et rédaction, parcours complet par la commande de l'édition ;
+4. routeur, disjoncteur et mode dégradé ;
+5. adaptateurs `anthropic` et `openai_compat` (profil `local` compris) ;
+6. tâches d'extraction et de rédaction ; `edition.production.ai` et `*.extraction`.
 
-Les tâches de rédaction et leur jeu d'évaluation suivent en phase 5.
+Cible :
+1. un test d'intégration réel par adaptateur d'API, avec l'accord de l'utilisateur ;
+2. jeux d'évaluation, commande d'évaluation, exemples des tâches ;
+3. commande de synthèse des dépenses.

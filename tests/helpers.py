@@ -139,6 +139,30 @@ DEMO_V3_FULL = json.loads((Path(__file__).parent.parent / "examples/demo_snapsho
 # Fictitious automated editions: 0.4 degraded (no licence, no AI) and 0.5 complete (AI blocks, categories).
 DEMO_V4 = json.loads((Path(__file__).parent.parent / "examples/demo_snapshot_v4_degraded.json").read_text(encoding="utf-8"))
 DEMO_V5 = json.loads((Path(__file__).parent.parent / "examples/demo_snapshot_v5.json").read_text(encoding="utf-8"))
+# Fictitious complete 0.6 edition: AI blocks and the computed ``quant`` block, in the shapes of the engine.
+DEMO_V6 = json.loads((Path(__file__).parent.parent / "examples/demo_snapshot_v6.json").read_text(encoding="utf-8"))
+AI_BLOCKS = ("summary", "macro", "diagnostic", "key_event", "risks", "cross_asset", "cross_signal", "sectors",
+             "opportunities", "watchlist")
+AI_RELEASE_FIELDS = ("why_it_matters", "higher_means", "priced_in", "reaction", "interpretation")
+
+
+def data_only(snapshot=None):
+    """The 0.6 demo without any AI text: what a run without a session publishes (degraded, data and calculations)."""
+    new = copy.deepcopy(DEMO_V6 if snapshot is None else snapshot)
+    for block in AI_BLOCKS:
+        new.pop(block, None)
+    for item in new["releases"]:
+        for field in AI_RELEASE_FIELDS:
+            item.pop(field, None)
+    for item in new["headlines"]:
+        item.pop("category", None)
+    block = new["edition"]["production"]
+    block.update(mode="degraded", missing=[{"block": name, "reason": "ai_disabled"} for name in AI_BLOCKS])
+    block["ai"] = None
+    for stage in block["stages"]:
+        if stage["name"] in ("extract", "write"):
+            stage.update(status="skipped", started_at=None, ended_at=None, note="EXEMPLE FICTIF : IA désactivée.")
+    return new
 
 
 def production(snapshot):

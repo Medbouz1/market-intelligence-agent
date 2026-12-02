@@ -1,0 +1,11 @@
+# Définition de la tâche. Une consigne modifiée demande une nouvelle version : le hash du contenu le vérifie
+# (python tools : ai/taskdefs.py calcule content_hash ; tests/test_ai_tasks.py compare).
+version = "2"
+stage = "write"
+blocks = ["watchlist"]
+effort = "low"
+max_output_tokens = 4000
+content_sha256 = "4c8fa67ce96d952eba441733ef243ecbb1087bfef25632efd16c9ee1d08498de"
+instruction = """
+Édition du {{edition_date}}, données arrêtées à {{cutoff}}. Rédige le bloc {{blocks}}. Rends l'objet JSON demandé.
+"""

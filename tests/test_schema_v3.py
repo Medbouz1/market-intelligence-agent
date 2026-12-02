@@ -69,7 +69,7 @@ class TestRouting(unittest.TestCase):
         self.d = copy.deepcopy(DEMO_V3)
 
     def test_versions(self):
-        self.assertEqual(SCHEMA_VERSIONS, ("0.1", "0.2", "0.3", "0.4", "0.5"))
+        self.assertEqual(SCHEMA_VERSIONS, ("0.1", "0.2", "0.3", "0.4", "0.5", "0.6"))
         self.assertEqual(V03_KEYS, ("markets_ext", "releases", "sectors", "opportunities", "cross_asset",
                                     "resolutions", "fx_rates"))
         d = copy.deepcopy(DEMO)
