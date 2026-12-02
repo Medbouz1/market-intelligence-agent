@@ -1,9 +1,11 @@
 """One command for one edition: collect, normalise, (extract), check, analyse, (write), check, render, record.
 
-Works without any AI: the edition is then degraded, with its data, its calculations and the list of
-what is missing. In CLOUD mode the AI is a Claude session: the command writes its orders, stops with the
-outcome « waiting » (exit code 10) and is run again once the answers are there. Idempotent: a finished edition is not made again, an interrupted one is resumed, a
-failed one is tried again in a new run folder; nothing is overwritten. No broker connection, no order.
+Works without any AI: the edition is then degraded, with its data, its calculations and the list of what is
+missing. In CLOUD mode the AI is a Claude session: the command writes its orders, stops with the outcome
+« waiting » (exit code 10) and is run again once the answers are there.
+
+Idempotent: a finished edition is not made again, an interrupted one is resumed, a failed one is tried again
+in a new run folder; nothing is overwritten. No broker connection, no order.
 """
 from __future__ import annotations
 
@@ -16,7 +18,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
-from . import __version__, cli, history, schema_v4
+from . import __version__, cli, history_series, quant, schema_v4
 from .ai import edition as ai_edition
 from .ai.engine import build_engine
 from .collect.bundle import load_bundle, save_bundle, validate_bundle
@@ -25,7 +27,7 @@ from .collect.store import RawStore
 from .config import load_config
 from .engine import build_report, data_report, validate
 from .fmt import PARIS
-from .normalize import normalize, seed_history
+from .normalize import edition_config, normalize, seed_history
 from .runstate import (DONE, FAILED, OK, PARTIAL, SKIPPED, WAITING, EditionLock, EditionLocked, open_run,
                        read_json, write_json)
 
@@ -72,12 +74,22 @@ def edition_asof(day, cutoff):
     return datetime.combine(day, cutoff, tzinfo=PARIS)
 
 
+def extra_collectors(cfg):
+    """Collectors of other packages that the configuration enables (Yahoo Finance through yfinance)."""
+    if not cfg.get("yahoo", {}).get("enabled"):
+        return ()
+    from .yahoo.collect import collect_yahoo
+    return (collect_yahoo,)
+
+
 class Edition:
     """The nine stages of one edition, resumable one by one."""
 
-    def __init__(self, day, cutoff, cfg, folders, env, *, now, use_ai=True, fetcher=None):
-        self.day, self.asof, self.cfg, self.folders, self.env = day, edition_asof(day, cutoff), cfg, folders, env
-        self.now, self.use_ai, self.fetcher = now, use_ai, fetcher
+    def __init__(self, day, cutoff, cfg, folders, env, *, now, use_ai=True, wait=True, fetcher=None, extra=None):
+        self.day, self.asof, self.folders, self.env = day, edition_asof(day, cutoff), folders, env
+        self.cfg = edition_config(cfg)
+        self.now, self.use_ai, self.wait, self.fetcher = now, use_ai, wait, fetcher
+        self.extra = extra_collectors(self.cfg) if extra is None else extra
         self.name = day.isoformat() + "_" + cutoff.strftime("%H%M")
         self.dir = folders.runs / self.name
         self.store = RawStore(folders.raw)
@@ -94,7 +106,8 @@ class Edition:
             self._engine_built = True
             if self.use_ai:
                 self._engine = build_engine(self.cfg, self.env, journal_dir=self.folders.ai_calls,
-                                            bundle_id=bundle["bundle_id"], now=self.now)
+                                            bundle_id=bundle["bundle_id"], now=self.now,
+                                            exchange_dir=self.file("ai"), wait=self.wait)
         return self._engine
 
     def rows(self, snapshot):
@@ -119,14 +132,28 @@ class Edition:
             raise
         self.state.end(name, status, note=note, artefacts=artefacts)
 
+    def earlier_bundles(self, limit=10):
+        """Bundles of the earlier editions, newest first: what was known before this one."""
+        found = []
+        for path in sorted(self.folders.runs.glob("*/run-*/bundle.json"), reverse=True):
+            if path.parent.parent.name < self.name and len(found) < limit:
+                found.append(load_bundle(path))
+        return found
+
+    @staticmethod
+    def period_start(earlier):
+        """Cutoff of the previous edition; None (the previous business day) without any."""
+        return earlier[0]["edition"]["asof"] if earlier else None
+
     # --- stages -----------------------------------------------------------------------------------
 
     def collect(self):
-        options = {"now": self.now} if self.fetcher is None else {"now": self.now, "fetcher": self.fetcher}
-        bundle = collect(self.day, self.asof, self.cfg, self.store, **options)
+        options = {} if self.fetcher is None else {"fetcher": self.fetcher}
+        bundle = collect(self.day, self.asof, self.cfg, self.store, now=self.now, extra_collectors=self.extra,
+                         **options)
         warnings = validate_bundle(bundle, self.store, self.cfg)
         save_bundle(bundle, self.file("bundle.json"))
-        failed = [c["id"] for c in bundle["collectors"] if c["status"] != "ok"]
+        failed = [c["id"] for c in bundle["collectors"] if c["status"] not in ("ok", "skipped")]
         if not bundle["observations"]:
             raise ValueError("aucune valeur de marché collectée")
         note = "; ".join((["collecteurs en échec : " + ", ".join(failed)] if failed else []) + warnings) or None
@@ -134,10 +161,16 @@ class Edition:
 
     def normalize(self):
         bundle = load_bundle(self.file("bundle.json"))
-        seed_history(bundle, self.cfg, self.folders.history)
-        codes = sorted({o["instrument"] for o in bundle["observations"]})
-        rows = {code: found for code in codes if (found := history.load(code, self.folders.history))}
-        snapshot = normalize(bundle, self.cfg, history=rows or None)
+        seed_history(bundle, self.cfg, self.folders.history, store=self.store)
+        codes = {item["instrument"] for key in ("observations", "series") for item in bundle.get(key, [])
+                 if item.get("instrument")}
+        rows = history_series.load_codes(sorted(codes), self.folders.history) or None
+        earlier = self.earlier_bundles()
+        snapshot = normalize(bundle, self.cfg, history=rows, store=self.store, previous_bundles=earlier,
+                             period_start=self.period_start(earlier), now=self.now())
+        block = quant.build(bundle, snapshot, self.cfg, store=self.store, history=rows)
+        if block:
+            snapshot["quant"], snapshot["schema_version"] = block, "0.6"
         write_json(self.file("snapshot.data.json"), snapshot)
         return OK, None, ["snapshot.data.json"]
 
@@ -145,6 +178,8 @@ class Edition:
         snapshot, bundle = read_json(self.file("snapshot.data.json")), load_bundle(self.file("bundle.json"))
         engine = self.engine(bundle)
         result = ai_edition.extract(snapshot, bundle, self.store, engine, self.cfg)
+        if result.get("pending"):
+            raise Waiting(result["pending"])
         write_json(self.file("snapshot.extracted.json"), result["snapshot"])
         write_json(self.file("facts.json"), {"facts": result["facts"], "missing": result["missing"]})
         status = SKIPPED if engine is None else PARTIAL if result["missing"] else OK
@@ -168,6 +203,8 @@ class Edition:
         facts = read_json(self.file("facts.json"))
         engine = self.engine(bundle)
         result = ai_edition.write(snapshot, read_json(self.file("report.data.json")), facts["facts"], engine, self.cfg)
+        if result.get("pending"):
+            raise Waiting(result["pending"])
         snapshot = result["snapshot"]
         for entry in facts["missing"] + result["missing"]:
             if not snapshot.get(entry["block"]):
@@ -270,7 +307,8 @@ class Edition:
         """Outcome of the edition: complete, degraded or failed (the diagnostic is then written)."""
         self.state, resumed = open_run(self.dir, self.name, self.now, force)
         if resumed and self.state.outcome in ("complete", "degraded"):
-            self.lines.append("Édition " + self.name + " déjà terminée (" + self.state.folder.name + ") : rien à refaire.")
+            self.lines.append("Édition " + self.name + " déjà terminée (" + self.state.folder.name
+                              + ") : rien à refaire.")
             return self.state.outcome
         for name in self.STAGES:
             try:
@@ -308,9 +346,10 @@ def failure_text(edition, stage, exc, state):
             "- Étapes réussies : " + (", ".join(done) or "aucune") + "\n")
 
 
-def run_edition(day, cutoff, cfg, folders, env, *, now, force=False, use_ai=True, fetcher=None):
+def run_edition(day, cutoff, cfg, folders, env, *, now, force=False, use_ai=True, wait=True, fetcher=None,
+                extra=None):
     """(outcome, lines, edition) of one edition, under its lock."""
-    edition = Edition(day, cutoff, cfg, folders, env, now=now, use_ai=use_ai, fetcher=fetcher)
+    edition = Edition(day, cutoff, cfg, folders, env, now=now, use_ai=use_ai, wait=wait, fetcher=fetcher, extra=extra)
     minutes = cfg.get("run", {}).get("max_minutes", 45)
     with EditionLock(edition.dir, now, timedelta(minutes=minutes)) as lock:
         if lock.stale is not None:
@@ -339,8 +378,11 @@ def _parser():
     parser.add_argument("--cutoff", type=_cutoff, default=time(8, 0), help="heure d'arrêt, Paris (défaut : 08:00)")
     parser.add_argument("--force", action="store_true", help="nouvelle exécution ; l'ancienne est conservée")
     parser.add_argument("--no-ai", action="store_true", help="aucun appel d'IA : édition dégradée")
+    parser.add_argument("--no-wait", action="store_true",
+                        help="n'attend plus la session : les textes sans réponse manquent à l'édition")
     parser.add_argument("--config", type=Path)
-    parser.add_argument("--root", type=Path, default=Path.cwd(), help="dossier des données (défaut : dossier courant)")
+    parser.add_argument("--root", type=Path, default=Path.cwd(),
+                        help="dossier des données (défaut : dossier courant)")
     return parser
 
 
@@ -357,12 +399,13 @@ def main(argv=None):
         return 2
     try:
         outcome, lines, _ = run_edition(day, args.cutoff, cfg, folders_from(cfg, args.root, os.environ), os.environ,
-                                        now=now, force=args.force, use_ai=not args.no_ai)
+                                        now=now, force=args.force, use_ai=not args.no_ai,
+                                        wait=not args.no_wait)
     except EditionLocked as exc:
         cli._say(["ARRÊT : " + str(exc)])
         return EXIT["locked"]
     cli._say(lines + ["Issue de l'édition : " + {"complete": "complète", "degraded": "dégradée",
-                                                 "failed": "échec"}[outcome]])
+                                                 "failed": "échec", "waiting": "en attente de l'IA"}[outcome]])
     return EXIT[outcome]
 
 
