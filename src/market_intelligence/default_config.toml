@@ -1235,7 +1235,8 @@ crypto = {tz = "UTC", close = "23:59", delay_minutes = 0}
 # (comptant ; clôtures à 17 h New York calculées depuis les barres horaires), future (contrat exact).
 # name : expression attendue dans le nom court ou long donné par Yahoo ; range : niveaux plausibles ;
 # cross : second titre de recoupement ; peer : titre de la même place, pour les séances absentes ;
-# optional : l'échec est noté sans rendre la collecte partielle.
+# optional : l'échec est noté sans rendre la collecte partielle ; roll : contrat le plus proche non échu, changé
+# « days » jours ouvrés avant son échéance (usage de la presse) ; sans roll, le contrat que suit Yahoo.
 [yahoo.instruments]
 "S&P 500" = {ticker = "^GSPC", kind = "index", session = "us", currency = "USD", name = "^S&P 500$", range = [500, 100000], cross = "SPY"}
 "Nasdaq 100" = {ticker = "^NDX", kind = "index", session = "us", currency = "USD", name = "^NASDAQ-100$", range = [1000, 400000], cross = "QQQ"}
@@ -1259,8 +1260,9 @@ crypto = {tz = "UTC", close = "23:59", delay_minutes = 0}
 "Silver" = {ticker = "SI=F", kind = "future", session = "globex", currency = "USD", name = "^Silver ", range = [3, 600]}
 "Copper" = {ticker = "HG=F", kind = "future", session = "globex", currency = "USD", name = "^Copper ", range = [0.5, 30], max_move = 15}
 "Natural gas" = {ticker = "NG=F", kind = "future", session = "globex", currency = "USD", name = "^Natural Gas ", range = [0.3, 60], max_move = 40}
-"Brent" = {ticker = "BZ=F", kind = "future", session = "globex", currency = "USD", name = "^Brent Crude Oil", range = [5, 500]}
-"WTI" = {ticker = "CL=F", kind = "future", session = "globex", currency = "USD", name = "^Crude Oil ", range = [1, 500]}
+# Brent : contrat « Last Day Financial » du NYMEX (BZ), réglé sur l'indice de l'ICE ; ce n'est pas le contrat de l'ICE.
+"Brent" = {ticker = "BZ=F", kind = "future", session = "globex", currency = "USD", name = "^Brent Crude Oil", range = [5, 500], roll = {root = "BZ", suffix = ".NYM", days = 2}}
+"WTI" = {ticker = "CL=F", kind = "future", session = "globex", currency = "USD", name = "^Crude Oil ", range = [1, 500], roll = {root = "CL", suffix = ".NYM", days = 2}}
 "HYG" = {ticker = "HYG", kind = "etf", session = "us", currency = "USD", name = "High Yield Corp", range = [20, 300], max_move = 8}
 "LQD" = {ticker = "LQD", kind = "etf", session = "us", currency = "USD", name = "Investment Grad", range = [30, 400], max_move = 8}
 "ES=F" = {ticker = "ES=F", kind = "future", session = "globex", currency = "USD", name = "S&P 500", range = [500, 100000], max_move = 15}

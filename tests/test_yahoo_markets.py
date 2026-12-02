@@ -1,6 +1,6 @@
 """Instruments, extra titles, sectors: fetch, guards, series and observations. All data is fictitious."""
 import unittest
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from market_intelligence import series
@@ -9,7 +9,8 @@ from market_intelligence.provenance import DATA_TYPES, value_in_extract
 from market_intelligence.yahoo import markets, specs
 from market_intelligence.yahoo.client import Bar, YahooError
 from market_intelligence.yahoo.documents import Archive
-from market_intelligence.yahoo.markets import contract_of, last_bar
+from market_intelligence.yahoo.contracts import business_days_before, contract_of
+from market_intelligence.yahoo.markets import last_bar
 from test_yahoo_fakes import (
     ASOF, LAST, NOW, FakeClient, MemoryStore, cfg, daily, five_minutes, quote, ramp, weekdays,
 )
@@ -218,7 +219,10 @@ class TestFx(unittest.TestCase):
 
 
 class TestFuture(unittest.TestCase):
-    INFO = {"CL=F": {"underlyingSymbol": "CLH30.NYM", "exchangeDataDelayedBy": 10, "expireIsoDate": "2030-02-20T00:00:00Z"}}
+    INFO = {"CLF30.NYM": {"exchangeDataDelayedBy": 10},                   # expired: Yahoo gives no date any more
+            "CLG30.NYM": {"expireIsoDate": "2030-01-11T00:00:00Z"},       # expires tomorrow: already rolled
+            "CLH30.NYM": {"expireIsoDate": "2030-02-20T00:00:00Z", "exchangeDataDelayedBy": 10},
+            "CL=F": {"underlyingSymbol": "CLJ30.NYM"}}
 
     def data(self, name="Crude Oil Mar 30"):
         minutes = five_minutes(datetime(2030, 1, 10, 8, 0, tzinfo=PARIS), [60.0, 60.5, 61.0, 61.5, 62.0])
@@ -230,7 +234,8 @@ class TestFuture(unittest.TestCase):
     def test_exact_contract_and_delayed_last_price(self):
         out, _store, client = run(self.data(), ["CL=F"], self.INFO)
         obs = observation(out, "WTI")
-        self.assertEqual(obs["contract"], {"month": "2030-03", "exchange": "NYMEX", "symbol": "CLH30.NYM"})
+        self.assertEqual(obs["contract"], {"month": "2030-03", "exchange": "NYMEX", "symbol": "CLH30.NYM",
+                                           "name": "NYMEX CL"})
         self.assertEqual((obs["value"], obs["data_type"], obs["unit"]), (60.5, "future_last", "$/b"))
         self.assertEqual((obs["observed_at"], obs["delay_minutes"]), ("2030-01-10T07:50:00+01:00", 10))
         self.assertEqual(obs["published_at"], "2030-01-10T08:00:00+01:00")
@@ -251,13 +256,43 @@ class TestFuture(unittest.TestCase):
     def test_the_contract_is_proved_by_an_archived_document(self):
         out, store, _client = run(self.data(), ["CL=F"], self.INFO)
         document = next(d for d in out.archive.documents if "contrats" in d["title"])
-        self.assertIn("CL=F;CLH30.NYM;2030-03;NYMEX;10;2030-02-20", store.text(document["sha256"]))
+        self.assertIn("CL=F;CLH30.NYM;2030-03;NYMEX;10;2030-02-20;échéance la plus proche", store.text(document["sha256"]))
+        self.assertEqual(entry(out, "CLH30.NYM")["name"], "WTI (NYMEX CL)")
 
     def test_without_the_exact_contract_nothing_is_collected(self):
-        for infos in ({"CL=F": {"shortName": "Crude Oil"}}, {"CL=F": {"underlyingSymbol": "???"}}, {}):
-            out, _store, _client = run(self.data(), ["CL=F"], infos)
-            self.assertIsNone(observation(out, "WTI"))
-            self.assertTrue(any("WTI" in error for error in out.errors))
+        for infos in ({"GC=F": {"shortName": "Gold"}}, {"GC=F": {"underlyingSymbol": "???"}}, {}):
+            out, _store, _client = run({}, ["GC=F", "CL=F"], infos)
+            self.assertEqual(out.observations, [])
+            for code in ("WTI", "Gold"):
+                self.assertTrue(any(code in error for error in out.errors))
+
+    def test_the_nearest_month_is_kept_until_two_business_days_before_it_expires(self):
+        data = {}
+        for symbol, name in (("CLG30.NYM", "Crude Oil Feb 30"), ("CLH30.NYM", "Crude Oil Mar 30")):
+            data[(symbol, "1d")] = quote(symbol, daily(ramp(40, 20), end="2030-01-09"), name)
+        infos = {"CLG30.NYM": {"expireIsoDate": "2030-01-22T00:00:00Z"}, "CLH30.NYM": {"expireIsoDate": "2030-02-20"}}
+        for day, symbol in ((10, "CLG30.NYM"), (17, "CLG30.NYM"), (18, "CLH30.NYM")):
+            asof = datetime(2030, 1, day, 8, tzinfo=PARIS)
+            out, _store, _client = run(data, ["CL=F"], infos, asof=asof, now=asof + timedelta(minutes=5))
+            self.assertEqual(observation(out, "WTI")["contract"]["symbol"], symbol, day)
+
+    def test_an_unreadable_candidate_never_lets_a_later_month_pass(self):
+        infos = {"CLG30.NYM": YahooError("délai dépassé", "failed"), "CLH30.NYM": {"expireIsoDate": "2030-02-20"}}
+        out, _store, _client = run(self.data(), ["CL=F"], infos)
+        self.assertIsNone(observation(out, "WTI"))
+        far = {"CLJ30.NYM": {"expireIsoDate": "2030-03-20"}}
+        self.assertIn("échéance la plus proche illisible", run(self.data(), ["CL=F"], far)[0].errors[0])
+
+    def test_business_days_before(self):
+        self.assertEqual(business_days_before(date(2030, 1, 22), 2), date(2030, 1, 18))
+        self.assertEqual(business_days_before(date(2030, 1, 22), 0), date(2030, 1, 22))
+
+    def test_metals_follow_the_contract_of_yahoo(self):
+        data = {("GCG30.CMX", "1d"): quote("GCG30.CMX", daily(ramp(40, 2000)), "Gold Feb 30")}
+        infos = {"GC=F": {"underlyingSymbol": "GCG30.CMX", "exchangeDataDelayedBy": 10}}
+        out, _store, client = run(data, ["GC=F"], infos)
+        self.assertEqual(observation(out, "Gold")["contract"]["name"], "COMEX GC")
+        self.assertNotIn(("info", "GCG30.CMX"), client.asked)
 
     def test_a_name_of_another_month_is_rejected(self):
         out, _store, _client = run(self.data("Crude Oil Apr 30"), ["CL=F"], self.INFO)
@@ -265,7 +300,8 @@ class TestFuture(unittest.TestCase):
         self.assertTrue(any("échéance" in error for error in out.errors))
 
     def test_contract_of(self):
-        self.assertEqual(contract_of("GCG27.CMX"), {"month": "2027-02", "exchange": "COMEX", "symbol": "GCG27.CMX"})
+        self.assertEqual(contract_of("GCG27.CMX"), {"month": "2027-02", "exchange": "COMEX", "symbol": "GCG27.CMX",
+                                                    "name": "COMEX GC"})
         self.assertEqual(contract_of("RTYZ26.CME")["month"], "2026-12")
         for bad in ("CLA30.NYM", "CL=F", "CLH30", None, "CLH30.XXX"):
             self.assertIsNone(contract_of(bad))

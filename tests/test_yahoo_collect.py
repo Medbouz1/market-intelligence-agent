@@ -41,7 +41,7 @@ def quotes():
 
 
 def client(**options):
-    infos = {"CL=F": {"underlyingSymbol": "CLH30.NYM", "exchangeDataDelayedBy": 10}}
+    infos = {"CLH30.NYM": {"expireIsoDate": "2030-02-20T00:00:00Z", "exchangeDataDelayedBy": 10}}
     defaults = {"quotes": quotes(), "infos": infos, "events": [event("CPI YY, NSA", actual=3.1, last=2.9)],
                 "earnings": [company("FIC", 11)], "news": {"^GSPC": [article()]}}
     return FakeClient(**(defaults | options))
@@ -108,7 +108,9 @@ class TestPartialBundle(Base):
         out = self.run_yahoo(fake)
         document = next(d for d in out["documents"] if "journal des appels" in d["title"])
         text = self.ctx.store.text(document["sha256"])
-        self.assertEqual(len([line for line in text.splitlines() if ";ok;" in line]), len(fake.calls))
+        answered = [call for call in fake.calls if call.status == "ok"]
+        self.assertEqual(len([line for line in text.splitlines() if ";ok;" in line]), len(answered))
+        self.assertEqual(len(text.splitlines()) - 4, len(fake.calls))
 
     def test_a_failure_makes_the_collection_partial_and_names_the_instrument(self):
         fake = client()

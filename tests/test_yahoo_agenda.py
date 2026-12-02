@@ -1,6 +1,7 @@
 """Economic calendar, earnings and press titles: point in time, figures, labels. All data is fictitious."""
 import unittest
 from datetime import datetime, timedelta
+from unittest import mock
 
 from market_intelligence.fmt import PARIS
 from market_intelligence.yahoo import agenda, news
@@ -160,8 +161,10 @@ class TestEarnings(unittest.TestCase):
         self.assertEqual([e["ticker"] for e in entries(run(earnings=rows)[0], "earnings")], ["FIC-B"])
 
     def test_a_name_that_looks_like_advice_is_replaced_by_the_ticker(self):
-        found = entries(run(earnings=[company("BBY", 11, name="Best Buy Co.")])[0], "earnings")[0]
-        self.assertEqual((found["title"], found["name"]), ("Résultats : BBY", "BBY"))
+        guard = mock.patch.object(agenda, "find_advice", lambda text: "interdit" if "Interdite" in text else None)
+        with guard:
+            found = entries(run(earnings=[company("FIC", 11, name="Société Interdite")])[0], "earnings")[0]
+        self.assertEqual((found["title"], found["name"]), ("Résultats : FIC", "FIC"))
 
 
 def article(title="Titre fictif", provider="Reuters", at=None, url="https://example.org/a", updated=None):

@@ -16,6 +16,14 @@ DATA_TYPES = {"index": "close", "etf": "close", "spot": "spot", "fx": "spot", "f
 
 
 @dataclass(frozen=True)
+class Roll:
+    """Nearest unexpired contract: symbol parts, and business days before the expiry when it changes."""
+    root: str
+    suffix: str
+    days: int
+
+
+@dataclass(frozen=True)
 class Spec:
     """One ticker to collect. ``code``: instrument of the table, or None (series only)."""
     ticker: str
@@ -35,6 +43,7 @@ class Spec:
     optional: bool = False
     sector: str | None = None
     benchmark: str | None = None
+    roll: Roll | None = None
 
     @property
     def data_type(self):
@@ -71,7 +80,8 @@ def _quoted(ticker, conf, section, known, **fields):
     return Spec(ticker, kind=kind, session=_session(known, conf["session"], ticker), session_name=conf["session"],
                 currency=conf["currency"], name=conf["name"], role="market",
                 limits=tuple(limits) if limits else None, max_move=conf.get("max_move", section["max_move"][kind]),
-                cross=conf.get("cross"), peer=conf.get("peer"), optional=bool(conf.get("optional")), **fields)
+                cross=conf.get("cross"), peer=conf.get("peer"), optional=bool(conf.get("optional")),
+                roll=Roll(**conf["roll"]) if conf.get("roll") else None, **fields)
 
 
 def _instruments(cfg, known):

@@ -7,24 +7,18 @@ for reference the previous completed daily close of the same ticker or contract.
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from datetime import timedelta, timezone
 
 from ..fmt import PARIS
 from ..schema_v2 import find_advice
-from . import documents, fx, guards
+from . import contracts, documents, fx, guards
 from .client import Quote, YahooError
 from .documents import archived, figure, quote_url, stamp
 from .sessions import completed
 
 MINUTES, HOURS = "5m", "60m"
 COLLECTOR = "yahoo"
-_CONTRACT = re.compile(r"([A-Z0-9]+)([FGHJKMNQUVXZ])(\d{2})\.([A-Z]{3})")
-_MONTH_CODES = "FGHJKMNQUVXZ"
-_MONTH_NAMES = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-_NAMED_MONTH = re.compile(r"\b(" + "|".join(_MONTH_NAMES) + r")[ -](?:20)?(\d{2})\b")
-_EXCHANGES = {"NYM": "NYMEX", "CMX": "COMEX", "CME": "CME", "CBT": "CBOT", "NYB": "ICE Futures US"}
 _BAR_COLUMNS = ("debut", "fin", "open", "high", "low", "close", "volume")
 _MAX_INCOHERENT = 0.10                      # share of closes outside their day that rejects a series
 _RECENT_DAYS = 30                           # window where a missing session is looked for
@@ -79,29 +73,6 @@ class _Job:
     now: object
 
 
-# --- contracts ----------------------------------------------------------------------------
-
-def contract_of(symbol):
-    """{month, exchange, symbol} of an exact contract (« CLF27.NYM »), or None."""
-    found = _CONTRACT.fullmatch(symbol) if isinstance(symbol, str) else None
-    if not found or found.group(4) not in _EXCHANGES:
-        return None
-    month = _MONTH_CODES.index(found.group(2)) + 1
-    return {"month": "20" + found.group(3) + "-{:02d}".format(month), "exchange": _EXCHANGES[found.group(4)],
-            "symbol": symbol}
-
-
-def _month_issue(quote, contract):
-    """Why the name of a contract contradicts its month, or None (a truncated name says nothing)."""
-    found = _NAMED_MONTH.search(quote.short_name or "")
-    if not found:
-        return None
-    named = "20" + found.group(2) + "-{:02d}".format(_MONTH_NAMES.index(found.group(1)) + 1)
-    if named == contract["month"]:
-        return None
-    return "échéance différente entre le contrat (" + contract["month"] + ") et son nom (" + named + ")"
-
-
 # --- calls --------------------------------------------------------------------------------
 
 def _minutes(ticker, client):
@@ -112,23 +83,21 @@ def _minutes(ticker, client):
         return None, str(exc)
 
 
-def _future(spec, client, period):
-    info = client.info(spec.ticker)
-    contract = contract_of(info.get("underlyingSymbol"))
-    if contract is None:
-        raise YahooError("contrat exact inconnu (underlyingSymbol : " + str(info.get("underlyingSymbol")) + ")",
-                         "not_found")
+def _future(spec, job):
+    contract, info = contracts.choose(spec, job.client, job.asof)
     symbol, delay = contract["symbol"], info.get("exchangeDataDelayedBy")
-    daily = client.history(symbol, period=period, interval="1d")
-    minutes, trouble = _minutes(symbol, client)
-    expires = str(info.get("expireIsoDate") or "")[:10] or None
-    return Fetched(daily, minutes, trouble, contract, expires, delay if isinstance(delay, int) else None)
+    daily = job.client.history(symbol, period=job.section["history_period"], interval="1d")
+    minutes, trouble = _minutes(symbol, job.client)
+    expires = contracts.expiry_of(info)
+    return Fetched(daily, minutes, trouble, contract, expires.isoformat() if expires else None,
+                   delay if isinstance(delay, int) else None)
 
 
-def _fetch(spec, client, period):
+def _fetch(spec, job):
     """Every call for one ticker."""
+    client, period = job.client, job.section["history_period"]
     if spec.kind == "future":
-        return _future(spec, client, period)
+        return _future(spec, job)
     if spec.kind == "fx":
         daily = client.history(spec.ticker, period=period, interval=HOURS, prepost=True)
     else:
@@ -157,7 +126,7 @@ def _check(spec, rows, minimum):
 def _check_identity(spec, found):
     issue = guards.identity_issue(found.daily, spec.identity)
     if issue is None and found.contract:
-        issue = _month_issue(found.daily, found.contract)
+        issue = contracts.month_issue(found.daily, found.contract)
     if issue:
         raise Rejected(issue)
 
@@ -210,8 +179,9 @@ def _archive_days(spec, found, rows, left, job):
 
 
 def _entry(spec, found, sha):
-    """Series entry of the bundle."""
-    out = {"instrument": spec.code, "ticker": found.daily.ticker, "name": spec.label, "role": spec.role, "kind": "ohlcv",
+    """Series entry of the bundle; a future is named with its exchange (« Brent (NYMEX BZ) »)."""
+    name = spec.label + " (" + found.contract["name"] + ")" if found.contract else spec.label
+    out = {"instrument": spec.code, "ticker": found.daily.ticker, "name": name, "role": spec.role, "kind": "ohlcv",
            "field": None, "unit": spec.unit, "currency": spec.currency, "data_type": spec.data_type,
            "tz": spec.session.tz, "close_time": spec.session.close, "contract": found.contract, "sector": spec.sector,
            "index": None, "document": sha, "collector": COLLECTOR, "flags": []}
@@ -426,9 +396,11 @@ def _archive_contracts(chosen, fetched, job):
     if not found:
         return
     rows = [[spec.ticker, f.contract["symbol"], f.contract["month"], f.contract["exchange"],
-             "" if f.delay_minutes is None else f.delay_minutes, f.expires or ""] for spec, f in found]
+             "" if f.delay_minutes is None else f.delay_minutes, f.expires or "",
+             "échéance la plus proche" if spec.roll else "contrat suivi par Yahoo"] for spec, f in found]
     text, _lines = documents.table("contrats", {"consulte": stamp(job.now()), "arret": stamp(job.asof)},
-                                   ("continu", "contrat", "echeance", "place", "retard_min", "expiration"), rows)
+                                   ("continu", "contrat", "echeance", "place", "retard_min", "expiration", "regle"),
+                                   rows)
     job.archive.put(text, url=documents.SITE + "/markets/commodities/", title="contrats à terme de référence",
                     retrieved_at=job.now())
 
@@ -456,7 +428,7 @@ def _safe(text):
 def collect(chosen, client, archive, section, asof, now):
     """Outcome of the markets stage for the specs ``chosen``; one failing ticker never stops the others."""
     job, out = _Job(client, archive, section, asof, now), Outcome(archive)
-    fetched = client.map(lambda spec: _fetch(spec, client, section["history_period"]), chosen)
+    fetched = client.map(lambda spec: _fetch(spec, job), chosen)
     _archive_contracts(chosen, fetched, job)
     all_built = []
     for spec, found in zip(chosen, fetched):
