@@ -42,7 +42,8 @@ les entrées et les résultats intermédiaires.
 
 ## Compte de résultat en flux (diagramme de Sankey)
 
-Section « Les comptes » : du chiffre d'affaires au résultat net, largeur des bandes proportionnelle au montant, variation sur un an.
+Section « Les comptes » : du chiffre d'affaires au résultat net, largeur des bandes proportionnelle au montant. Sous chaque nom : le
+montant, sa part du chiffre d'affaires (du total dépensé pour une société en perte) et sa variation sur un an.
 Période : dernier trimestre publié si Yahoo a des trimestres, sinon dernier exercice. Calcul : `equity/flows.py`.
 
 | Type de société | Ce qui est dessiné |

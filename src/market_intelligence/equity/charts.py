@@ -235,7 +235,7 @@ class FlowChart(Chart):
 
     Names stand outside the first and the last column, and over the bands, on a white veil, in the others."""
 
-    BAR, GAP, ROW, ROOM, SIZE = 1.8 * mm, 2 * mm, 8 * mm, 84 * mm, 6.8
+    BAR, GAP, ROW, ROOM, SIZE = 1.8 * mm, 1.6 * mm, 10.2 * mm, 88 * mm, 6.8
     TONES = {"revenue": (MUTED, 0.30), "profit": (UP[1], 0.38), "cost": (DOWN[1], 0.38)}
 
     def __init__(self, title, nodes, links, width, fonts, unit=""):
@@ -250,7 +250,7 @@ class FlowChart(Chart):
         self.step = (width - self.left - right - self.BAR) / (self.last - self.first)
 
     def _wide(self, node):
-        return max(stringWidth(text, self.f.semibold, self.SIZE) for text in (node["label"], node["amount"] + "   " + node["change"]))
+        return max(stringWidth(text, self.f.semibold, self.SIZE) for text in (node["label"], node["amount"], node["change"]))
 
     def _need(self, rows, scale):
         return sum(max(node["value"] * scale, self.ROW) for node in rows) + self.GAP * (len(rows) - 1)
@@ -312,9 +312,9 @@ class FlowChart(Chart):
             c.saveState()
             c.setFillColor(colors.white)
             c.setFillAlpha(0.72)
-            c.roundRect(edge - 0.8 * mm, y - 3.3 * mm, width + 1.4 * mm, 6.8 * mm, 1 * mm, stroke=0, fill=1)
+            c.roundRect(edge - 0.8 * mm, y - 4.7 * mm, width + 1.4 * mm, 9.4 * mm, 1 * mm, stroke=0, fill=1)
             c.restoreState()
-        label(c, f, edge, y + 0.5 * mm, node["label"], f.semibold, self.SIZE, INK, width)
-        end = label(c, f, edge, y - 2.4 * mm, amount, f.regular, self.SIZE, INK, width)
         tone = UP[0] if growth.startswith("▲") else DOWN[0] if growth.startswith("▼") else MUTED
-        label(c, f, edge + end + 1.2 * mm, y - 2.4 * mm, growth, f.semibold, 6.4, tone, max(width - end - 1.2 * mm, 8 * mm))
+        label(c, f, edge, y + 2 * mm, node["label"], f.semibold, self.SIZE, INK, width)
+        label(c, f, edge, y - 0.9 * mm, amount, f.regular, self.SIZE, INK, width)
+        label(c, f, edge, y - 3.7 * mm, growth, f.semibold, 6.4, tone, width)
