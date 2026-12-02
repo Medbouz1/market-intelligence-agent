@@ -408,6 +408,25 @@ class ExtraCollectorTest(RunCase):
         self.assertEqual(bundle["run"]["ended_at"], "2026-12-02T08:05:00+01:00")
         validate_bundle(bundle, self.store, self.cfg)
 
+    def test_a_reading_in_the_last_second_stays_in_the_window(self):
+        moment = NOW.replace(microsecond=900000)
+        bundle = self.run_collect(now=lambda: moment, extra=[self.partial])
+        self.assertEqual(bundle["run"]["ended_at"], "2026-12-02T08:00:31+01:00")
+        self.assertEqual(self.entry(bundle, "yahoo")["status"], "ok")
+        validate_bundle(bundle, self.store, self.cfg)
+
+    def test_calendar_entry_dated_in_another_zone(self):
+        def agenda(ctx):
+            part = self.partial(ctx, "agenda")
+            part["calendar"] = [{"title": "EXEMPLE FICTIF", "publisher": "Fournisseur fictif", "time_verified": True,
+                                 "start": "2026-12-02T00:30:00+01:00", "zone": "États-Unis", "importance": "low",
+                                 "url": "https://example.org", "document": part["documents"][0]["sha256"],
+                                 "extract": "EXEMPLE FICTIF agenda\n2026-12-01", "collector": "agenda"}]
+            return part
+        bundle = self.run_collect(extra=[agenda])
+        self.assertEqual([c["title"] for c in bundle["calendar"] if c["collector"] == "agenda"], ["EXEMPLE FICTIF"])
+        validate_bundle(bundle, self.store, self.cfg)
+
     def test_headlines_and_statistics(self):
         def press(ctx):
             part = self.partial(ctx, "press")

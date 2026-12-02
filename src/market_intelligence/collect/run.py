@@ -11,7 +11,7 @@ import importlib
 import json
 import sys
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from datetime import time as clock
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -37,6 +37,11 @@ _MAX_ERRORS = 10
 
 def _stamp(moment):
     return moment.astimezone(PARIS).isoformat(timespec="seconds")
+
+
+def _stamp_after(moment):
+    """The next whole second, so that a window closes after everything read in its last second."""
+    return _stamp(moment + timedelta(seconds=1) if moment.microsecond else moment)
 
 
 def _clock(now):
@@ -386,7 +391,7 @@ def collect(edition_date, asof, cfg, store, *, now=None, fetcher=fetch, extra_co
     bundle = {
         "bundle_version": BUNDLE_VERSION, "bundle_id": None,
         "edition": {"date": day.isoformat(), "asof": _stamp(asof), "timezone": "Europe/Paris"},
-        "run": {"started_at": _stamp(run.started), "ended_at": _stamp(max([now()] + run.latest)),
+        "run": {"started_at": _stamp(run.started), "ended_at": _stamp_after(max([now()] + run.latest)),
                 "code_version": __version__, "config_hash": "sha256:" + _digest(cfg)},
         "collectors": run.collectors, "documents": list(run.documents.values()),
         **_sorted(run.items), "log": run.log, "checks": []}

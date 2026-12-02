@@ -11,7 +11,7 @@ import html
 import json
 import os
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -183,15 +183,18 @@ def check_headline(item, proofs):
     _check_marked(item, (published,), proofs, where)
 
 
-def _event_day(item, where):
-    """Calendar day of an event: the day of ``start``, or ``date``; exactly one of them."""
+def _event_days(item, where):
+    """Days an event may be written with: ``date``, or ``start`` in its own zone, in UTC and in Paris."""
     start, day = item.get("start"), item.get("date")
     if (start is None) == (day is None):
         raise ValueError(where + " : une heure (start) ou une date (date), l'une des deux")
     if not isinstance(item.get("time_verified"), bool) or (item["time_verified"] and start is None):
         raise ValueError(where + " : time_verified demande une heure (start)")
     try:
-        return parse_time(start).date() if start is not None else date.fromisoformat(day)
+        if start is None:
+            return {date.fromisoformat(day)}
+        moment = parse_time(start)
+        return {moment.date(), moment.astimezone(timezone.utc).date(), moment.astimezone(PARIS).date()}
     except (ValueError, TypeError) as exc:
         raise ValueError(where + " : date invalide") from exc
 
@@ -201,8 +204,8 @@ def check_calendar(item, proofs):
     extract = proofs.extract(item, where)
     if not _text(item.get("title")) or item["title"] not in plain(extract):
         raise ValueError(where + " : titre introuvable dans l'extrait")
-    day = _event_day(item, where)
-    if day.isoformat() not in extract and day.strftime("%Y%m%d") not in extract:
+    days = _event_days(item, where)
+    if not any(day.isoformat() in extract or day.strftime("%Y%m%d") in extract for day in days):
         raise ValueError(where + " : date introuvable dans l'extrait")
     if not _text(item.get("publisher")) or not _text(item.get("zone")):
         raise ValueError(where + " : éditeur (publisher) et zone obligatoires")
