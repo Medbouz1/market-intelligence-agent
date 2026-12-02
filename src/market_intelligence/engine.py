@@ -22,7 +22,19 @@ def parse_time(value):
     return dt
 
 
+SCHEMA_VERSIONS = ("0.1", "0.2")
+V02_KEYS = ("diagnostic", "key_event", "watchlist", "morning", "agenda", "cross_signal")
+V02_MARKET_KEYS = ("change_value", "change_unit", "change_abs", "change_abs_unit", "status_label")
+
+
 def validate(data):
+    version = data.get("schema_version", "0.1")
+    if version not in SCHEMA_VERSIONS:
+        raise ValueError("schema_version inconnu : " + repr(version))
+    if "schema_version" not in data and (
+            any(k in data for k in V02_KEYS)
+            or any(k in m for m in data.get("markets", []) for k in V02_MARKET_KEYS)):
+        raise ValueError('Blocs 0.2 présents : schema_version "0.2" obligatoire')
     required = ("edition", "synthetic", "sources", "summary", "markets",
                 "macro", "risks", "events", "portfolio")
     for key in required:
@@ -109,6 +121,9 @@ def validate(data):
                 raise ValueError("Position incomplète")
     else:
         raise ValueError("Statut IBKR inconnu")
+    if version == "0.2":
+        from .schema_v2 import validate_v2  # imported here: schema_v2 imports this module
+        warnings += validate_v2(data, sources, cutoff)
     return warnings
 
 
@@ -151,11 +166,15 @@ def build_report(data):
     warnings = validate(data)
     p = portfolio_analysis(data["portfolio"])
     return {
-        "schema_version": "0.1",
+        "schema_version": data.get("schema_version", "0.1"),
         "edition": data["edition"], "synthetic": data["synthetic"],
         "sources": data["sources"], "summary": data["summary"],
         "markets": data["markets"], "macro": data["macro"],
         "risks": data["risks"], "events": data["events"],
         "portfolio": p, "quality_warnings": warnings + p.get("warnings", []),
+        "diagnostic": data.get("diagnostic"), "key_event": data.get("key_event"),
+        "cross_signal": data.get("cross_signal"),
+        "morning": data.get("morning") or [], "watchlist": data.get("watchlist") or [],
+        "agenda": data.get("agenda") or [],
         "research_only": True, "orders_enabled": False,
     }

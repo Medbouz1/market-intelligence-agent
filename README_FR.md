@@ -68,6 +68,7 @@ python -m market_intelligence.cli --input research/YYYY-MM-DD/snapshot.json --ou
 ```
 
 Le programme vérifie les champs, les sources, les horodatages, les statuts et les trois risques/événements, puis produit un PDF A4 et un JSON. Il ne recherche pas les données à la place de l'assistant.
+Avec un snapshot 0.2, le PDF s'ouvre sur une page « L'essentiel » visuelle (tuiles colorées avec flèches et signes, météo des marchés, rendez-vous clé du jour, valeurs à suivre), et la CLI écrit aussi la version texte `market_intelligence.md` à partir des mêmes données.
 
 ### 5. Vérifier le livrable
 
