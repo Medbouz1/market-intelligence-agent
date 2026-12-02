@@ -301,9 +301,12 @@ def _sectors(view):
 
 # --- part 6 -----------------------------------------------------------------------------------------
 
-def _figure(release):
+def _figure(release, title):
+    """Consensus and previous value of a publication; of its name, what the title does not say."""
     consensus, _, previous = release["consensus_line"].partition(" ; précédent : ")
-    return {"detail": " · ".join(x for x in (release["label"], release["period_text"], release["unit_text"]) if x),
+    parts = [part.strip() for part in re.split(r"[(),]", release["label"])]
+    name = ", ".join(p for p in parts if p and p.casefold() not in title.casefold()) if title else release["label"]
+    return {"detail": " · ".join(x for x in (name, release["period_text"], release["unit_text"]) if x),
             "consensus": None if consensus.startswith("consensus non") else consensus.removeprefix("consensus : "),
             "previous": previous or None}
 
@@ -323,11 +326,12 @@ def _figures(view, report, rows):
             row = {"date": day, "hour": hour, "title": release["zone"] + " : " + release["label"], "impact": "",
                    "key": False, "links": [], "figures": []}
             rows.append(row)
-        row["figures"].append(_figure(release))
+        row["figures"].append(release)
         row["links"] = _one_per_org(row["links"] + release["links"])
     for row in rows:                                         # a single figure is written on the row itself
-        single = row["figures"] if len(row["figures"]) == 1 else [{"detail": "", "consensus": None, "previous": None}]
-        row |= single[0] | {"figures": [] if len(row["figures"]) == 1 else row["figures"]}
+        row["single"] = len(row["figures"]) == 1
+        figures = [_figure(release, row["title"] if row["single"] else None) for release in row["figures"]]
+        row |= (figures[0] if row["single"] else {"detail": ""}) | {"figures": [] if row["single"] else figures}
 
 
 def _agenda(view, report, events, links):
@@ -524,8 +528,9 @@ def _limits(view, report, cfg):
         elif absent:
             lines.append("Non collectés, " + others)
     learning = view["learning"]
-    if learning and not (learning["provided"] or learning["resolutions"]):
-        lines.append(learning["message"])
+    score = ((report.get("analytics") or {}).get("learning") or {}).get("score") or {}
+    if learning and not (learning["resolutions"] or learning.get("due") or score.get("n_groups")):
+        lines.append(learning["message"] or "Suivi des anticipations : aucune échue, aucune résolue.")
         view["learning"] = None                              # nothing else to show: no heading for it
     computed = vq.absent_line(quant)
     return lines + ([computed] if computed else [])

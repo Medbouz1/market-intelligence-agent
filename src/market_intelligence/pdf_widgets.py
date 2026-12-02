@@ -185,7 +185,7 @@ class Tiles(Flowable):
         changes = y + 4.5 * mm
         self._change(t, px, changes + (self.EXTRA if self.extra else 0) + self.band, inner, text_c)
         if t.get("spark"):
-            draw_sparkline(c, t["spark"], px, y + 4.4 * mm, inner - 1 * mm, self.band - 1 * mm, trait_c if d is not None else INK2)
+            draw_sparkline(c, t["spark"], px, y + 4.4 * mm + (self.EXTRA if self.extra else 0), inner - 1 * mm, self.band - 1 * mm, trait_c if d is not None else INK2)
         if t.get("changes_text"):
             _text(c, f, px, changes, t["changes_text"], f.regular, 6.2, inner, INK2, min_ratio=0.8)
         status = " · ".join(x for x in (tile_when(t), t.get("data_class")) if x)

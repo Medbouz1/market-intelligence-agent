@@ -184,7 +184,7 @@ def _session(horizon, spec):
     """(« Séance du 01/12 : ▲ +4,81 % », direction) of the last session of a price of the morning; (None, None)
     without it."""
     session = horizon.get("session")
-    if not session or not _finite(session.get("change")):
+    if not session or not _finite(session.get("change")) or not day_text(session.get("date")):
         return None, None
     unit = _unit(horizon["unit"])
     way = direction(shown(session["change"], unit), spec["threshold"])
@@ -195,7 +195,7 @@ def _session(horizon, spec):
 def sessions(quant, cfg):
     """{code: line of the last session} of the markets shown at their price of the morning."""
     lines = {r["instrument"]: _session(r, instrument_spec(r["instrument"], cfg))[0]
-             for r in rows(quant, "horizons") if instrument_spec(r["instrument"], cfg)}
+             for r in rows(quant, "horizons") if r["instrument"] in MARKETS}
     return {code: line for code, line in lines.items() if line}
 
 

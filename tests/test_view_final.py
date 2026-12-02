@@ -268,7 +268,9 @@ class TestAnnexes(unittest.TestCase):
         row = (lambda start, view=VIEW: next(r for r in view["agenda_rows"] if r["title"].startswith(start)))
         retail = row("Zone euro : ventes au détail")
         self.assertEqual((retail["detail"], retail["consensus"], retail["previous"]),
-                         ("Ventes au détail (volume, sur un mois) · oct. 2026 · en %", "0,2", "0,1"))
+                         ("volume, sur un mois · oct. 2026 · en %", "0,2", "0,1"))     # its name is in the title
+        output = row("Allemagne : production industrielle")                 # its name is the title: not repeated
+        self.assertEqual((output["detail"], output["consensus"], output["previous"]), ("oct. 2026 · en %", None, "−0,6"))
         self.assertEqual([(f["detail"], f["consensus"], f["previous"]) for f in row("États-Unis : créations")["figures"]],
                          [("Créations d'emplois non agricoles · nov. 2026 · en milliers", "90", "142"),
                           ("Taux de chômage · nov. 2026 · en %", "4,2", "4,2")])
@@ -348,6 +350,18 @@ class TestAnnexes(unittest.TestCase):
             self.assertEqual(vf._critical_sources("Source critique indisponible : sources critiques (" + items + ").",
                                                   sources),
                              "Source critique indisponible : sources critiques " + expected + ".")
+
+    def test_ledger_with_nothing_due_nor_scored_is_one_limit(self):
+        empty = {"due": [], "score": {"n_groups": 0, "n_resolved": 0, "n_invalidated": 0, "n_unscored": 0, "sufficient": False,
+                                      "message": "Échantillon insuffisant (n = 0 < 20) : aucune conclusion."},
+                 "hypotheses": {"n": 0, "sufficient": False, "message": "Échantillon insuffisant (n = 0 < 20)."}}
+        report = copy.deepcopy(REPORT)
+        report["analytics"]["learning"] = empty
+        view = build_view(report)
+        self.assertNotIn("learning", part(view, 4))
+        self.assertIn("Suivi des anticipations : aucune échue, aucune résolue.", view["limits"])
+        report["analytics"]["learning"] = dict(empty, score=dict(empty["score"], n_groups=1, n_resolved=1))
+        self.assertIn("learning", part(build_view(report), 4))
 
     def test_absent_ledger_and_calculations_are_limits(self):
         self.assertIn("Suivi des anticipations : registre non fourni pour cette génération.", VIEW["limits"])
