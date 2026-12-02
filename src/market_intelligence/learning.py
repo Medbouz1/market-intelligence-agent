@@ -4,7 +4,8 @@ Evaluation stage. Pure functions plus three JSONL files in a local folder (``[le
 git): ``forecasts.jsonl``, ``hypotheses.jsonl`` and ``resolutions.jsonl``. Writing is append-only and
 idempotent. The code never guesses an outcome: resolutions come from the snapshot (``resolutions``),
 written by the agent with their sources. Measures are published only from ``[ledger] min_resolved``
-observations. No network, no orders, no advice.
+observations. ``block`` is what an edition carries: the ledger and the history as known at its cutoff,
+so that an old edition regenerated later shows nothing recorded after it. No network, no orders, no advice.
 """
 from __future__ import annotations
 
@@ -374,11 +375,11 @@ def _final_outcomes(lines):
     return final
 
 
-def _resolution_line(item, day):
+def _resolution_line(item, day, recorded_at):
     fid = item["forecast_id"]
     return {"forecast_id": fid, "group": group_of(fid), "outcome": item["outcome"],
             "resolved_at": item["resolved_at"], "evidence": item.get("evidence"),
-            "source_ids": list(item.get("source_ids") or []), "recorded_edition": day}
+            "source_ids": list(item.get("source_ids") or []), "recorded_edition": day, "recorded_at": recorded_at}
 
 
 def _new_resolutions(lines, existing):
@@ -445,10 +446,66 @@ def record_resolutions(report, directory, allow_synthetic=False):
         _check_against_ledger(item, known)
     day = _edition_date(report)
     path = folder / RESOLUTIONS
-    added = _new_resolutions([_resolution_line(item, day) for item in items], _read_jsonl(path))
+    lines = [_resolution_line(item, day, _created_at(report)) for item in items]
+    added = _new_resolutions(lines, _read_jsonl(path))
     if added:
         _append(path, added)
     return len(added)
+
+
+# --- point in time --------------------------------------------------------------------------
+
+def _cutoff(asof):
+    """Edition cutoff given as an ISO text or an aware datetime; None (no cut) as is."""
+    return parse_time(asof) if isinstance(asof, str) else asof
+
+
+def _ledger_time(record, field, ident):
+    try:
+        return parse_time(record[field])
+    except ValueError:
+        raise ValueError("Registre : " + field + " invalide pour " + str(ident)) from None
+
+
+def _known_record(record, ident, cutoff):
+    """A forecast or a hypothesis counts when an earlier edition issued it and it was recorded by the cutoff."""
+    if record.get("edition_asof"):
+        if _ledger_time(record, "edition_asof", ident) >= cutoff:
+            return False
+    elif _ledger_day(record.get("edition_date"), ident, "edition_date") >= cutoff.astimezone(PARIS).date():
+        return False
+    return not record.get("created_at") or _ledger_time(record, "created_at", ident) <= cutoff
+
+
+def _known_resolution(line, cutoff):
+    """An outcome counts when it was established by the cutoff and recorded by an earlier edition, at a time
+    (``recorded_at``, absent from the first lines) that precedes the cutoff."""
+    fid = line.get("forecast_id")
+    if not line.get("resolved_at") or _ledger_time(line, "resolved_at", fid) > cutoff:
+        return False
+    edition = line.get("recorded_edition")
+    if edition and _ledger_day(edition, fid, "recorded_edition") >= cutoff.astimezone(PARIS).date():
+        return False
+    return not line.get("recorded_at") or _ledger_time(line, "recorded_at", fid) <= cutoff
+
+
+def _records(directory, name, key, cutoff):
+    """Forecasts or hypotheses of the ledger, those known at the cutoff when there is one."""
+    records = _read_jsonl(Path(directory) / name)
+    return records if cutoff is None else [r for r in records if _known_record(r, r.get(key), cutoff)]
+
+
+def _known_row(row, code, cutoff):
+    """A close counts when it is dated before the cutoff day (Paris), since a close of that day is published
+    later, and when it was collected by the cutoff (imported rows carry no collection time)."""
+    if row["date"] >= cutoff.astimezone(PARIS).date().isoformat():
+        return False
+    if not row.get("collected_at"):
+        return True
+    try:
+        return parse_time(row["collected_at"]) <= cutoff
+    except ValueError:
+        raise ValueError("Historique " + code + " : collected_at invalide (" + row["date"] + ")") from None
 
 
 # --- due forecasts and scores -------------------------------------------------------------
@@ -473,15 +530,18 @@ def _groups(forecasts):
     return groups
 
 
-def _ledger(directory):
-    folder = Path(directory)
-    return _groups(_read_jsonl(folder / FORECASTS)), _final_outcomes(_read_jsonl(folder / RESOLUTIONS))
+def _ledger(directory, cutoff=None):
+    """(groups, final outcomes) of the ledger, as known at the cutoff when there is one."""
+    lines = _read_jsonl(Path(directory) / RESOLUTIONS)
+    known = lines if cutoff is None else [line for line in lines if _known_resolution(line, cutoff)]
+    return _groups(_records(directory, FORECASTS, "forecast_id", cutoff)), _final_outcomes(known)
 
 
-def due(directory, day):
-    """Groups (date:risk) whose latest scenario horizon is on or before ``day``, without an outcome."""
+def due(directory, day, asof=None):
+    """Groups (date:risk) whose latest scenario horizon is on or before ``day``, without an outcome;
+    ``asof`` (an edition's cutoff) leaves out what was issued or recorded after it."""
     day = _day(day)
-    groups, final = _ledger(directory)
+    groups, final = _ledger(directory, _cutoff(asof))
     rows = []
     for group, entry in groups.items():
         records = [entry["forecasts"][k] for k in SCENARIO_KEYS if k in entry["forecasts"]]
@@ -548,14 +608,15 @@ def _sample_message(n, minimum, subject, unit):
     return "Mesuré sur n = " + str(n) + " " + unit + "."
 
 
-def score(directory, cfg):
+def score(directory, cfg, asof=None):
     """Brier, log-loss, hit rate and calibration over the groups resolved to a scenario with probabilities.
 
-    The metrics are always computed; below ``[ledger] min_resolved`` scored groups, ``sufficient`` is
-    False and the message says that no conclusion can be drawn.
+    The metrics are always computed; below ``[ledger] min_resolved`` scored groups (one resolution each),
+    ``sufficient`` is False and the message says that no conclusion can be drawn: ``block`` then takes
+    them out. ``asof`` (an edition's cutoff) leaves out what was issued or recorded after it.
     """
     cfg = get_config() if cfg is None else cfg
-    groups, final = _ledger(directory)
+    groups, final = _ledger(directory, _cutoff(asof))
     scored, invalidated, unscored = [], 0, 0
     for group, entry in groups.items():
         outcome = final.get(group)
@@ -686,7 +747,14 @@ def _measure(hyp, spec, exit_row, cost):
     return dict(entry, change_pb=value, hit=value > 0)
 
 
-def _assess(hyp, cfg, day, history_directory, loader, cost):
+def _rows(hyp, day, cutoff, history_directory, loader):
+    """History rows of the hypothesis's instrument up to ``day``, those known at the cutoff when there is one."""
+    code = hyp["instrument"]
+    rows = [r for r in _normalise_rows(loader(code, history_directory), code) if r["date"] <= day.isoformat()]
+    return rows if cutoff is None else [r for r in rows if _known_row(r, code, cutoff)]
+
+
+def _assess(hyp, cfg, day, history_directory, loader, cost, cutoff=None):
     """("not_due" | "excluded" | "pending" | "price" | "rate", detail) for one recorded hypothesis."""
     hid = hyp.get("hypothesis_id")
     horizon = _ledger_day(hyp.get("horizon_end"), hid)
@@ -699,8 +767,7 @@ def _assess(hyp, cfg, day, history_directory, loader, cost):
     spec, reason = _not_evaluable(hyp, cfg)
     if reason:
         return "excluded", {"hypothesis_id": hid, "reason": reason}
-    rows = [r for r in _normalise_rows(loader(hyp["instrument"], history_directory), hyp["instrument"])
-            if r["date"] <= day.isoformat()]
+    rows = _rows(hyp, day, cutoff, history_directory, loader)
     exit_row = next((r for r in rows if r["date"] >= horizon.isoformat() and r["date"] > edition
                      and r["close"] is not None), None)
     if exit_row is None:
@@ -747,7 +814,7 @@ def _rate_summary(entries, minimum):
                                        "hypothèses de taux et d'écarts")}
 
 
-def evaluate_hypotheses(directory, history_directory, cfg, day, loader=None):
+def evaluate_hypotheses(directory, history_directory, cfg, day, loader=None, asof=None):
     """Hypothetical outcome of each due market hypothesis, from the local history known on ``day``.
 
     Exit close: first history row dated on or after ``horizon_end``, strictly after the edition day
@@ -756,19 +823,44 @@ def evaluate_hypotheses(directory, history_directory, cfg, day, loader=None):
     history_directory)`` defaults to ``history.load``. A hypothesis without an exit close yet is
     counted in ``pending``; a contract or data-type change between the reference (recorded
     observation, else the last close before the edition day) and the exit excludes it (series break).
+    ``asof`` (an edition's cutoff) leaves out the hypotheses and the closes known only after it.
     """
     cfg = get_config() if cfg is None else cfg
-    day, loader = _day(day), loader or load_history
+    day, loader, cutoff = _day(day), loader or load_history, _cutoff(asof)
     cost, minimum = 2 * cfg["ledger"]["cost_bps"] / 10000, cfg["ledger"]["min_resolved"]
     found = {"not_due": [], "excluded": [], "pending": [], "price": [], "rate": []}
-    for hyp in _read_jsonl(Path(directory) / HYPOTHESES):
-        status, detail = _assess(hyp, cfg, day, history_directory, loader, cost)
+    for hyp in _records(directory, HYPOTHESES, "hypothesis_id", cutoff):
+        status, detail = _assess(hyp, cfg, day, history_directory, loader, cost, cutoff)
         found[status].append(detail)
     returns = _chronological(found["price"])
     return _price_summary(returns, minimum) | {
         "returns": returns, "rate_moves": _rate_summary(_chronological(found["rate"]), minimum),
         "pending": len(found["pending"]), "pending_ids": found["pending"],
         "excluded": found["excluded"], "not_due": len(found["not_due"])}
+
+
+# --- block of an edition ------------------------------------------------------------------------
+
+_SCORES = ("brier", "log_loss", "hit_rate", "calibration")
+_RETURNS = ("mean_return_pct", "hit_rate", "volatility_pct", "max_drawdown_pct", "returns")
+_MOVES_PB = ("mean_change_pb", "hit_rate", "items")
+
+
+def _published(measures, keys):
+    """The measures, without the scores (``keys``) while the sample is below the threshold."""
+    return measures if measures["sufficient"] else {k: v for k, v in measures.items() if k not in keys}
+
+
+def block(directory, history_directory, cfg, asof):
+    """Learning block an edition carries: due forecasts, scores and hypothetical returns as known at its
+    cutoff ``asof`` (ISO text or aware datetime). Scores below the sample threshold are taken out: only
+    the counts and the message stay."""
+    cutoff = _cutoff(asof)
+    day = cutoff.astimezone(PARIS).date()
+    hypotheses = evaluate_hypotheses(directory, history_directory, cfg, day, asof=cutoff)
+    moves = _published(hypotheses["rate_moves"], _MOVES_PB)
+    return {"due": due(directory, day, cutoff), "score": _published(score(directory, cfg, cutoff), _SCORES),
+            "hypotheses": _published(hypotheses, _RETURNS) | {"rate_moves": moves}}
 
 
 # --- command line -------------------------------------------------------------------------------

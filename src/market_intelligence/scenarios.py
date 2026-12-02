@@ -3,11 +3,12 @@
 Pure functions. ``check_scenarios`` raises ``ValueError`` with a French message on a blocking
 problem and returns quality warnings; ``scenario_view`` and ``most_likely`` read a risk.
 No probability is ever computed or filled in here: absent probabilities stay absent.
-The readers take the edition's ``schema_version``: a block is read only in a 0.3 edition, the
-only one whose scenarios are validated, and probabilities are shown only when they meet §2.6.
+The readers take the edition's ``schema_version``: a block is read only from 0.3 on, the versions
+whose scenarios are validated, and probabilities are shown only when they meet §2.6.
 """
 from __future__ import annotations
 
+from .engine import at_least
 from .fmt import edition_day, typo
 from .schema_v2 import _iso_date, _text, find_advice
 
@@ -189,7 +190,7 @@ def check_scenarios(data, sources, cutoff, cfg):
 def _probabilities(risk, schema_version):
     """{key: probability} of a 0.3 risk meeting §2.6 (integers, sum 100, each justified), else None."""
     block = risk.get("scenarios")
-    if schema_version != SCHEMA or not isinstance(block, dict):
+    if not at_least(schema_version, SCHEMA) or not isinstance(block, dict):
         return None
     if not all(isinstance(block.get(key), dict) for key in KEYS):
         return None
@@ -260,7 +261,7 @@ def scenario_view(risk, schema_version):
     edition was never validated, so it is ignored.
     """
     block = risk.get("scenarios")
-    legacy = schema_version != SCHEMA or not isinstance(block, dict)
+    legacy = not at_least(schema_version, SCHEMA) or not isinstance(block, dict)
     values = _probabilities(risk, schema_version)
     scenarios = _legacy_entries(risk) if legacy else _entries(block, values)
     given = values is not None

@@ -413,14 +413,14 @@ def unvalidated_block():
 
 
 class TestVersionGate(unittest.TestCase):
-    """A scenarios block is read only in a 0.3 edition: before 0.3 nothing ever validates it."""
+    """A scenarios block is read only from 0.3 on: before 0.3 nothing ever validates it."""
 
     def setUp(self):
         self.risk = copy.deepcopy(DEMO["risks"][0])
         self.risk["scenarios"] = unvalidated_block()
 
     def test_block_of_an_earlier_edition_is_ignored(self):
-        for version in ("0.1", V2, None, "0.4"):
+        for version in ("0.1", V2, None, "0.9"):
             with self.subTest(version=version):
                 view = scenario_view(self.risk, version)
                 self.assertIs(view["legacy"], True)

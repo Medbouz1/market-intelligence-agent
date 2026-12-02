@@ -18,7 +18,7 @@ from market_intelligence.config import reset_cache
 from market_intelligence.engine import parse_time
 from market_intelligence.fmt import PARIS
 
-from tests.helpers import DEMO, DEMO_V3
+from tests.helpers import DEMO, DEMO_V3, DEMO_V4, DEMO_V5, failed_edition, to_v04
 from tests.test_schema_v3 import with_scenarios
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -242,6 +242,55 @@ class TestRealEdition(Base):
         self.assertEqual(code, 0)
         for call in (pdf.call_args, text.call_args):
             self.assertEqual(call.kwargs["cfg"]["report"]["part_break_min_space_mm"], 200)
+
+
+class TestLaterSchemas(Base):
+    """0.4 and 0.5 editions are read and recorded like 0.3 ones; a failed edition is never recorded."""
+
+    def real(self, demo):
+        snapshot = copy.deepcopy(demo)
+        snapshot["synthetic"] = False
+        return snapshot
+
+    def test_degraded_edition_feeds_the_history_and_no_forecast(self):
+        code, text = self.run_cli(self.real(DEMO_V4))
+        self.assertEqual(code, 0)
+        self.assertOutputs()
+        self.assertEqual([r["close"] for r in history.load("UST 2Y", self.hist)], [3.12])
+        self.assertEqual([r["close"] for r in history.load("UST 30Y", self.hist)], [3.52])
+        self.assertFalse(history.file_for("S&P 500", self.hist).exists())
+        self.assertIn("0 anticipation(s) ajoutée(s)", text)
+        self.assertIn("ÉDITION DÉGRADÉE", (self.out / "market_intelligence.md").read_text(encoding="utf-8"))
+
+    def test_complete_edition_records_its_forecasts(self):
+        code, text = self.run_cli(self.real(DEMO_V5))
+        self.assertEqual(code, 0)
+        self.assertEqual(len(lines(self.ledger / "forecasts.jsonl")), 9)
+        self.assertIn("9 anticipation(s) ajoutée(s)", text)
+
+    def test_assistant_edition_at_04(self):
+        self.assertEqual(self.run_cli(to_v04(real_edition()))[0], 0)
+        self.assertEqual(len(lines(self.ledger / "forecasts.jsonl")), 9)
+        self.assertEqual(len(lines(self.ledger / "hypotheses.jsonl")), 1)
+
+    def test_failed_edition_is_rendered_and_never_recorded(self):
+        code, text = self.run_cli(self.real(failed_edition()))
+        self.assertEqual(code, 0)
+        self.assertOutputs()
+        self.assertNothingRecorded()
+        self.assertIn("Édition en échec : historique et registre non alimentés.", text)
+        self.assertIsNone(self.report()["analytics"])
+
+    def test_synthetic_editions_are_never_recorded(self):
+        for demo in (DEMO_V4, DEMO_V5, failed_edition()):
+            self.assertEqual(self.run_cli(copy.deepcopy(demo), "--allow-synthetic")[0], 0)
+            self.assertNothingRecorded()
+
+    def test_learning_block_is_read_as_of_the_cutoff(self):
+        self.ledger.mkdir()
+        with mock.patch.object(cli.learning, "block", return_value={"due": []}) as block:
+            self.run_cli(self.real(DEMO_V4), "--no-record")
+        self.assertEqual(block.call_args.args[3], DEMO_V4["edition"]["asof"])
 
 
 class TestEntryPoints(unittest.TestCase):
