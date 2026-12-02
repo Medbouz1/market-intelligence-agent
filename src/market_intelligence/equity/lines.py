@@ -72,7 +72,7 @@ INFO = (
     "regularMarketPrice", "previousClose", "fiftyTwoWeekHigh", "fiftyTwoWeekLow", "averageVolume",
     "earningsTimestamp", "earningsTimestampStart", "earningsTimestampEnd", "isEarningsDateEstimate",
     "targetMeanPrice", "targetMedianPrice", "targetHighPrice", "targetLowPrice", "numberOfAnalystOpinions",
-    "shortPercentOfFloat", "heldPercentInsiders", "longBusinessSummary",
+    "shortPercentOfFloat", "heldPercentInsiders", "longBusinessSummary", "website",
 )
 
 ESTIMATES = {

@@ -7,7 +7,7 @@ does not last. Nothing here enters the rating.
 from __future__ import annotations
 
 from . import returns as rt
-from .maths import cagr, stdev
+from .maths import cagr, median, stdev
 from .technical import sma_series
 
 COST = 0.0010                             # per side, on the change of exposure
@@ -88,5 +88,8 @@ def study(ds):
         out.append(run("Fonds sectoriel", ds.sector_etf.ticker, ds.sector_etf.prices))
     if ds.benchmark:
         out.append(run(ds.benchmark_label, ds.benchmark.ticker, ds.benchmark.prices))
-    out += [run(p.name, p.ticker, p.prices) for p in ds.peers]
+    peers = [found for found in (run(p.name, p.ticker, p.prices) for p in ds.peers) if found]
+    if peers:
+        out.append({"label": "Médiane de " + str(len(peers)) + " pairs", "ticker": None, "rules": {
+            rule: {key: median([p["rules"][rule][key] for p in peers]) for key in peers[0]["rules"][rule]} for rule in RULES}})
     return [found for found in out if found is not None]

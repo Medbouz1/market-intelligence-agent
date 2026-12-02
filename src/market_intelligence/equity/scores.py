@@ -43,7 +43,7 @@ def quality(ctx):
         return [c("roe_spread", "ROE médian − coût des fonds propres", _minus(roe, ctx.capital("ke")), "pts",
                   "médiane des ROE annuels − Ke"),
                 c("roa", "Rentabilité des actifs", median([r["roa"] for r in rows]), "%", "résultat net / actifs moyens"),
-                c("roe_stability", "Stabilité du ROE", stdev([r["roe"] for r in rows]), "pts", "écart-type des ROE annuels"),
+                c("roe_stability", "Stabilité du ROE", stdev([r["roe"] for r in rows]), "écart", "écart-type des ROE annuels"),
                 c("dilution", "Nombre d'actions", _share_change(ctx), "%/an", "variation annuelle du nombre d'actions")]
     roic = median([r["roic"] for r in rows])
     margins = [r["operating_margin"] for r in rows]
@@ -55,7 +55,7 @@ def quality(ctx):
               "médiane sur 3 ans du flux d'exploitation / résultat net"),
             c("accruals", "Bénéfice non encaissé", rows[-1]["accruals"] if rows else None, "%",
               "(résultat net − flux d'exploitation) / actif moyen, dernier exercice"),
-            c("margin_stability", "Stabilité de la marge", stdev(margins), "pts", "écart-type des marges opérationnelles"),
+            c("margin_stability", "Stabilité de la marge", stdev(margins), "écart", "écart-type des marges opérationnelles"),
             c("dilution", "Nombre d'actions", _share_change(ctx), "%/an", "variation annuelle du nombre d'actions"),
             c("stock_pay", "Rémunération en actions", rows[-1]["sbc_share"] if rows else None, "%",
               "rémunération en actions / chiffre d'affaires")]

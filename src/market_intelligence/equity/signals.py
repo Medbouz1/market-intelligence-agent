@@ -67,16 +67,21 @@ def conversion(ds, profile, conf):
                  now, usual, value, conf["conversion_drop"])
 
 
+def _days(pair, balance, flow):
+    """(days of the balance item, the same a year before)."""
+    last, before, per_year = pair
+    found = [ratio(row.get(balance), row.get(flow)) for row in (last, before)]
+    return [None if x is None else 365.0 / per_year * x for x in found]
+
+
 def receivables(ds, profile, conf):
-    last, before, _ = _latest_pair(ds, profile)
-    now, then = (ratio(row.get("receivables"), row.get("revenue")) for row in (last, before))
+    now, then = _days(_latest_pair(ds, profile), "receivables", "revenue")
     return _sign("receivables", "Créances qui s'allongent", "délai de paiement des clients sur un an",
                  now, then, change(now, then), conf["receivables"], worse_below=False)
 
 
 def inventory(ds, profile, conf):
-    last, before, _ = _latest_pair(ds, profile)
-    now, then = (ratio(row.get("inventory"), row.get("cost_of_revenue")) for row in (last, before))
+    now, then = _days(_latest_pair(ds, profile), "inventory", "cost_of_revenue")
     return _sign("inventory", "Stocks qui s'accumulent", "délai d'écoulement des stocks sur un an",
                  now, then, change(now, then), conf["inventory"], worse_below=False)
 

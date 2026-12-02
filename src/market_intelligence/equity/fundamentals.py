@@ -59,11 +59,11 @@ def _days(balance, flow, per_year):
     return None if found is None else 365.0 / per_year * found
 
 
-def ratios(rows, per_year=1, lag=1):
-    """One dict of ratios per period. ``per_year``: periods in a year; ``lag``: periods back for growth."""
+def ratios(rows, per_year=1):
+    """One dict of ratios per period; growth against the same period a year before. ``per_year``: periods in a year."""
     out = []
     for i, row in enumerate(rows):
-        before = rows[i - lag] if i >= lag else {}
+        before = year_before(rows, row) or {}
         revenue, profit, fcf = row.get("revenue"), row.get("net_income"), _free_cash(row)
         operating, tax, invested = row.get("operating_income"), tax_rate(row), _average_capital(rows, i)
         nopat = None if operating is None or tax is None else operating * (1 - tax)
@@ -136,7 +136,7 @@ def _from_sheet(sheet, end):
         if revenue and sheet.get(theirs) is not None:
             out[ours] = revenue * sheet[theirs]
     return {key: value for key, value in out.items() if value is not None} | {
-        "end": end, "basis": "sheet", "note": "douze mois glissants de la fiche Yahoo (trimestre absent des tableaux)"}
+        "end": end, "basis": "sheet", "note": "fiche Yahoo, trimestre absent des tableaux"}
 
 
 def trailing(company):
@@ -231,7 +231,7 @@ def year_before(rows, row):
 def profile(company):
     """Everything the later stages read about the accounts of a company."""
     quarters = [row for row in company.quarterly if row.get("revenue") is not None]
-    return {"annual": ratios(company.annual), "quarterly": ratios(quarters, per_year=4, lag=4)
+    return {"annual": ratios(company.annual), "quarterly": ratios(quarters, per_year=4)
             if reporting_months(company) == 3 else [], "history": history(company), "ttm": trailing(company),
             "derived_quarter": derived_quarter(company), "balance": balance(company),
             "operating_margin": operating_margin(company), "shares": share_count(company),
