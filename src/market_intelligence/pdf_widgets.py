@@ -15,6 +15,7 @@ from reportlab.platypus import Flowable
 
 from .fonts import safe_text
 from .view import CALCULATED
+from .view_production import NOT_COLLECTED
 
 H = colors.HexColor
 NAVY, INK, INK2, MUTED = H("#13243C"), H("#1b2430"), H("#52514e"), H("#898781")
@@ -207,6 +208,9 @@ class Tiles(Flowable):
 
     def _level(self, t, px, base, inner):
         c, f = self.canv, self.fonts
+        if t["value_text"] == NOT_COLLECTED:             # a lighter tile: nothing to read, the cause is below
+            _text(c, f, px, base, t["value_text"], f.semibold, 10, inner, MUTED)
+            return
         unit = t.get("unit") or ""
         unit_w = stringWidth(safe_text(unit, f), f.regular, 7.5) + 1.2 * mm if unit else 0
         vw = _text(c, f, px, base, t["value_text"], f.bold, 14.5, inner - unit_w, INK)
@@ -217,7 +221,7 @@ class Tiles(Flowable):
         """Arrow and signed change, then « (calculé) », then the absolute change if it still fits."""
         c, f = self.canv, self.fonts
         if not t.get("change_text"):
-            if t["value_text"] != "Indisponible":
+            if t["value_text"] not in ("Indisponible", NOT_COLLECTED):
                 _text(c, f, px, base, "–", f.regular, 8.6, inner, MUTED)
             return
         c.setFillColor(text_c)

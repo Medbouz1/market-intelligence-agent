@@ -375,9 +375,9 @@ def build_report(data, cfg=None, history=None, ledger=None):
     from 0.3 on (``analytics`` is None before 0.3). A degraded 0.4 edition carries empty written blocks;
     a failed one carries its edition block only. Pure: ``history`` ({code: history rows}) and ``ledger``
     (due, score, hypotheses) are read from the arguments, never from files."""
+    from .schema_v4 import is_failed            # imported here: schema_v4 imports this module
     warnings = validate(data, cfg)
-    if (at_least(data.get("schema_version"), "0.4")
-            and (data["edition"].get("production") or {}).get("mode") == "failed"):
+    if is_failed(data):
         return _failure_report(data)
     data = data | {block: data.get(block) or [] for block in ("summary", "macro", "risks", "events")}
     v03 = {key: data.get(key) or ({} if key in V03_DICT_KEYS else []) for key in V03_KEYS}
