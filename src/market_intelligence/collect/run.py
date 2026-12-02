@@ -52,8 +52,10 @@ def _clock(now):
 
 
 def _message(exc):
-    """French text of a refusal, or the type and text of an unexpected error."""
-    return str(exc) if isinstance(exc, ValueError) else type(exc).__name__ + " : " + str(exc)
+    """French text of a refusal, or the type and text of an unexpected error; never a local path."""
+    if isinstance(exc, ValueError):
+        return str(exc)
+    return type(exc).__name__ + " : " + ((exc.strerror or "") if isinstance(exc, OSError) else str(exc))
 
 
 def _late(data, asof):
@@ -115,6 +117,8 @@ class _Network:
                     max_bytes=settings["max_bytes"], user_agent=self.section["user_agent"] or USER_AGENT)
             except FetchError as exc:
                 self.seen[url] = exc
+            except Exception as exc:              # whatever it is, it stops the collectors of this page only
+                self.seen[url] = FetchError(_message(exc))
         if isinstance(self.seen[url], FetchError):
             raise self.seen[url]
         return self.seen[url]

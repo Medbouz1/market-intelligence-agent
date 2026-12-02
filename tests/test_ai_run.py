@@ -98,6 +98,86 @@ class SessionRunTest(TempCase):
         self.assertEqual({m["reason"] for m in missing if m["block"] in ("summary", "risks", "diagnostic")},
                          {"provider_unavailable"})
 
+    def test_a_crash_of_the_research_or_of_the_writing_gives_a_degraded_edition(self):
+        for stage in ("extract", "write"):
+            real = getattr(run.ai_edition, stage)
+
+            def broken(*args, real=real, **kw):
+                if args[3] is None:                                   # without AI: the real one
+                    return real(*args, **kw)
+                raise OverflowError("date value out of range")
+            with mock.patch.object(run.ai_edition, stage, broken):
+                outcome, text = self.run_edition(wait=False, force=True)
+            self.assertEqual(outcome, "degraded", text)
+            state = json.loads((sorted(self.run_dir.parent.glob("run-*"))[-1] / "state.json").read_text(encoding="utf-8"))
+            self.assertIn("date value out of range", state["stages"][stage]["note"])
+
+    def test_the_cause_of_refused_texts_is_in_the_report(self):
+        real, calls = run.build_report, []
+
+        def refusing(snapshot, *args, **kw):
+            calls.append(1)
+            if len(calls) == 1:
+                raise ValueError("Recommandation interdite : essai")
+            return real(snapshot, *args, **kw)
+        with mock.patch.object(run, "build_report", refusing):
+            outcome, text = self.run_edition(wait=False)
+        self.assertEqual(outcome, "degraded", text)
+        stages = json.loads((self.run_dir / "report.json").read_text(encoding="utf-8"))["edition"]["production"]["stages"]
+        self.assertIn("Recommandation interdite", {s["name"]: s["note"] for s in stages}["final_check"])
+
+    def test_a_delivery_problem_leaves_a_finished_edition(self):
+        self.folders = run.folders_from(self.cfg, self.dir, {"MI_DELIVER_DIR": str(self.dir / "absent" / "fichier")})
+        (self.dir / "absent").write_text("un fichier, pas un dossier", encoding="utf-8")
+        outcome, text = self.run_edition(wait=False)
+        self.assertEqual(outcome, "degraded")
+        self.assertIn("livraison", text)
+        self.assertTrue((self.folders.reports / "2026-12-01" / (run.REPORT + ".md")).is_file())
+
+    def test_a_file_open_elsewhere_is_delivered_beside(self):
+        edition = run.Edition(DAY, time(8, 0), self.cfg, self.folders, {}, now=self.clock, extra=())
+        source, target = self.dir / "new.pdf", self.dir / "a.pdf"
+        source.write_bytes(b"new")
+        target.write_bytes(b"old")
+        with mock.patch.object(Path, "rename", side_effect=PermissionError(32, "utilisé par un autre processus")):
+            edition._replace(source, target)
+        self.assertEqual((target.read_bytes(), (self.dir / "a.v1.pdf").read_bytes()), (b"old", b"new"))
+
+    def test_unreadable_files_of_the_past_are_set_aside(self):
+        old = self.folders.runs / "2026-11-30_0800" / "run-01"
+        old.mkdir(parents=True)
+        (old / "bundle.json").write_text('{"bundle_version": ', encoding="utf-8")
+        self.folders.history.mkdir(parents=True)
+        (self.folders.history / "UST_10Y.csv").write_text("date;close\n2026-11-30;4,1\n", encoding="utf-8")
+        self.folders.ledger.mkdir(parents=True)
+        (self.folders.ledger / "forecasts.jsonl").write_text('{"id": "a', encoding="utf-8")
+        outcome, text = self.run_edition(wait=False)
+        self.assertEqual(outcome, "degraded", text)
+        for word in ("bundle", "UST_10Y", "registre"):
+            self.assertIn(word, text.lower() if word == "registre" else text)
+
+    def test_the_period_starts_at_the_last_edition_that_came_out(self):
+        for day, outcome in (("2026-11-27", "complete"), ("2026-11-30", "failed")):
+            folder = self.folders.runs / (day + "_0800") / "run-01"
+            folder.mkdir(parents=True)
+            (folder / "bundle.json").write_text(json.dumps(COLLECTED | {"edition": COLLECTED["edition"] | {
+                "date": day, "asof": day + "T08:00:00+01:00"}}), encoding="utf-8")
+            (folder / "state.json").write_text(json.dumps({"outcome": outcome, "stages": {}}), encoding="utf-8")
+        edition = run.Edition(DAY, time(8, 0), self.cfg, self.folders, {}, now=self.clock, extra=())
+        self.assertEqual(edition.period_start(), "2026-11-27T08:00:00+01:00")
+        self.assertEqual(len(edition.earlier_bundles()), 2)
+
+    def test_mistakes_of_the_operator_give_one_line(self):
+        for args in (["--config", str(self.dir / "absente.toml")], ["--config", str(self.broken())]):
+            with mock.patch.object(run.cli, "_say") as say:
+                self.assertEqual(run.main(args + ["--root", str(self.dir), "--date", "2026-12-01"]), 2)
+            self.assertIn("ERREUR", say.call_args.args[0][0])
+
+    def broken(self):
+        path = self.dir / "cassee.toml"
+        path.write_text("[ai\n", encoding="utf-8")
+        return path
+
     def test_an_order_waits_as_long_as_it_has_no_answer(self):
         self.assertEqual([self.run_edition()[0] for _ in range(2)], ["waiting"] * 2)
         self.assertEqual(len(list((self.run_dir / "ai" / "orders").glob("*.json"))), 1)
