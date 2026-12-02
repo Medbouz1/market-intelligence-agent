@@ -1,7 +1,8 @@
 """One command for one edition: collect, normalise, (extract), check, analyse, (write), check, render, record.
 
 Works without any AI: the edition is then degraded, with its data, its calculations and the list of
-what is missing. Idempotent: a finished edition is not made again, an interrupted one is resumed, a
+what is missing. In CLOUD mode the AI is a Claude session: the command writes its orders, stops with the
+outcome « waiting » (exit code 10) and is run again once the answers are there. Idempotent: a finished edition is not made again, an interrupted one is resumed, a
 failed one is tried again in a new run folder; nothing is overwritten. No broker connection, no order.
 """
 from __future__ import annotations
@@ -25,12 +26,20 @@ from .config import load_config
 from .engine import build_report, data_report, validate
 from .fmt import PARIS
 from .normalize import normalize, seed_history
-from .runstate import (DONE, FAILED, OK, PARTIAL, SKIPPED, EditionLock, EditionLocked, open_run, read_json,
-                       write_json)
+from .runstate import (DONE, FAILED, OK, PARTIAL, SKIPPED, WAITING, EditionLock, EditionLocked, open_run,
+                       read_json, write_json)
 
 REPORT = cli.REPORT
 DEFAULT_DIRS = {"runs": "runs", "raw": "raw", "reports": "reports", "ai_calls": "ai_calls", "deliver": ""}
-EXIT = {"complete": 0, "degraded": 0, "failed": 1, "locked": 3}
+EXIT = {"complete": 0, "degraded": 0, "failed": 1, "locked": 3, "waiting": 10}
+
+
+class Waiting(Exception):
+    """The AI session has orders to answer before the edition can go on."""
+
+    def __init__(self, pending):
+        super().__init__("réponses attendues de la session : " + ", ".join(pending))
+        self.pending = list(pending)
 
 
 @dataclass(frozen=True)
@@ -102,6 +111,9 @@ class Edition:
         self.state.start(name)
         try:
             status, note, artefacts = produce()
+        except Waiting as exc:
+            self.state.end(name, WAITING, note=str(exc))
+            raise
         except Exception as exc:
             self.state.end(name, FAILED, note=str(exc) or type(exc).__name__)
             raise
@@ -263,6 +275,10 @@ class Edition:
         for name in self.STAGES:
             try:
                 self.step(name, getattr(self, name))
+            except Waiting as exc:
+                self.lines.append("EN ATTENTE DE L'IA : " + str(exc) + ". Consigne : "
+                                  + str(self.file("ai") / "orders" / "INDEX.md"))
+                return "waiting"
             except Exception as exc:
                 return self._fail(name, exc)
         outcome = read_json(self.file("report.json"))["edition"]["production"]["mode"]

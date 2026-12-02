@@ -17,7 +17,7 @@ from pathlib import Path
 
 STATE = "state.json"
 LOCK = "edition.lock"
-OK, PARTIAL, FAILED, SKIPPED, RUNNING = "ok", "partial", "failed", "skipped", "running"
+OK, PARTIAL, FAILED, SKIPPED, RUNNING, WAITING = "ok", "partial", "failed", "skipped", "running", "waiting"
 DONE = frozenset({OK, PARTIAL, SKIPPED})
 
 
