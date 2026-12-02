@@ -30,8 +30,8 @@ _ADVICE = [re.compile(p) for p in (
     r"\brecommand\w*",
 )]
 
-# Members of the followed indices whose name holds a guarded word, in their exact spelling.
-_COMPANIES = re.compile(r"\b(?:Best Buy)\b")
+
+_COMPANY = re.compile(r"\bBest Buy\b")
 
 
 def _normalize(text):
@@ -51,9 +51,8 @@ _TRACKED = sorted(
 
 
 def find_advice(text):
-    """Return the recommendation wording found in ``text``, or None. The exact name of a listed company is not one:
-    « Best Buy » passes, « best buy » and « Best Buy : buy » do not."""
-    norm = _normalize(_COMPANIES.sub(" ", text or ""))
+    """Return the recommendation wording found in ``text``, or None (a company named Best Buy is not one)."""
+    norm = _normalize(_COMPANY.sub("", text or ""))
     for pattern in _ADVICE:
         match = pattern.search(norm)
         if match:

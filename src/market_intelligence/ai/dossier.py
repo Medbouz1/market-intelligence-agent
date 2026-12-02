@@ -17,7 +17,7 @@ from ..schema_v2 import _iso_date
 from .categories import LABELS
 from .entries import Entry, compact, is_number
 from .grounding import add_text, add_value, new_grounds, plain
-from .quantview import mover_entries, quant_entries
+from .quantview import horizon_rows, mover_entries, quant_entries
 
 MOVES = {1: "hausse", -1: "baisse", 0: "stable", None: "variation inconnue"}
 HORIZON_DAYS = (7, 14, 30, 90)
@@ -69,7 +69,7 @@ def _market_entry(ref, kind, item, sign, horizon, report, cfg):
 
 def _markets(report, quant, cfg):
     out = []
-    horizons = {row.get("instrument"): row for row in quant.get("horizons") or [] if isinstance(row, dict)}
+    horizons = horizon_rows(quant)
     for block, kind, prefix in (("markets", "market", "MK"), ("markets_ext", "ext", "MX")):
         items = [item for item in report.get(block) or [] if item.get("value") is not None and item.get("source_id")]
         sign_of = signs({item["instrument"]: item for item in items}, cfg)

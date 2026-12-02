@@ -13,7 +13,15 @@ MAX_CORRELATIONS, MAX_EARNINGS, MAX_MOVERS = 12, 12, 10
 
 
 def _rows(block):
+    """Rows of a list, given as such or wrapped ({"rows": …})."""
+    if isinstance(block, dict):
+        block = block.get("rows")
     return [row for row in block or [] if isinstance(row, dict)]
+
+
+def horizon_rows(quant):
+    """{instrument: horizon row}."""
+    return {row.get("instrument"): row for row in _rows(quant.get("horizons"))}
 
 
 def _sources(block):

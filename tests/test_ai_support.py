@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 from market_intelligence import schema_v4
 from market_intelligence.collect.store import RawStore
 from market_intelligence.config import deep_merge, load_config
-from market_intelligence.engine import build_report
+from market_intelligence.engine import SCHEMA_VERSIONS, build_report
 
 PARIS = ZoneInfo("Europe/Paris")
 ROOT = Path(__file__).parent.parent
@@ -107,7 +107,7 @@ def demo_snapshot():
                 item.pop(key, None)
     demo["edition"]["production"] = {"pipeline": "automated", "bundle_id": BUNDLE_ID, "missing": []}
     schema_v4.mark_missing(demo, "markets", "source_unavailable", NOT_COLLECTED)
-    demo["schema_version"] = "0.4"
+    demo["schema_version"] = "0.6" if "0.6" in SCHEMA_VERSIONS else "0.4"          # 0.6: the quantitative block
     return demo | named(load("data_blocks.json"))
 
 

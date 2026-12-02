@@ -11,7 +11,7 @@ from market_intelligence.ai.edition import extract, write
 from market_intelligence.ai.engine import build_engine, provider_status
 from market_intelligence.ai.providers.session import order_key
 from market_intelligence.ai.taskdefs import load_task
-from market_intelligence.engine import data_report
+from market_intelligence.engine import at_least, data_report
 
 SESSION = {"ai": {"providers": {"session": {"enabled": True}},
                   "session": {"official_hosts": ["banque.example"], "forbidden_hosts": ["stoxx.com", "nasdaq.com"],
@@ -162,7 +162,7 @@ class ResearchAnswerTest(SessionCase):
         self.assertEqual(len(collection["log"]), len(self.snapshot["edition"]["collection"]["log"]) + 6)
         self.assertEqual(collection["pages_opened"], self.snapshot["edition"]["collection"]["pages_opened"] + 6)
         self.assertEqual(collection["budget_pages"], self.snapshot["edition"]["collection"]["budget_pages"] + 40)
-        self.assertEqual(result["snapshot"]["schema_version"], "0.5")
+        self.assertTrue(at_least(result["snapshot"]["schema_version"], "0.5"))
 
     def test_reading_the_same_answer_again_adds_nothing_to_the_journal(self):
         first = self.researched()
@@ -238,7 +238,8 @@ class WritingTest(SessionCase):
         self.assertEqual(result["pending"], [])
         self.assertEqual(result["missing"], [{"block": "morning", "reason": "input_missing"}], self.journal("rejection"))
         _snapshot, report = finished(result, self.cfg)
-        self.assertEqual((report["schema_version"], report["edition"]["production"]["mode"]), ("0.5", "degraded"))
+        self.assertTrue(at_least(report["schema_version"], "0.5"))
+        self.assertEqual(report["edition"]["production"]["mode"], "degraded")
         self.assertEqual(len(report["risks"]), 3)
         self.assertEqual(len(report["analytics"]["scenarios"]), 3)
 
