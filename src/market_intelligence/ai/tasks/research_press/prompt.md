@@ -1,7 +1,7 @@
 # Méthode
 
 1. Lis tout le dossier. Suis `priorites` dans l'ordre : chaque ligne est une question à laquelle répondre par un fait sourcé.
-2. Pour chaque question, cherche d'abord la source officielle (communiqué, statistique, banque centrale, entreprise), puis une agence ou un journal daté pour l'explication du marché.
+2. Pour chaque question, suis cet ordre : l'institution ou l'entreprise elle-même ; une grande agence ou un quotidien financier en accès libre (une dépêche relayée ailleurs garde l'agence pour `origin`) ; un site spécialisé daté, avec un auteur ou une rédaction identifiés. Un site sans rédaction identifiée ne sert qu'à défaut, pour ce qu'aucun autre ne donne. Jamais un forum, un blog anonyme, une page promotionnelle ni un texte généré automatiquement.
 3. Ouvre la page, vérifie sa date et son auteur, copie l'extrait exact, note la page dans `log`.
 4. Recoupe les faits importants avec une seconde origine indépendante : deux sites qui reprennent la même dépêche sont une seule origine.
 5. Arrête une question après trois pages sans réponse et passe à la suivante.
