@@ -11,6 +11,7 @@ dependencies = ["reportlab>=4.2,<5", "tzdata>=2024.1; sys_platform == \"win32\""
 
 [project.optional-dependencies]
 ai = ["anthropic>=2.16,<3", "openai>=3.62,<4"]
+market = ["yfinance>=1.0"]
 
 [project.scripts]
 market-intelligence = "market_intelligence.cli:main"
@@ -22,5 +23,5 @@ market-intelligence-collect = "market_intelligence.collect.run:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-market_intelligence = ["*.toml"]
+market_intelligence = ["*.toml", "data/*.csv"]
 "market_intelligence.ai" = ["tasks/*/*.md", "tasks/*/*.json", "tasks/*/*.toml"]

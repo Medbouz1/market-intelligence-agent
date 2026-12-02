@@ -1175,6 +1175,337 @@ instruments = [
 days_ahead = 10
 max_items = 40
 
+# ---------------------------------------------------------------------------
+# Yahoo Finance, par la bibliothèque yfinance seulement (docs/YAHOO_FINANCE.md). Usage personnel, autorisé
+# par l'utilisateur le 02/12/2026 : aucune donnée n'est versionnée ni redistribuée. Le collecteur ne lit que
+# ce qui est écrit ici ; un instrument absent de [instruments] est ignoré, avec une note.
+# ---------------------------------------------------------------------------
+
+[yahoo]
+enabled = true
+source_id = "YAHOO"
+# Requêtes : fils simultanés, écart minimal entre deux départs (s), délai d'une requête (s), reprises, première
+# pause (s, triplée à chaque reprise), durée totale (s). Dossier de cache de yfinance ; vide : celui par défaut.
+max_workers = 4
+min_interval_s = 0.08
+timeout_s = 15
+retries = 3
+backoff_s = 3
+budget_s = 420
+cache_dir = ""
+# Séries : profondeur demandée, nombre minimal de séances terminées, dernière séance trop ancienne (jours ouvrés).
+history_period = "2y"
+min_sessions = 2
+stale_business_days = 3
+# Barres de 5 minutes : durée (min), marge après la fin d'une barre (s), heures archivées, âge signalé (h).
+bar_minutes = 5
+grace_s = 60
+intraday_keep_hours = 48
+intraday_max_age_hours = 4
+
+# Variation quotidienne plausible, en % (au-delà : valeur gardée, signalée, recoupée avec « cross »).
+[yahoo.max_move]
+index = 15
+etf = 15
+spot = 5
+fx = 5
+future = 25
+stock = 60
+
+# Séances : fuseau, heure de clôture, retard de diffusion de Yahoo (min). Une séance compte quand sa clôture,
+# retard compris, précède l'heure d'arrêt. « exchange_tz » : fuseau annoncé par Yahoo s'il diffère.
+[yahoo.sessions]
+us = {tz = "America/New_York", close = "16:00", delay_minutes = 15}
+cboe = {tz = "America/New_York", close = "16:15", delay_minutes = 15}
+vix = {tz = "America/Chicago", close = "15:15", delay_minutes = 15}
+paris = {tz = "Europe/Paris", close = "17:35", delay_minutes = 15}
+xetra = {tz = "Europe/Berlin", close = "17:35", delay_minutes = 15}
+stoxx = {tz = "Europe/Zurich", close = "17:35", delay_minutes = 15}
+eurozone = {tz = "Europe/Paris", close = "17:40", delay_minutes = 15}
+tokyo = {tz = "Asia/Tokyo", close = "15:30", delay_minutes = 20}
+seoul = {tz = "Asia/Seoul", close = "15:30", delay_minutes = 20}
+hongkong = {tz = "Asia/Hong_Kong", close = "16:10", delay_minutes = 15}
+shanghai = {tz = "Asia/Shanghai", close = "15:00", delay_minutes = 15}
+fx = {tz = "America/New_York", close = "17:00", delay_minutes = 0, exchange_tz = "Europe/London"}
+ice = {tz = "America/New_York", close = "17:00", delay_minutes = 10}
+globex = {tz = "America/New_York", close = "17:00", delay_minutes = 10}
+crypto = {tz = "UTC", close = "23:59", delay_minutes = 0}
+
+# Instrument du tableau = titre Yahoo. kind : index (dernière clôture), spot (indice coté en continu), fx
+# (comptant ; clôtures à 17 h New York calculées depuis les barres horaires), future (contrat exact).
+# name : expression attendue dans le nom court ou long donné par Yahoo ; range : niveaux plausibles ;
+# cross : second titre de recoupement ; peer : titre de la même place, pour les séances absentes ;
+# optional : l'échec est noté sans rendre la collecte partielle ; roll : contrat le plus proche non échu, changé
+# « days » jours ouvrés avant son échéance (usage de la presse) ; sans roll, le contrat que suit Yahoo.
+[yahoo.instruments]
+"S&P 500" = {ticker = "^GSPC", kind = "index", session = "us", currency = "USD", name = "^S&P 500$", range = [500, 100000], cross = "SPY"}
+"Nasdaq 100" = {ticker = "^NDX", kind = "index", session = "us", currency = "USD", name = "^NASDAQ-100$", range = [1000, 400000], cross = "QQQ"}
+"Dow Jones" = {ticker = "^DJI", kind = "index", session = "us", currency = "USD", name = "^Dow Jones Industrial Average$", range = [5000, 600000], cross = "DIA"}
+"Russell 2000" = {ticker = "^RUT", kind = "index", session = "us", currency = "USD", name = "Russell 2000", range = [300, 50000], cross = "IWM"}
+"CAC 40" = {ticker = "^FCHI", kind = "index", session = "paris", currency = "EUR", name = "^CAC 40$", range = [1000, 100000], cross = "CAC.PA"}
+"Euro Stoxx 50" = {ticker = "^STOXX50E", kind = "index", session = "stoxx", currency = "EUR", name = "^EURO STOXX 50\\b", range = [500, 60000], cross = "EXW1.DE", peer = "^FCHI"}
+"DAX" = {ticker = "^GDAXI", kind = "index", session = "xetra", currency = "EUR", name = "^DAX\\b", range = [2000, 300000], cross = "EXS1.DE"}
+"Nikkei 225" = {ticker = "^N225", kind = "index", session = "tokyo", currency = "JPY", name = "^Nikkei 225$", range = [5000, 600000], cross = "1321.T"}
+"Hang Seng" = {ticker = "^HSI", kind = "index", session = "hongkong", currency = "HKD", name = "^HANG SENG INDEX$", range = [3000, 200000], cross = "2800.HK"}
+"Kospi" = {ticker = "^KS11", kind = "index", session = "seoul", currency = "KRW", name = "^KOSPI Composite Index$", range = [300, 100000], cross = "069500.KS"}
+# Constaté le 02/12/2026 : une seule séance quotidienne (000300.SS et 399300.SZ), dernier prix horaire différent de
+# la clôture officielle. L'instrument reste « non collecté » tant que l'historique manque.
+"CSI 300" = {ticker = "000300.SS", kind = "index", session = "shanghai", currency = "CNY", name = "^CSI 300 Index$", range = [500, 50000], optional = true}
+"VIX" = {ticker = "^VIX", kind = "index", session = "vix", currency = "USD", name = "^CBOE Volatility Index$", range = [5, 200], max_move = 120}
+"EUR/USD" = {ticker = "EURUSD=X", kind = "fx", session = "fx", currency = "USD", name = "^EUR/USD$", range = [0.5, 2.5]}
+"GBP/USD" = {ticker = "GBPUSD=X", kind = "fx", session = "fx", currency = "USD", name = "^GBP/USD$", range = [0.5, 3]}
+"USD/JPY" = {ticker = "JPY=X", kind = "fx", session = "fx", currency = "JPY", name = "^USD/JPY$", range = [50, 500]}
+"DXY" = {ticker = "DX-Y.NYB", kind = "spot", session = "ice", currency = "USD", name = "^US Dollar Index$", range = [40, 250]}
+"Gold" = {ticker = "GC=F", kind = "future", session = "globex", currency = "USD", name = "^Gold ", range = [300, 30000], max_move = 15}
+"Silver" = {ticker = "SI=F", kind = "future", session = "globex", currency = "USD", name = "^Silver ", range = [3, 600]}
+"Copper" = {ticker = "HG=F", kind = "future", session = "globex", currency = "USD", name = "^Copper ", range = [0.5, 30], max_move = 15}
+"Natural gas" = {ticker = "NG=F", kind = "future", session = "globex", currency = "USD", name = "^Natural Gas ", range = [0.3, 60], max_move = 40}
+# Brent : contrat « Last Day Financial » du NYMEX (BZ), réglé sur l'indice de l'ICE ; ce n'est pas le contrat de l'ICE.
+"Brent" = {ticker = "BZ=F", kind = "future", session = "globex", currency = "USD", name = "^Brent Crude Oil", range = [5, 500], roll = {root = "BZ", suffix = ".NYM", days = 2}}
+"WTI" = {ticker = "CL=F", kind = "future", session = "globex", currency = "USD", name = "^Crude Oil ", range = [1, 500], roll = {root = "CL", suffix = ".NYM", days = 2}}
+"HYG" = {ticker = "HYG", kind = "etf", session = "us", currency = "USD", name = "High Yield Corp", range = [20, 300], max_move = 8}
+"LQD" = {ticker = "LQD", kind = "etf", session = "us", currency = "USD", name = "Investment Grad", range = [30, 400], max_move = 8}
+"ES=F" = {ticker = "ES=F", kind = "future", session = "globex", currency = "USD", name = "S&P 500", range = [500, 100000], max_move = 15}
+"NQ=F" = {ticker = "NQ=F", kind = "future", session = "globex", currency = "USD", name = "Nasdaq 100", range = [1000, 400000], max_move = 15}
+"RTY=F" = {ticker = "RTY=F", kind = "future", session = "globex", currency = "USD", name = "Russell 2000", range = [300, 50000], max_move = 15}
+"BTC-USD" = {ticker = "BTC-USD", kind = "spot", session = "crypto", currency = "USD", name = "^Bitcoin USD$", range = [1000, 2000000], max_move = 30}
+
+# Titres utiles sans instrument du tableau : séries seulement, jamais d'observation.
+[yahoo.extra]
+"^STOXX" = {label = "STOXX Europe 600", kind = "index", session = "stoxx", currency = "EUR", name = "^STXE 600\\b", range = [50, 5000], peer = "^FCHI"}
+"^VIX3M" = {label = "VIX à 3 mois", kind = "index", session = "cboe", currency = "USD", name = "3-Month Volatility", range = [5, 200], max_move = 120}
+"^SKEW" = {label = "Indice SKEW", kind = "index", session = "cboe", currency = "USD", name = "SKEW INDEX", range = [80, 300], max_move = 40}
+
+# Secteurs : [titre, libellé, secteur, nom attendu]. Fonds cotés, cours sans dividendes (la colonne adj_close
+# des séries les réinvestit).
+[yahoo.sectors.us]
+benchmark = "SPY"
+session = "us"
+currency = "USD"
+tickers = [
+  ["XLK", "Technologie", "Technology", "Technology Select"],
+  ["XLC", "Services de communication", "Communication Services", "Communication Serv"],
+  ["XLY", "Consommation discrétionnaire", "Consumer Discretionary", "Consumer Discretio"],
+  ["XLP", "Consommation de base", "Consumer Staples", "Consumer Staples"],
+  ["XLV", "Santé", "Health Care", "Health Care Select"],
+  ["XLF", "Finance", "Financials", "Financial Select"],
+  ["XLI", "Industrie", "Industrials", "Industrial Select"],
+  ["XLE", "Énergie", "Energy", "Energy Select"],
+  ["XLB", "Matériaux", "Materials", "Materials Select"],
+  ["XLU", "Services aux collectivités", "Utilities", "Utilities Select"],
+  ["XLRE", "Immobilier", "Real Estate", "Real Estate Select"],
+]
+
+[yahoo.sectors.eu]
+benchmark = "EXSA.DE"
+session = "xetra"
+currency = "EUR"
+tickers = [
+  ["EXV1.DE", "Banques", "Banks", "STOXX Europe 600 Banks"],
+  ["EXV2.DE", "Télécommunications", "Telecommunications", "STOXX Europe 600 Telecom"],
+  ["EXV3.DE", "Technologie", "Technology", "STOXX Europe 600 Technology"],
+  ["EXV4.DE", "Santé", "Health Care", "STOXX Europe 600 Health Care"],
+  ["EXV5.DE", "Automobile", "Automobiles & Parts", "STOXX Europe 600 Automobiles"],
+  ["EXV6.DE", "Ressources de base", "Basic Resources", "STOXX Europe 600 Basic Resources"],
+  ["EXV7.DE", "Chimie", "Chemicals", "STOXX Europe 600 Chemicals"],
+  ["EXV8.DE", "Construction et matériaux", "Construction & Materials", "STOXX Europe 600 Construction"],
+  ["EXV9.DE", "Voyages et loisirs", "Travel & Leisure", "STOXX Europe 600 Travel"],
+  ["EXH1.DE", "Pétrole et gaz", "Energy", "STOXX Europe 600 Oil"],
+  ["EXH2.DE", "Services financiers", "Financial Services", "STOXX Europe 600 Financial Services"],
+  ["EXH3.DE", "Alimentation et boissons", "Food & Beverage", "STOXX Europe 600 Food"],
+  ["EXH4.DE", "Biens et services industriels", "Industrial Goods & Services", "STOXX Europe 600 Industrial"],
+  ["EXH5.DE", "Assurance", "Insurance", "STOXX Europe 600 Insurance"],
+  ["EXH6.DE", "Médias", "Media", "STOXX Europe 600 Media"],
+  ["EXH7.DE", "Biens personnels et ménagers", "Personal & Household Goods", "STOXX Europe 600 Personal"],
+  ["EXH8.DE", "Distribution", "Retail", "STOXX Europe 600 Retail"],
+  ["EXH9.DE", "Services aux collectivités", "Utilities", "STOXX Europe 600 Utilities"],
+  ["EXI5.DE", "Immobilier", "Real Estate", "STOXX Europe 600 Real Estate"],
+]
+
+# Styles, références des secteurs et crédit : [titre, libellé, séance, devise, nom attendu].
+[yahoo.styles]
+tickers = [
+  ["SPY", "S&P 500 pondéré", "us", "USD", "SPDR S&P 500 ETF"],
+  ["RSP", "S&P 500 équipondéré", "us", "USD", "S&P 500 Equal Weight"],
+  ["QQQ", "Nasdaq 100", "us", "USD", "Invesco QQQ"],
+  ["IWM", "Petites capitalisations US", "us", "USD", "Russell 2000"],
+  ["IWF", "Croissance US", "us", "USD", "Russell 1000 Growth"],
+  ["IWD", "Valeur US", "us", "USD", "Russell 1000 Value"],
+  ["MTUM", "Momentum US", "us", "USD", "USA Momentum"],
+  ["QUAL", "Qualité US", "us", "USD", "USA Quality"],
+  ["USMV", "Faible volatilité US", "us", "USD", "USA Min Vol"],
+  ["SPHB", "Bêta élevé US", "us", "USD", "S&P 500 High Beta"],
+  ["SPLV", "Bêta faible US", "us", "USD", "S&P 500 Low Volatility"],
+  ["SMH", "Semi-conducteurs", "us", "USD", "VanEck Semiconductor"],
+  ["ITA", "Aéronautique et défense US", "us", "USD", "Aerospace & Defens"],
+  ["IEF", "Treasuries 7-10 ans", "us", "USD", "7-10 Year Treasury"],
+  ["TLT", "Treasuries 20 ans et plus", "us", "USD", "20\\+ Year Treasury"],
+  ["EXSA.DE", "STOXX Europe 600 (fonds)", "xetra", "EUR", "STOXX Europe 600 UCITS ETF"],
+]
+
+# Membres des indices : clôtures et volumes (largeur, plus fortes variations). Listes : data/constituents_*.csv.
+# « dir » : dossier de listes plus récentes (vide : celles du paquet).
+[yahoo.panels]
+enabled = true
+dir = ""
+history_days = 400
+min_coverage_pct = 95
+max_list_age_days = 120
+
+[yahoo.panels.indices]
+"S&P 500" = {ticker = "^GSPC", file = "constituents_sp500.csv", session = "us", currency = "USD"}
+"Nasdaq 100" = {ticker = "^NDX", file = "constituents_nasdaq100.csv", session = "us", currency = "USD"}
+"CAC 40" = {ticker = "^FCHI", file = "constituents_cac40.csv", session = "eurozone", currency = "EUR"}
+"Euro Stoxx 50" = {ticker = "^STOXX50E", file = "constituents_eurostoxx50.csv", session = "eurozone", currency = "EUR"}
+
+# Agenda : fenêtre en jours autour de l'arrêt, résultats des grandes capitalisations (US) sur les prochaines
+# séances. Les valeurs postérieures à l'heure d'arrêt sont retirées.
+[yahoo.calendar]
+enabled = true
+days_back = 4
+days_ahead = 10
+earnings_sessions = 5
+earnings_min_cap_usd = 20000000000
+earnings_max = 40
+zones = {US = "États-Unis", EU = "Zone euro", DE = "Allemagne", FR = "France", GB = "Royaume-Uni", JP = "Japon", CN = "Chine"}
+# [identifiant, pays, nom Yahoo (expression entière), libellé, unité, décimales, importance]. Un zéro est une valeur
+# pour « % », « solde » et les montants ; pour « indice », « milliers » et « millions », Yahoo l'écrit pour « absent ».
+indicators = [
+  ["US-NFP", "US", "Non-Farm Payrolls", "Créations d'emplois non agricoles", "milliers", 0, "high"],
+  ["US-UNEMP", "US", "Unemployment Rate", "Taux de chômage", "%", 1, "high"],
+  ["US-AHE-MOM", "US", "Average Earnings MM", "Salaire horaire moyen, variation mensuelle", "%", 1, "high"],
+  ["US-CPI-MOM", "US", "CPI MM, SA", "Inflation (CPI), variation mensuelle", "%", 1, "high"],
+  ["US-CPI-YOY", "US", "CPI YY, NSA", "Inflation (CPI), variation annuelle", "%", 1, "high"],
+  ["US-CORECPI-MOM", "US", "Core CPI MM, SA", "Inflation sous-jacente (CPI), variation mensuelle", "%", 1, "high"],
+  ["US-CORECPI-YOY", "US", "Core CPI YY, NSA", "Inflation sous-jacente (CPI), variation annuelle", "%", 1, "high"],
+  ["US-COREPCE-MOM", "US", "Core PCE Price Index MM", "Inflation sous-jacente (PCE), variation mensuelle", "%", 1, "high"],
+  ["US-COREPCE-YOY", "US", "Core PCE Price Index YY", "Inflation sous-jacente (PCE), variation annuelle", "%", 1, "high"],
+  ["US-PCE-YOY", "US", "PCE Price Index YY", "Inflation (PCE), variation annuelle", "%", 1, "medium"],
+  ["US-PPI-MOM", "US", "PPI Final Demand MM", "Prix à la production, variation mensuelle", "%", 1, "medium"],
+  ["US-PPI-YOY", "US", "PPI Final Demand YY", "Prix à la production, variation annuelle", "%", 1, "medium"],
+  ["US-INCOME", "US", "Personal Income MM", "Revenus des ménages, variation mensuelle", "%", 1, "medium"],
+  ["US-SPENDING", "US", "Consumption, Adjusted MM", "Dépenses de consommation, variation mensuelle", "%", 1, "medium"],
+  ["US-RETAIL", "US", "Retail Sales MM", "Ventes au détail, variation mensuelle", "%", 1, "high"],
+  ["US-RETAIL-CONTROL", "US", "Retail Control", "Ventes au détail, groupe de contrôle, variation mensuelle", "%", 1, "medium"],
+  ["US-GDP-ADV", "US", "GDP Advance", "PIB, rythme annualisé (1re estimation)", "%", 1, "high"],
+  ["US-GDP-2ND", "US", "GDP 2nd Estimate", "PIB, rythme annualisé (2e estimation)", "%", 1, "medium"],
+  ["US-GDP-FINAL", "US", "GDP Final", "PIB, rythme annualisé (3e estimation)", "%", 1, "medium"],
+  ["US-ISM-MFG", "US", "ISM Manufacturing PMI", "ISM manufacturier", "indice", 1, "high"],
+  ["US-ISM-SVC", "US", "ISM N-Mfg PMI", "ISM des services", "indice", 1, "high"],
+  ["US-CLAIMS", "US", "Initial Jobless Clm", "Inscriptions hebdomadaires au chômage", "milliers", 0, "medium"],
+  ["US-ADP", "US", "ADP National Employment", "Emploi privé (ADP)", "milliers", 0, "medium"],
+  ["US-JOLTS", "US", "JOLTS Job Openings", "Offres d'emploi (JOLTS)", "millions", 2, "medium"],
+  ["US-ECI", "US", "Employment Costs", "Coût du travail (ECI), variation trimestrielle", "%", 1, "medium"],
+  ["US-DURABLES", "US", "Durable Goods", "Commandes de biens durables, variation mensuelle", "%", 1, "medium"],
+  ["US-UMICH", "US", "U Mich Sentiment (?:Prelim|Final)", "Confiance des ménages (Michigan)", "indice", 1, "medium"],
+  ["US-CONFBOARD", "US", "Consumer Confidence", "Confiance des ménages (Conference Board)", "indice", 1, "medium"],
+  ["US-IP", "US", "Industrial Production MM", "Production industrielle, variation mensuelle", "%", 1, "medium"],
+  ["US-STARTS", "US", "Housing Starts Number", "Mises en chantier, rythme annualisé", "millions", 2, "low"],
+  ["US-EXISTING-HOMES", "US", "Existing Home Sales", "Ventes de logements anciens, rythme annualisé", "millions", 2, "low"],
+  ["US-NEW-HOMES", "US", "New Home Sales-Units", "Ventes de logements neufs, rythme annualisé", "millions", 2, "low"],
+  ["US-TRADE", "US", "International Trade \\$", "Balance commerciale", "Md$", 1, "low"],
+  ["US-EMPIRE", "US", "NY Fed Manufacturing", "Indice manufacturier de New York (Empire State)", "solde", 1, "low"],
+  ["US-PHILLY", "US", "Philly Fed Business Indx", "Indice manufacturier de Philadelphie", "solde", 1, "low"],
+  ["US-EIA-CRUDE", "US", "EIA Wkly Crude Stk", "Stocks de pétrole brut (EIA), variation hebdomadaire", "M barils", 2, "medium"],
+  ["US-FOMC", "US", "FOMC Decision Fed Funds Tgt Rate", "Décision de la Fed (taux des fonds fédéraux)", "%", 2, "high"],
+  ["EZ-HICP-FLASH", "EU", "HICP Flash YY", "Inflation (IPCH), estimation rapide, variation annuelle", "%", 1, "high"],
+  ["EZ-HICPX-FLASH", "EU", "HICP-X F, ?E, ?A ?[&,] ?T Flash YY", "Inflation sous-jacente (IPCH), estimation rapide, variation annuelle", "%", 1, "high"],
+  ["EZ-HICP-FINAL", "EU", "HICP Final YY", "Inflation (IPCH), chiffre définitif, variation annuelle", "%", 1, "medium"],
+  ["EZ-HICPX-FINAL", "EU", "HICP-X F, ?E, ?A ?[&,] ?T Final YY", "Inflation sous-jacente (IPCH), chiffre définitif, variation annuelle", "%", 1, "medium"],
+  ["EZ-GDP-FLASH", "EU", "GDP Flash (?:Estimate|Prelim) QQ", "PIB, estimation rapide, variation trimestrielle", "%", 1, "high"],
+  ["EZ-GDP-REV", "EU", "GDP Revised QQ", "PIB, chiffre révisé, variation trimestrielle", "%", 1, "medium"],
+  ["EZ-UNEMP", "EU", "Unemployment Rate", "Taux de chômage", "%", 1, "medium"],
+  ["EZ-IP", "EU", "Industrial Production MM", "Production industrielle, variation mensuelle", "%", 1, "medium"],
+  ["EZ-RETAIL", "EU", "Retail Sales MM", "Ventes au détail, variation mensuelle", "%", 1, "medium"],
+  ["EZ-PPI", "EU", "Producer Prices MM", "Prix à la production, variation mensuelle", "%", 1, "low"],
+  ["EZ-ESI", "EU", "Economic Sentiment", "Sentiment économique (ESI)", "indice", 1, "medium"],
+  ["EZ-CONF", "EU", "Consumer Confid\\. (?:Flash|Final)", "Confiance des ménages", "solde", 1, "low"],
+  ["EZ-SENTIX", "EU", "Sentix Index", "Indice Sentix", "solde", 1, "low"],
+  ["EZ-PMI", "EU", "(?:HCOB|S&P Global) Comp(?:osite)? (?:Flash|Final) PMI", "PMI composite", "indice", 1, "medium"],
+  ["EZ-ECB-REFI", "EU", "ECB Refinancing Rate", "Décision de la BCE (taux de refinancement)", "%", 2, "high"],
+  ["EZ-ECB-DEPO", "EU", "ECB Deposit Rate", "Décision de la BCE (taux de dépôt)", "%", 2, "high"],
+  ["DE-CPI-FLASH", "DE", "CPI Prelim YY", "Inflation (IPC), estimation rapide, variation annuelle", "%", 1, "medium"],
+  ["DE-HICP-FLASH", "DE", "HICP Prelim YY", "Inflation (IPCH), estimation rapide, variation annuelle", "%", 1, "medium"],
+  ["DE-GDP-FLASH", "DE", "GDP Flash QQ SA", "PIB, estimation rapide, variation trimestrielle", "%", 1, "high"],
+  ["DE-GDP", "DE", "GDP Detailed QQ SA", "PIB, chiffre détaillé, variation trimestrielle", "%", 1, "low"],
+  ["DE-IP", "DE", "Industrial Output MM", "Production industrielle, variation mensuelle", "%", 1, "medium"],
+  ["DE-ORDERS", "DE", "Industrial Orders MM", "Commandes à l'industrie, variation mensuelle", "%", 1, "medium"],
+  ["DE-ZEW", "DE", "ZEW Economic Sentiment", "Indice ZEW, sentiment économique", "solde", 1, "medium"],
+  ["DE-IFO", "DE", "Ifo Business Climate(?: New)?", "Indice Ifo du climat des affaires", "indice", 1, "medium"],
+  ["DE-UNEMP", "DE", "Unemployment Rate SA", "Taux de chômage", "%", 1, "medium"],
+  ["DE-RETAIL", "DE", "Retail Sales MM Real", "Ventes au détail en volume, variation mensuelle", "%", 1, "low"],
+  ["FR-HICP-FLASH", "FR", "CPI \\(EU Norm\\) Prelim YY", "Inflation (IPCH), estimation provisoire, variation annuelle", "%", 1, "medium"],
+  ["FR-GDP-FLASH", "FR", "GDP Preliminary QQ", "PIB, première estimation, variation trimestrielle", "%", 1, "medium"],
+  ["FR-UNEMP", "FR", "ILO Unemployment Rate", "Taux de chômage (BIT)", "%", 1, "medium"],
+  ["FR-IP", "FR", "Industrial Output MM", "Production industrielle, variation mensuelle", "%", 1, "low"],
+  ["FR-SPENDING", "FR", "Consumer Spending MM", "Consommation des ménages en biens, variation mensuelle", "%", 1, "low"],
+  ["FR-CONF", "FR", "Consumer Confidence", "Confiance des ménages (Insee)", "indice", 0, "low"],
+  ["FR-CLIMATE", "FR", "Business Climate Mfg", "Climat des affaires dans l'industrie (Insee)", "indice", 0, "low"],
+  ["GB-BOE", "GB", "BOE Bank Rate", "Décision de la Banque d'Angleterre (taux directeur)", "%", 2, "high"],
+  ["GB-CPI", "GB", "CPI YY", "Inflation (CPI), variation annuelle", "%", 1, "high"],
+  ["GB-CORECPI", "GB", "Core CPI YY", "Inflation sous-jacente (CPI), variation annuelle", "%", 1, "medium"],
+  ["GB-GDP", "GB", "GDP (?:Prelim )?QQ", "PIB, variation trimestrielle", "%", 1, "medium"],
+  ["GB-GDP-MOM", "GB", "GDP Estimate MM", "PIB, variation mensuelle", "%", 1, "medium"],
+  ["GB-UNEMP", "GB", "ILO Unemployment Rate", "Taux de chômage (BIT)", "%", 1, "medium"],
+  ["GB-WAGES", "GB", "Avg Earnings \\(Ex-Bonus\\)", "Salaires hors primes, variation annuelle sur 3 mois", "%", 1, "medium"],
+  ["GB-RETAIL", "GB", "Retail Sales MM", "Ventes au détail, variation mensuelle", "%", 1, "medium"],
+  ["JP-BOJ", "JP", "(?:JP )?BOJ Rate Decision", "Décision de la Banque du Japon (taux directeur)", "%", 2, "high"],
+  ["JP-CPI", "JP", "CPI, Core Nationwide YY", "Inflation hors produits frais, variation annuelle", "%", 1, "medium"],
+  ["JP-CPI-TOKYO", "JP", "CPI Tokyo Ex fresh food YY", "Inflation à Tokyo hors produits frais, variation annuelle", "%", 1, "low"],
+  ["JP-GDP", "JP", "GDP QQ Annualised", "PIB, rythme annualisé (1re estimation)", "%", 1, "medium"],
+  ["JP-GDP-REV", "JP", "GDP Rev QQ Annualised", "PIB, rythme annualisé (chiffre révisé)", "%", 1, "low"],
+  ["JP-TANKAN", "JP", "Tankan Big Mf Idx", "Tankan, grandes entreprises manufacturières", "solde", 0, "medium"],
+  ["JP-IP", "JP", "Industrial O/P Prelim MM SA", "Production industrielle (provisoire), variation mensuelle", "%", 1, "low"],
+  ["JP-UNEMP", "JP", "Unemployment Rate", "Taux de chômage", "%", 1, "low"],
+  ["CN-PMI-MFG", "CN", "NBS Manufacturing PMI", "PMI manufacturier officiel (NBS)", "indice", 1, "medium"],
+  ["CN-PMI-SVC", "CN", "NBS Non-Mfg PMI", "PMI non manufacturier officiel (NBS)", "indice", 1, "low"],
+  ["CN-CPI", "CN", "CPI YY", "Inflation (CPI), variation annuelle", "%", 1, "medium"],
+  ["CN-PPI", "CN", "PPI YY", "Prix à la production, variation annuelle", "%", 1, "medium"],
+  ["CN-GDP", "CN", "GDP YY", "PIB, variation annuelle", "%", 1, "high"],
+  ["CN-IP", "CN", "Industrial Output YY", "Production industrielle, variation annuelle", "%", 1, "medium"],
+  ["CN-RETAIL", "CN", "Retail Sales YY", "Ventes au détail, variation annuelle", "%", 1, "medium"],
+  ["CN-EXPORTS", "CN", "Exports YY", "Exportations, variation annuelle", "%", 1, "medium"],
+  ["CN-TRADE", "CN", "Trade Balance USD", "Balance commerciale", "Md$", 1, "low"],
+]
+
+# Titres de presse : pistes de recherche seulement (type agrégateur), jamais des faits. Une page mise à jour en
+# continu (« en direct ») change de titre après coup : elle est écartée. providers vide : tous les éditeurs.
+[yahoo.news]
+enabled = true
+tickers = ["^GSPC", "^NDX", "^FCHI", "^STOXX50E", "CL=F", "GC=F", "EURUSD=X", "^TNX"]
+count = 20
+max_age_hours = 30
+max_items = 40
+lang = "en"
+providers = ["Reuters", "The Wall Street Journal", "Bloomberg", "Barrons.com", "MarketWatch", "Associated Press", "AFP", "Financial Times", "CNBC", "Yahoo Finance", "MT Newswires", "Euronews", "Dow Jones Newswires"]
+exclude_urls = ["/live/", "/live-", "livecoverage", "/video/"]
+
+# Libellés français des secteurs des listes de membres (GICS pour le S&P 500, ICB ou autres pour les suivantes).
+[yahoo.sector_labels]
+"Information Technology" = "Technologie"
+"Technology" = "Technologie"
+"Communication Services" = "Services de communication"
+"Communication" = "Communication"
+"Telecommunications" = "Télécommunications"
+"Consumer Discretionary" = "Consommation discrétionnaire"
+"Consumer Staples" = "Consommation de base"
+"Consumer Services" = "Services aux consommateurs"
+"Consumer Goods" = "Biens de consommation"
+"Consumer Cyclical" = "Consommation cyclique"
+"Consumer Defensive" = "Consommation défensive"
+"Health Care" = "Santé"
+"Healthcare" = "Santé"
+"Financials" = "Finance"
+"Financial Services" = "Finance"
+"Industrials" = "Industrie"
+"Energy" = "Énergie"
+"Oil & Gas" = "Énergie"
+"Materials" = "Matériaux"
+"Basic Materials" = "Matériaux de base"
+"Utilities" = "Services aux collectivités"
+"Real Estate" = "Immobilier"
+
+
 
 # Intelligence artificielle : extraction et rédaction. Désactivée par défaut.
 # Sans clé, sans SDK ou avec enabled = false, l'édition est produite par le code
