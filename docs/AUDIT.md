@@ -149,3 +149,33 @@ Le paquet n'a **aucun code réseau** et aucune API, ce qui respecte les contrain
 
 - `research/`, `history/` et `ledger/` ajoutés au `.gitignore` versionné.
 - `tzdata` déclaré comme dépendance sous Windows.
+
+## 8. Audit du 2 décembre : stabilisation (phase 0)
+
+**État des branches.**
+
+| Branche | État | Décision proposée |
+|---|---|---|
+| `main` | moteur 0.1 | inchangé |
+| `feat/veille-visuelle` (PR #3) | 0.2, CI verte | fusionner en premier |
+| `feat/intelligence-marche` (PR #4, base #3) | 0.3, CI rouge (3 échecs de rendu), puis verte après correction (1812c7a) | fusionner après #3 |
+| `feat/fusion-equity-research` | absorbée par `main` (PR #2) | supprimable, sur accord |
+| `codex/sources-registry` | contenu fusionné (PR #1), branche divergente | supprimable, sur accord |
+
+**Cause des trois échecs de la CI.**
+- La CI rend le PDF avec DejaVu Sans, plus large que Segoe UI sous Windows. Les tests passaient en local et échouaient sous Linux.
+- Le fond du problème : trois mises en page dimensionnées pour une police précise.
+
+| Échec | Correction |
+|---|---|
+| bannière d'horodatage tronquée (« rapport généré à… ») | l'horodatage occupe sa propre ligne et n'est jamais abrégé ; la mention de sécurité passe sur la ligne de la période |
+| texte des valeurs à suivre trop large (« ► Assemblée ») | la colonne de variation s'élargit à son plus long mot insécable |
+| troncature des tuiles étroites (cinq par ligne) | trois lignes de quatre tuiles : Actions ; Taux ; Change et matières premières |
+
+**Prévention.** Les tests de mise en page tournent désormais aussi avec Vera Sans. Elle est fournie avec ReportLab et a les mêmes chasses latines que DejaVu Sans. Un dépassement propre à Linux échoue donc sur toute machine. Suite complète vérifiée avec Segoe UI, DejaVu Sans et Vera Sans : 1 058 tests OK.
+
+**Incohérence entre configuration et rendu.**
+- La CLI ne transmettait pas la configuration de `--config` aux rendus texte et PDF : `[report] part_break_min_space_mm` et les tolérances affichées venaient de la configuration par défaut.
+- Corrigé, avec un test.
+
+**Autres écarts trouvés en rédigeant la méthodologie d'apprentissage.** Ils sont listés dans [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md), phase 7. Le plus important : le suivi des anticipations lit le registre au moment de la génération et non à l'heure d'arrêt de l'édition, d'où un risque de biais d'anticipation à la régénération d'une ancienne édition.

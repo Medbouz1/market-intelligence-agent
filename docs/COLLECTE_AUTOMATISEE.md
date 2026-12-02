@@ -2,6 +2,8 @@
 
 > **Méthode opérationnelle active :** consulter [la méthode web du 27 novembre](METHODE_WEB_DU_VENDREDI.md) et le [prompt opérationnel](../prompts/market_intelligence_fr.md). Ce document remplace les anciennes pistes de collecte automatisée pour les éditions quotidiennes.
 
+> **Évolution en cours de décision (2 décembre 2026).** L'[architecture cible](ARCHITECTURE.md) prévoit des collecteurs vers des sources officielles ([DATA_SOURCES.md](DATA_SOURCES.md)) et des fournisseurs d'IA par API. Tant que l'utilisateur n'a pas validé la phase 2 de la [feuille de route](DEVELOPMENT_ROADMAP.md), les règles ci-dessous restent celles de la production quotidienne.
+
 ## Périmètre utilisé au quotidien
 
 L'agent effectue la recherche avec les fonctions ordinaires de recherche web et de navigation de sa session :
