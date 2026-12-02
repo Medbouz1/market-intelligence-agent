@@ -1,0 +1,10 @@
+# Définition de la tâche. Une consigne modifiée demande une nouvelle version : le hash du contenu le vérifie
+# (python tools : ai/taskdefs.py calcule content_hash ; tests/test_ai_tasks.py compare).
+version = "1"
+stage = "extract"
+effort = "low"
+max_output_tokens = 8000
+content_sha256 = "feeb96b0ef3c44e5632e8f468da478964a7f71f2b71d582608e49d85f60cef6f"
+instruction = """
+Relève les faits des documents ci-dessus. Rends l'objet JSON demandé.
+"""

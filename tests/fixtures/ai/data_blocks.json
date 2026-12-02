@@ -1,0 +1,53 @@
+{
+  "headlines": [
+    {
+      "title": "Fictitious central bank publishes the account of its November meeting",
+      "publisher": "Banque centrale fictive",
+      "published_at": "2026-11-30T13:30:00+01:00",
+      "published_precision": "exact",
+      "lang": "en",
+      "source_id": "OFF-BC"
+    },
+    {
+      "title": "Euro area annual inflation estimate for November (fictitious)",
+      "publisher": "Office statistique fictif de la zone euro",
+      "published_at": "2026-11-30T11:00:00+01:00",
+      "published_precision": "exact",
+      "lang": "en",
+      "source_id": "OFF-STAT-EZ"
+    }
+  ],
+  "quant": {
+    "horizons": [
+      {"instrument": "S&P 500", "label": "S&P 500", "group": "Actions US", "asof": "2026-11-30", "unit": "%",
+       "1d": 0.62, "5d": 1.8, "mtd": 3.1, "ytd": 11.4, "1y": 13.2, "dist_high_52w": -2.6, "dist_low_52w": 21.7,
+       "streak": 2, "source_ids": ["AGG"]},
+      {"instrument": "UST 10Y", "label": "Treasury 10 ans", "group": "Taux US", "asof": "2026-11-30", "unit": "pb",
+       "1d": 3, "5d": -4, "mtd": 12, "ytd": 35, "1y": 41, "source_ids": ["OFF-TRESOR"]}
+    ],
+    "rotation": [
+      {"universe": "US", "label": "S&P 500 (secteurs, EXEMPLE FICTIF)", "benchmark": "SPY", "asof": "2026-11-30",
+       "source_ids": ["AGG"], "note": null,
+       "rows": [
+         {"code": "XLK", "label": "Technologie", "1d": 1.4, "rel_1d": 0.8, "rel_1m": 2.3, "rel_3m": 4.1, "rank_1m": 1,
+          "quadrant": "leader"},
+         {"code": "XLE", "label": "Énergie", "1d": -1.1, "rel_1d": -1.7, "rel_1m": -5.2, "rel_3m": -6.4, "rank_1m": 11,
+          "quadrant": "lagging"}
+       ]}
+    ],
+    "breadth": [
+      {"index": "S&P 500", "asof": "2026-11-30", "members": 503, "covered": 500, "advancers": 288, "decliners": 209,
+       "unchanged": 3, "above_ma50_pct": 57.4, "above_ma200_pct": 63.8, "new_high_52w": 21, "new_low_52w": 6,
+       "equal_weight_1d": 0.3, "median_1d": 0.2, "source_ids": ["AGG"], "note": null}
+    ],
+    "movers": [
+      {"universe": "S&P 500", "asof": "2026-11-30", "source_ids": ["AGG"],
+       "up": [{"ticker": "AAA", "name": "Société A (fictive)", "sector": "Technologie", "change_1d": 7.4, "volume_ratio": 2.1}],
+       "down": [{"ticker": "BBB", "name": "Société B (fictive)", "sector": "Énergie", "change_1d": -5.2, "volume_ratio": 1.8}]}
+    ],
+    "volatility": {"vix": 15.2, "vix_prev": 16.0, "vix3m": 17.6, "term_ratio": 0.86, "vix_pctile_1y": 34,
+                   "source_ids": ["AGG"], "note": null},
+    "correlations": {"window": 60, "source_ids": ["AGG"], "note": null,
+                     "pairs": [{"a": "UST 2Y", "b": "EUR/USD", "value": -0.62, "n": 58, "value_prev": -0.31}]}
+  }
+}
