@@ -13,7 +13,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from market_intelligence import config, history, learning
+from market_intelligence import config, history, history_series, learning
 from market_intelligence.config import load_config, reset_cache
 from market_intelligence.engine import build_report, parse_time
 from market_intelligence.schema_v2 import find_advice
@@ -918,6 +918,34 @@ class TestEvaluationPointInTime(TempDir):
         rows = brent_rows(("2026-11-14", 78.0, "2026-12", "settlement"), ("2026-11-15", 80.0, "2027-01", "settlement"),
                           ("2026-11-21", 84.0, "2027-01", "settlement"))
         self.assertEqual(self.evaluate(rows)["n"], 1)
+
+    def typed(self, code, data_type, level, rows):
+        """Evaluation of one hypothesis issued on the 16th for the 20th, from history files (data type, date, close)."""
+        record = {"hypothesis_id": "2026-11-16:o1", "edition_date": "2026-11-16", "asset": "EXEMPLE FICTIF",
+                  "instrument": code, "expected_move": "hausse", "reference_level": level, "horizon_end": "2026-11-20",
+                  "reference_asof": "2026-11-16T07:59:00+01:00", "reference_data_type": data_type,
+                  "reference_contract": None, "created_at": "2026-11-16T08:20:00+01:00"}
+        write_ledger(self.dir, "hypotheses.jsonl", [record])
+        folder = Path(self.tmp.name) / "history"
+        for kind, day, close in rows:
+            history_series.append(code, [dict.fromkeys(history.COLUMNS) | {
+                "date": day, "close": close, "data_type": kind, "unit": "", "origin": "edition", "source": "FIC"}], folder)
+        return learning.evaluate_hypotheses(self.dir, folder, cfg(), "2026-12-01")
+
+    def test_a_price_in_session_is_measured_on_its_own_series(self):
+        """EUR/USD at 8:00: the closes of the spot series, never the fixing of the plain file."""
+        e = self.typed("EUR/USD", "spot", 1.10, [("reference_rate", "2026-11-20", 1.2), ("spot", "2026-11-13", 1.09),
+                                                 ("spot", "2026-11-20", 1.122)])
+        self.assertEqual([(r["exit_date"], r["exit_close"]) for r in e["returns"]], [("2026-11-20", 1.122)])
+        self.assertEqual((e["pending"], e["excluded"]), (0, []))
+
+    def test_a_hypothesis_waits_for_its_own_series(self):
+        e = self.typed("EUR/USD", "spot", 1.10, [("reference_rate", "2026-11-20", 1.2)])
+        self.assertEqual((e["pending_ids"], e["returns"], e["excluded"]), (["2026-11-16:o1"], [], []))
+
+    def test_an_index_in_session_is_measured_on_its_closes(self):
+        e = self.typed("S&P 500", "intraday", 1000.0, [("close", "2026-11-20", 1010.0)])
+        self.assertEqual([(r["exit_date"], r["exit_close"]) for r in e["returns"]], [("2026-11-20", 1010.0)])
 
     def test_corrupt_recorded_reference_time(self):
         legacy = {"hypothesis_id": "2026-11-16:o1", "edition_date": "2026-11-16", "asset": "EXEMPLE FICTIF",

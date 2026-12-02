@@ -8,7 +8,7 @@
 
 # Ce que tu rends
 
-Un objet avec `documents`, `facts`, `consensus`, `movers`, `log`.
+Un objet avec `documents`, `facts`, `consensus`, `movers`, `resolutions`, `log`.
 
 ## `documents[]` — pages qui prouvent au moins un élément
 
@@ -49,6 +49,21 @@ Seulement pour les publications `RL` du dossier sans consensus. `release` (réf�
 ## `movers[]` — raison des valeurs en mouvement
 
 Pour les références `MV` du dossier : `mover`, `reason` (60 caractères au plus, en français, la cause rapportée, sans conseil ni objectif de cours), `document`, `extract` (mot pour mot). Sans raison publiée : n'écris rien.
+
+## `resolutions[]` — issue des anticipations échues
+
+Seulement si le dossier contient `anticipations_echues`. Chaque entrée `AN` est un risque d'une édition passée : ses trois trajectoires (`issue`, `declencheurs`, `invalidation`, `echeance`), l'heure d'arrêt de cette édition (`edition`) et les niveaux d'alors. Établis ce qui s'est passé **depuis** cette édition, à partir de faits, jamais d'une impression. Une seule entrée par anticipation.
+
+| Champ | Contenu |
+|---|---|
+| `forecast` | référence `AN` |
+| `outcome` | la trajectoire dont les déclencheurs se sont produits : `central`, `favorable` ou `adverse` ; `invalidated` si le risque lui-même n'a plus d'objet ; `unresolved` si un document prouve que l'issue ne peut pas être établie |
+| `justification` | une ou deux phrases en français, 300 caractères au plus : le déclencheur et ce qui l'a rempli. Chaque chiffre est dans un extrait, dans une référence citée ou dans l'anticipation elle-même. Ni conseil, ni référence (`AN1`, `MK4`) dans le texte |
+| `evidence` | jusqu'à trois objets `document` (id de `documents`) et `extract` (mot pour mot) ; le document est publié **après** l'édition qui a fait l'anticipation et avant l'arrêt des données. Liste vide si `refs` suffit |
+| `refs` | jusqu'à quatre références du dossier quand le déclencheur est un niveau de marché (`MK`, `MX`), une mesure calculée (`QT`) ou une statistique publiée (`RL`) qu'il contient, observés entre cette édition et l'échéance. Liste vide sinon |
+
+- Un déclencheur « en clôture » demande une clôture : un marché qui porte `seance_precedente` est montré à son cours du matin, il ne suffit pas.
+- Il faut au moins une preuve, document ou référence. Sans preuve, ou si l'événement n'a pas encore eu lieu (une échéance du jour même, par exemple), n'écris rien : l'anticipation reste en attente, sans pénalité. Ne devine jamais une issue.
 
 ## `log[]` — chaque page ouverte
 

@@ -136,9 +136,11 @@ def _apply_reasons(snapshot, found):
 
 
 def _apply_research(snapshot, found, store, cfg):
-    """Archive, sources, consensus, reasons and log of the research; its facts and reasons."""
+    """Archive, sources, consensus, reasons, resolutions and log of the research; its facts and reasons."""
     research.archive(found, store, cfg)
     _add_sources(snapshot, found.sources)
+    if found.resolutions:
+        snapshot["resolutions"] = [item | {"extraction": dict(found.mark)} for item in found.resolutions]
     _apply_consensus(snapshot, found)
     _apply_reasons(snapshot, found)
     _apply_log(snapshot, found, cfg)

@@ -9,8 +9,9 @@ from unittest import mock
 from test_ai_session import BUNDLE, SESSION
 from test_ai_support import BUNDLE_ID, Clock, TempCase, config, demo_snapshot, load, needs_jsonschema
 
-from market_intelligence import run
-from market_intelligence.engine import validate
+from market_intelligence import learning, run
+from market_intelligence.engine import build_report, validate
+from market_intelligence.markdown import render_markdown
 
 DAY = date(2026, 12, 1)
 COLLECTED = {"bundle_version": "1", "bundle_id": BUNDLE_ID, "run": {}, "observations": [{"instrument": "UST 10Y"}],
@@ -31,12 +32,15 @@ class SessionRunTest(TempCase):
         stubs = {"collect": mock.Mock(return_value=COLLECTED), "validate_bundle": mock.Mock(return_value=[]),
                  "seed_history": mock.Mock(return_value={"unreadable": ["LQD (illisible)"]}), "normalize": mock.Mock(return_value=demo_snapshot()),
                  "quant": mock.Mock(**{"build.return_value": None})}
-        # Fictitious data never enter the history nor the ledger: the last stage records nothing.
-        with mock.patch.multiple(run, **stubs), mock.patch.object(run.cli, "_record", return_value=[]):
+        # Fictitious data never enter the history; the ledger of the test takes the resolutions only.
+        with mock.patch.multiple(run, **stubs), mock.patch.object(run.cli, "_record", side_effect=self.record):
             outcome, lines, _edition = run.run_edition(DAY, time(8, 0), self.cfg, self.folders, {}, now=self.clock,
                                                        extra=(), **kw)
         self.clock.advance(minutes=2)
         return outcome, "\n".join(lines)
+
+    def record(self, report, folders):
+        return [str(learning.record_resolutions(report, folders[1], allow_synthetic=True)) + " résolution(s)"]
 
     def order(self):
         """The one order that waits, as the index names it."""
@@ -55,11 +59,11 @@ class SessionRunTest(TempCase):
                         encoding="utf-8")
         return order
 
-    def finish(self):
+    def finish(self, resolutions=()):
         """Outcome once every order is answered, with one refused block on the way; the tasks in order."""
         bad, good, tasks = load("edition_answer.json"), load("edition_answer.json"), []
         bad["risks"][1]["adverse"]["triggers"][0]["condition"] = "baril au-dessus de 95 dollars"
-        for output in (load("research_answer.json"), bad, {"risks": good["risks"]}):
+        for output in (load("research_answer.json") | {"resolutions": list(resolutions)}, bad, {"risks": good["risks"]}):
             outcome, text = self.run_edition()
             self.assertEqual(outcome, "waiting")
             self.assertIn("INDEX.md", text)
@@ -91,6 +95,44 @@ class SessionRunTest(TempCase):
         (self.folders.reports / "2026-12-01" / (run.REPORT + ".md")).unlink()
         self.assertIn("rien à refaire", self.run_edition()[1])
         self.assertTrue((self.folders.reports / "2026-12-01" / (run.REPORT + ".md")).is_file())      # delivered again
+
+    def test_the_research_settles_the_due_forecasts_and_the_next_edition_shows_it(self):
+        """Two due forecasts of a fictitious ledger: one settled by a document, the other left pending."""
+        day = {"edition_date": "2026-11-24", "edition_asof": "2026-11-24T08:00:00+01:00", "created_at": "2026-11-24T08:30:00+01:00"}
+        records = [day | {"forecast_id": learning.forecast_id("2026-11-24", risk, key), "risk_index": risk, "scenario": key,
+                          "risk_title": "EXEMPLE FICTIF : risque " + str(risk), "probability": p, "horizon_end": "2026-11-30",
+                          "triggers": [{"indicator": "Inflation", "condition": "risque jugé orienté à la hausse"}],
+                          "invalidation": None, "reference_levels": {}}
+                   for risk in (1, 2) for key, p in zip(learning.SCENARIO_KEYS, (50, 30, 20))]
+        self.folders.ledger.mkdir(parents=True)
+        (self.folders.ledger / learning.FORECASTS).write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+        resolved = {"forecast": "AN1", "outcome": "adverse", "refs": [],
+                    "justification": "La Banque centrale fictive juge le risque d'inflation orienté à la hausse.",
+                    "evidence": [{"document": "D3", "extract": "The Fictitious Central Bank judged that risks to inflation "
+                                                               "remained tilted to the upside."}]}
+        (outcome, text), _keys = self.finish([resolved, resolved | {"forecast": "AN2", "evidence": []}])
+        self.assertEqual(outcome, "degraded", text)
+        snapshot = json.loads((self.run_dir / "snapshot.json").read_text(encoding="utf-8"))
+        self.assertEqual([(r["forecast_id"], r["outcome"]) for r in snapshot["resolutions"]], [("2026-11-24:r1:central", "adverse")])
+        self.assertIn("Résolutions établies dans cette édition",
+                      (self.folders.reports / "2026-12-01" / (run.REPORT + ".md")).read_text(encoding="utf-8"))
+        path = self.folders.ledger / learning.RESOLUTIONS
+        lines = path.read_bytes()
+        self.assertEqual(lines.count(b"\n"), 1)
+        # a second run of the same edition adds nothing
+        self.assertIn("rien à refaire", self.run_edition()[1])
+        report = json.loads((self.run_dir / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual(self.record(report, (None, self.folders.ledger)), ["0 résolution(s)"])
+        self.assertEqual(path.read_bytes(), lines)
+        # the follow-up of the next edition
+        block = learning.block(self.folders.ledger, self.folders.history, self.cfg, "2026-12-02T08:00:00+01:00")
+        self.assertEqual([g["group"] for g in block["due"]], ["2026-11-24:r2"])
+        self.assertEqual(block["score"]["n_resolved"], 1)
+        text = render_markdown(build_report(snapshot, self.cfg, ledger=block), self.cfg)
+        follow_up = text[text.index("### Suivi des anticipations"):]
+        self.assertIn("Anticipations échues à résoudre : 1.", follow_up)
+        self.assertIn("2026-11-24:r2 « EXEMPLE FICTIF : risque 2 »", follow_up)
+        self.assertNotIn("2026-11-24:r1 «", follow_up)
 
     def test_without_waiting_the_edition_comes_out_without_its_texts(self):
         self.assertEqual(self.run_edition()[0], "waiting")

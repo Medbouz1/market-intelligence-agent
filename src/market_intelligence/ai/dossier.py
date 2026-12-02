@@ -78,7 +78,7 @@ def _market_entry(ref, kind, item, sign, horizon, report, cfg):
     session, level, before = _session(item, horizon, cfg)
     return Entry(ref, kind, compact(view | session), [item["source_id"]], _market_levels(item, spec) | level,
                  data={"code": item["instrument"], "label": spec["label"], "sign": sign, "session_sign": before,
-                       "value": item["value"]})
+                       "value": item["value"], "asof": item.get("asof")})
 
 
 def _markets(report, quant, cfg):
@@ -207,7 +207,8 @@ def _facts(facts):
 
 _SECTIONS = (("market", "marches"), ("ext", "marches_etendus"), ("release", "publications"), ("spread", "ecarts"),
              ("regime", "regime"), ("comovement", "comouvements"), ("quant", "mesures"), ("mover", "valeurs_en_mouvement"),
-             ("event", "calendrier"), ("fact", "faits"), ("headline", "communiques_officiels"))
+             ("event", "calendrier"), ("fact", "faits"), ("headline", "communiques_officiels"),
+             ("forecast", "anticipations_echues"))
 
 
 class Dossier:

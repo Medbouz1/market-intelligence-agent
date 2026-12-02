@@ -159,7 +159,7 @@ class SessionTests(StudyCase):
 
     def test_texts_come_through_the_session_and_never_change_the_rating(self):
         self.assertEqual(self.run_study(self.cfg)[0], "waiting")
-        order = self.answer({"documents": [], "facts": [], "consensus": [], "movers": [], "log": []})
+        order = self.answer({"documents": [], "facts": [], "consensus": [], "movers": [], "resolutions": [], "log": []})
         self.assertEqual(order["task"], "research_press")
         self.assertEqual(self.run_study(self.cfg)[0], "waiting")
         wrong = [{"kind": "fact", "text": text, "refs": ["QT1"], "alternatives": []} for text in (

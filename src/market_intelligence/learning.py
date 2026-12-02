@@ -22,6 +22,7 @@ from pathlib import Path
 from .config import get_config, instrument_spec, load_config
 from .engine import parse_time
 from .fmt import MINUS, NB, PARIS, edition_day, number
+from .normalize_base import CLOSES_OF
 from .schema_v2 import find_advice
 
 SCENARIO_KEYS = ("central", "favorable", "adverse")
@@ -33,7 +34,7 @@ EVALUATED_KINDS = ("price", "rate", "spread")
 _PB_PER_UNIT = {"%": 100, "pb": 1}           # level unit of a rate or a spread → basis points
 _FORECAST_ID = re.compile(r"(\d{4}-\d{2}-\d{2}):r([1-9]\d*):(central|favorable|adverse)")
 _ID_FORMAT = "AAAA-MM-JJ:r<risque>:<scénario> attendu"
-_HISTORY_MODULE = __package__ + ".history"
+_HISTORY_MODULE, _SERIES_MODULE = __package__ + ".history", __package__ + ".history_series"
 
 
 # --- identifiers ---------------------------------------------------------------------
@@ -673,6 +674,14 @@ def load_history(code, directory):
     return importlib.import_module(_HISTORY_MODULE).load(code, directory)
 
 
+def _series(hyp, directory):
+    """Rows of the series of the reference level (``history_series``); the plain file when its type is unknown."""
+    code, data_type = hyp["instrument"], hyp.get("reference_data_type")
+    if not data_type:
+        return load_history(code, directory)
+    return importlib.import_module(_SERIES_MODULE).load(code, data_type, directory, hyp.get("reference_contract"))
+
+
 # --- hypothetical returns ---------------------------------------------------------------------
 
 def _level(value):
@@ -728,7 +737,7 @@ def _series_break(rows, hyp, exit_row):
     for field in ("contract", "data_type"):
         values = {_fingerprint(r[field]) for r in window if r.get(field)}
         if hyp.get("reference_" + field):
-            values.add(_fingerprint(hyp["reference_" + field]))
+            values.add(_fingerprint(CLOSES_OF.get(hyp["reference_" + field], hyp["reference_" + field])))
         if len(values) > 1:
             return True
     return False
@@ -750,7 +759,8 @@ def _measure(hyp, spec, exit_row, cost):
 def _rows(hyp, day, cutoff, history_directory, loader):
     """History rows of the hypothesis's instrument up to ``day``, those known at the cutoff when there is one."""
     code = hyp["instrument"]
-    rows = [r for r in _normalise_rows(loader(code, history_directory), code) if r["date"] <= day.isoformat()]
+    raw = loader(code, history_directory) if loader else _series(hyp, history_directory)
+    rows = [r for r in _normalise_rows(raw, code) if r["date"] <= day.isoformat()]
     return rows if cutoff is None else [r for r in rows if _known_row(r, code, cutoff)]
 
 
@@ -819,14 +829,15 @@ def evaluate_hypotheses(directory, history_directory, cfg, day, loader=None, aso
 
     Exit close: first history row dated on or after ``horizon_end``, strictly after the edition day
     and not after ``day``. Prices: signed return net of ``2 × cost_bps``; rates and spreads: signed
-    change in basis points, without cost, reported apart in ``rate_moves``. ``loader(code,
-    history_directory)`` defaults to ``history.load``. A hypothesis without an exit close yet is
+    change in basis points, without cost, reported apart in ``rate_moves``. Without ``loader(code,
+    history_directory)``, the rows are those of the series of the reference level (data type and
+    contract), the plain file when they are unknown. A hypothesis without an exit close yet is
     counted in ``pending``; a contract or data-type change between the reference (recorded
     observation, else the last close before the edition day) and the exit excludes it (series break).
     ``asof`` (an edition's cutoff) leaves out the hypotheses and the closes known only after it.
     """
     cfg = get_config() if cfg is None else cfg
-    day, loader, cutoff = _day(day), loader or load_history, _cutoff(asof)
+    day, cutoff = _day(day), _cutoff(asof)
     cost, minimum = 2 * cfg["ledger"]["cost_bps"] / 10000, cfg["ledger"]["min_resolved"]
     found = {"not_due": [], "excluded": [], "pending": [], "price": [], "rate": []}
     for hyp in _records(directory, HYPOTHESES, "hypothesis_id", cutoff):
@@ -851,15 +862,26 @@ def _published(measures, keys):
     return measures if measures["sufficient"] else {k: v for k, v in measures.items() if k not in keys}
 
 
+def _to_settle(entry):
+    """What settles a due group: its trajectories with their triggers, the edition that issued them and its levels."""
+    records = [entry["forecasts"][k] for k in SCENARIO_KEYS if k in entry["forecasts"]]
+    return {"issued_at": records[0].get("edition_asof") or records[0].get("created_at"),
+            "reference_levels": records[0].get("reference_levels") or {},
+            "trajectories": [{k: r.get(k) for k in ("scenario", "horizon_end", "triggers", "invalidation")}
+                             for r in records]}
+
+
 def block(directory, history_directory, cfg, asof):
-    """Learning block an edition carries: due forecasts, scores and hypothetical returns as known at its
-    cutoff ``asof`` (ISO text or aware datetime). Scores below the sample threshold are taken out: only
-    the counts and the message stay."""
+    """Learning block an edition carries: due forecasts (with what settles them), scores and hypothetical
+    returns as known at its cutoff ``asof`` (ISO text or aware datetime). Scores below the sample threshold
+    are taken out: only the counts and the message stay."""
     cutoff = _cutoff(asof)
     day = cutoff.astimezone(PARIS).date()
+    groups, _final = _ledger(directory, cutoff)
     hypotheses = evaluate_hypotheses(directory, history_directory, cfg, day, asof=cutoff)
     moves = _published(hypotheses["rate_moves"], _MOVES_PB)
-    return {"due": due(directory, day, cutoff), "score": _published(score(directory, cfg, cutoff), _SCORES),
+    return {"due": [row | _to_settle(groups[row["group"]]) for row in due(directory, day, cutoff)],
+            "score": _published(score(directory, cfg, cutoff), _SCORES),
             "hypotheses": _published(hypotheses, _RETURNS) | {"rate_moves": moves}}
 
 

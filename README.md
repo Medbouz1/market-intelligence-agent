@@ -61,7 +61,7 @@ All working folders stay out of git: `raw/`, `runs/`, `reports/`, `history/`, `l
 - **Data rights.** Yahoo data is for personal use: no redistribution, and nothing this engine collects from Yahoo goes into git. Yahoo's terms forbid automated collection without permission: the owner accepts that risk for personal use only. A licence must be bought before any commercial publication. The Bank of England curves are read under personal, non-commercial terms. See [docs/YAHOO_FINANCE.md](docs/YAHOO_FINANCE.md) and [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
 - **Never used:** FRED, SEC or Reuters APIs, keys, accounts, paywall bypass, pages of stoxx.com, nasdaq.com, live.euronext.com or cmegroup.com (their terms forbid it).
 - **Not collected today:** US credit spreads (shown through bond ETFs, and labelled so), CSI 300, OAT-Bund and BTP-Bund spreads, MOVE, VSTOXX, CDS indices. Yahoo's calendar held no consensus when it was checked (2 December 2026): one appears only when the research finds a dated page.
-- **Not in the daily run:** scheduling, notifications, deletion of old files, a step that resolves past forecasts. The server files are written and have never been run.
+- **Not in the daily run:** scheduling, notifications, deletion of old files. The server files are written and have never been run.
 - **Track record.** One complete edition was produced in CLOUD mode, on the development machine, on 2 December 2026. A series of unattended editions has not been measured yet.
 
 ## Other commands

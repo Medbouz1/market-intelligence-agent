@@ -118,6 +118,16 @@ class TestForecasts(Base):
         self.write("forecasts.jsonl", [dict(r, created_at="2026-11-12T07:30:00+01:00") for r in records])
         self.assertEqual(self.block("2026-11-12T08:00:00+01:00")["score"]["n_groups"], 1)        # 07:59 in Paris
 
+    def test_the_due_groups_of_an_edition_carry_what_settles_them(self):
+        records = [r | {"reference_levels": {"VIX": 15.2}} for r in forecasts("2026-11-10", horizon="2026-11-17")]
+        records[1]["triggers"] = [{"indicator": "VIX, clôture", "condition": "sous 15,2"}]
+        self.write("forecasts.jsonl", records)
+        row = self.block("2026-11-20T08:00:00+01:00")["due"][0]
+        self.assertEqual((row["issued_at"], row["reference_levels"]), ("2026-11-10T08:00:00+01:00", {"VIX": 15.2}))
+        self.assertEqual([t["scenario"] for t in row["trajectories"]], list(learning.SCENARIO_KEYS))
+        self.assertEqual(row["trajectories"][1], {"scenario": "favorable", "horizon_end": "2026-11-17", "invalidation": None,
+                                                  "triggers": [{"indicator": "VIX, clôture", "condition": "sous 15,2"}]})
+
     def test_due_list(self):
         self.write("forecasts.jsonl", forecasts("2026-11-10", horizon="2026-11-17"))
         self.write("resolutions.jsonl", [resolution("2026-11-10", recorded="2026-11-21")])
