@@ -388,6 +388,10 @@ class TestDates(unittest.TestCase):
         item(data, "Core CPI YY, NSA *", LATER[1])
         self.assertEqual(self.titles(run(data))[0], ["États-Unis : inflation (CPI) ; inflation sous-jacente (CPI)"])
 
+    def test_a_title_that_is_already_the_label_is_shown_the_same(self):
+        data = item(empty(), "Inflation (CPI), variation annuelle", LATER[1], event_id="US-CPI-YOY|Dec", importance="high")
+        self.assertEqual(self.titles(run(data))[0], ["États-Unis : inflation (CPI)"])
+
     def test_an_official_date_gets_the_time_of_the_aggregator_and_both_sources(self):
         data = self.official(empty(), "Flash estimate inflation euro area", "2030-01-14", "high")
         item(data, "HICP Flash YY *", "2030-01-14T10:00:00+00:00", "EU")

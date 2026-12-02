@@ -171,7 +171,8 @@ def _seed(code, rows, archived, ctx, result, history_dir):
     main = main_type(priority(code, ctx.cfg)) or (shown.raw["data_type"] if shown else None)
     groups, contradicted = _observed(code, rows, shown, spec, ctx, result["excluded"]) if rows else ({}, set())
     for series in archived:
-        groups[series.key] = [row for row in _series_rows(series, spec) if (series.key, row["date"]) not in contradicted]
+        groups[series.key] = [row for row in _series_rows(series, spec)
+                              if (series.key, row["date"]) not in contradicted]
     for key, members in groups.items():
         typed = main is not None and key[0] != main
         out = history_series.append(code, members, history_dir, typed=typed, decimals=spec["decimals"])

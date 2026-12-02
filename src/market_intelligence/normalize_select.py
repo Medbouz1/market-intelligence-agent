@@ -131,7 +131,8 @@ def priority(code, cfg):
     if order is None:
         return None
     if not isinstance(order, list) or not order or not all(isinstance(e, str) and e.strip() for e in order):
-        raise ValueError("Configuration invalide : [collect.priority] " + code + " : liste « collecteur:type » attendue")
+        raise ValueError("Configuration invalide : [collect.priority] " + code
+                         + " : liste « collecteur:type » attendue")
     return order
 
 
@@ -165,7 +166,7 @@ def main_type(order):
 
 def _best(rows, eligible, source):
     """(row of one day of one series, rows that cross-check it), None without an eligible row: the preferred
-    source first. Within a source, a row of an older vintage is superseded, not a cross-check."""
+    source first. Within a source, an older vintage or an earlier time is superseded, not a cross-check."""
     newest = {}
     for row in rows:
         newest[row.source] = max(newest.get(row.source, ""), vintage_key(row.raw.get("vintage")))
@@ -174,8 +175,12 @@ def _best(rows, eligible, source):
     if not choice:
         return None
     primary = max(choice, key=lambda r: (r.source == source,) + r.rank)
-    return primary, [r for r in live if r is not primary
-                     and not (r.source == primary.source and r.raw["value"] == primary.raw["value"])]
+    return primary, [r for r in live if r is not primary and not _superseded(r, primary)]
+
+
+def _superseded(row, primary):
+    """A copy, or an earlier reading, of the same source."""
+    return row.source == primary.source and (row.moment != primary.moment or row.raw["value"] == primary.raw["value"])
 
 
 def days_of(rows, key, eligible, source, last):

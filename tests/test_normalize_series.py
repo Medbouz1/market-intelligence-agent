@@ -14,7 +14,7 @@ from market_intelligence import history, history_series as hs, horizons, normali
 from market_intelligence.config import deep_merge, load_config
 from market_intelligence.fmt import PARIS
 
-from tests.test_normalize import bundle, document, hist, market, observation, run, setUpModule  # noqa: F401
+from tests.test_normalize import bundle, hist, market, run, setUpModule  # noqa: F401
 from tests.test_normalize_select import FX, spot, yahoo
 
 CFG = load_config()
@@ -103,6 +103,16 @@ class TestChanges(Case):
         series(data, "WTI", "CLH30", "future_last", "$/b", WTI)
         m = market(run(data, store=STORE), "WTI")
         self.assertEqual((m["change_value"], m["changes"]["1w"]["value"]), (0.71, 2.17))
+
+    def test_the_session_date_of_the_series_wins_over_the_day_of_an_observation(self):
+        """A close at midnight UTC bears the date of the next day: the archived series says which session it is."""
+        self.reader(BTC=closes(("2030-01-08", 98000.0), ("2030-01-09", 100000.0)))
+        data = yahoo(bundle(), "BTC-USD", 101000.0, "2030-01-10T07:55:00+01:00", "spot")
+        yahoo(data, "BTC-USD", 98000.0, "2030-01-09T00:00:00+00:00", "spot", precision="convention")
+        yahoo(data, "BTC-USD", 100000.0, "2030-01-10T00:00:00+00:00", "spot", precision="convention")
+        m = market(run(series(data, "BTC-USD", "BTC", "spot", "$"), store=STORE), "BTC-USD")
+        self.assertEqual((m["value"], m["change_value"]), (101000.0, 1.0))
+        self.assertIn("09/01/2030 (série archivée)", m["comparison_basis"])
 
     def test_a_close_against_the_close_before(self):
         self.reader(GSPC=closes(("2029-12-07", 980.0), ("2030-01-02", 990.0), ("2030-01-08", 1000.0), ("2030-01-09", 1010.0)))

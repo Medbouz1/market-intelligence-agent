@@ -18,7 +18,7 @@ from pathlib import Path
 from . import history
 from .config import instrument_spec
 from .fmt import _round
-from .normalize_base import CLOSES_OF, CONTRACT_MONTH, IN_SESSION, edition_config
+from .normalize_base import CLOSES_OF, CONTRACT_MONTH, IN_SESSION, edition_config, month_of
 from .provenance import DATA_TYPES
 
 _MEASURES = ("high", "low", "volume")
@@ -72,6 +72,12 @@ def load_all(code, directory):
     return sorted(rows, key=lambda row: (row["date"], str(row["data_type"]), str(row["contract"])))
 
 
+def load_codes(codes, directory):
+    """{code: ``load_all``} of the instruments that have a history."""
+    rows = {code: load_all(code, directory) for code in codes}
+    return {code: found for code, found in rows.items() if found}
+
+
 def latest(code, directory):
     """Rows of the series known up to the latest date (the longest one on a tie); [] without any."""
     found = [load(code, data_type, directory, contract) for data_type, contract in keys(code, directory)]
@@ -88,9 +94,9 @@ def _shown(item, directory):
     """Rows of the series a market of a 0.4 snapshot shows; the latest series when it has no value."""
     if item.get("value") is None:
         return latest(item["instrument"], directory)
-    contract = item.get("contract")
-    month = contract.get("month") if isinstance(contract, dict) else None
-    return load(item["instrument"], item.get("data_type"), directory, month or None)
+    if item.get("data_type") not in DATA_TYPES:              # read before the validation, which says why
+        return []
+    return load(item["instrument"], item["data_type"], directory, month_of(item.get("contract")))
 
 
 def load_edition(snapshot, directory, cfg):

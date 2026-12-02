@@ -201,6 +201,19 @@ class TestEdition(Folder):
         self.assertEqual(hs.load_edition(self.snapshot("0.3"), self.dir, CFG),
                          {"EUR/USD": history.load("EUR/USD", self.dir), "Bund 30Y": history.load("Bund 30Y", self.dir)})
 
+    def test_an_unchecked_snapshot_is_read_without_error(self):
+        self.fill()
+        snapshot = self.snapshot()
+        snapshot["markets"][0].update(data_type="inconnu")
+        snapshot["markets"][1].update(contract={"month": "mars"})
+        self.assertEqual(set(hs.load_edition(snapshot, self.dir, CFG)), {"Gold", "Bund 30Y"})
+        self.assertEqual(hs.load_edition({"schema_version": "0.4", "markets": None}, self.dir, CFG), {})
+
+    def test_several_codes(self):
+        self.fill()
+        rows = hs.load_codes(["WTI", "Gold", "Silver"], self.dir)
+        self.assertEqual({code: len(found) for code, found in rows.items()}, {"WTI": 2, "Gold": 1})
+
     def test_without_the_folder(self):
         self.assertIsNone(hs.load_edition(self.snapshot(), self.dir, CFG))
 

@@ -162,7 +162,7 @@ class Entry:
 
     @property
     def labelled(self):
-        return self.label != self.title
+        return is_text(self.raw.get("label")) or is_text(self.rule.get("label"))
 
     @property
     def identity(self):

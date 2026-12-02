@@ -1,12 +1,12 @@
 """Which observation is shown: priority, other readings, prices in session, change of the day. Fictitious data."""
 import copy
+import hashlib
 import unittest
 
 from market_intelligence import normalize as nz, normalize_select as ns
-from market_intelligence.config import deep_merge, load_config
+from market_intelligence.config import deep_merge, instrument_spec, load_config
 from market_intelligence.engine import parse_time
 from market_intelligence.provenance import check_observation
-from market_intelligence.config import instrument_spec
 from market_intelligence.schema_v2 import find_advice
 
 from tests.test_normalize import bundle, document, hist, market, observation, run, setUpModule, without  # noqa: F401
@@ -17,7 +17,6 @@ FX = {"collect": {"priority": {"EUR/USD": ["yahoo:spot", "ecb:reference_rate"]}}
 
 def yahoo(data, code, value, at, data_type="spot", name="yahoo-5m", precision="exact", **extra):
     """Add one observation of a fictitious aggregator, with its document and its collector, to a bundle."""
-    import hashlib
     sha = hashlib.sha256(("fictif:" + name + code).encode()).hexdigest()
     if not any(d["sha256"] == sha for d in data["documents"]):
         data["documents"].append({
@@ -28,9 +27,8 @@ def yahoo(data, code, value, at, data_type="spot", name="yahoo-5m", precision="e
             "collector": "yahoo"})
     if not any(c["id"] == "yahoo" for c in data["collectors"]):
         data["collectors"].append({"id": "yahoo", "version": "1", "status": "ok", "errors": []})
-    from market_intelligence.normalize import edition_config
     data["observations"].append({
-        "instrument": code, "value": value, "unit": instrument_spec(code, edition_config(CFG))["unit"],
+        "instrument": code, "value": value, "unit": instrument_spec(code, nz.edition_config(CFG))["unit"],
         "data_type": data_type, "contract": None, "observed_at": at, "asof_precision": precision, "vintage": None,
         "document": sha, "extract": "EXEMPLE FICTIF;" + str(value), "collector": "yahoo"} | extra)
     return data
@@ -67,6 +65,24 @@ class TestInSession(unittest.TestCase):
             m = market(run(data), "WTI")
             self.assertIsNone(m["value"])
             self.assertIn("sans échéance de contrat", m["notes"])
+
+    def test_an_earlier_reading_of_the_same_source_is_not_a_cross_check(self):
+        data = spot()
+        yahoo(data, "EUR/USD", 1.10, "2030-01-10T00:00:00+00:00", delay_minutes=10)
+        m = market(run(data, cfg=deep_merge(CFG, FX)), "EUR/USD")
+        self.assertEqual((m["value"], m["verification"]["checks"], m["verification"]["status"]), (1.1625, [], "single_source"))
+
+    def test_another_source_of_the_same_day_is_one(self):
+        data = spot()
+        yahoo(data, "EUR/USD", 1.10, "2030-01-10T07:50:00+01:00", name="autre", collector="autre")
+        data["documents"][-1]["source_id"] = "AUTRE"
+        m = market(run(data, cfg=deep_merge(CFG, FX)), "EUR/USD")
+        self.assertEqual((m["value"], m["verification"]["status"]), (1.1625, "contradicted"))
+
+    def test_a_price_in_session_is_stale_after_one_business_day(self):
+        cfg = deep_merge(CFG, FX)
+        self.assertEqual(market(run(spot(at="2030-01-09T22:00:00+01:00"), cfg=cfg), "EUR/USD")["data_type"], "spot")
+        self.assertEqual(market(run(spot(at="2030-01-08T22:00:00+01:00"), cfg=cfg), "EUR/USD")["data_type"], "reference_rate")
 
     def test_after_the_cutoff(self):
         self.assertEqual(market(run(spot(at="2030-01-10T08:00:01+01:00")), "EUR/USD")["data_type"], "reference_rate")

@@ -481,7 +481,11 @@ yahoo = [
 [instruments.staleness]
 default_business_days = 3
 
+# Un cours en séance de l'avant-veille n'est plus un cours de 8 h.
 [instruments.staleness.data_type]
+spot = 1
+future_last = 1
+intraday = 1
 
 [instruments.staleness.instrument]
 # Publication à J+1 vers midi (Londres) : J-2 à 8 h, plus un pont.

@@ -32,20 +32,20 @@ TYPE_WORDS = {"close": "clôture", "settlement": "cours de règlement", "fixing"
 # --- changes ------------------------------------------------------------------------------
 
 def _previous(row, days, spec, ctx):
-    """Dated rows before the observation, by date: local history, then the archived series, then the bundle
-    (the last one wins a tie). Same data type and contract; an index in session reads its closes."""
+    """Dated rows before the observation, by date: local history, then the bundle, then the archived series (the
+    last one wins a tie: it dates its sessions). Same data type and contract; an index in session reads its closes."""
     kind = CLOSES_OF.get(row.raw["data_type"], row.raw["data_type"])
     merged, code = {}, row.raw["instrument"]
     for r in series(ctx.history.get(code), kind, spec["unit"], row.contract, before=row.day):
         merged[r["date"]] = {"date": r["date"], "close": r["close"], "where": "historique local", "document": None}
+    for day, (best, _checks) in days.items():
+        if day < row.day and kind == row.raw["data_type"]:
+            merged[day] = {"date": day, "close": best.raw["value"], "where": "collecte", "document": best.document}
     for archived in ctx.archived.get(code, []):
         for r in archived.rows if archived.key == (kind, row.contract) else []:
             if r["date"] < row.day:
                 merged[r["date"]] = {"date": r["date"], "close": r["close"], "where": "série archivée",
                                      "document": archived.document}
-    for day, (best, _checks) in days.items():
-        if day < row.day and kind == row.raw["data_type"]:
-            merged[day] = {"date": day, "close": best.raw["value"], "where": "collecte", "document": best.document}
     return [merged[day] for day in sorted(merged)]
 
 
