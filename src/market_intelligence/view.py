@@ -425,8 +425,9 @@ def _sectors_watch(analytics):
 
 # --- part 2: macroeconomic intelligence -------------------------------------------------------
 
-def _blocks(items, sources):
-    """Claims; consecutive facts of one theme (and one category) are merged, keeping every cited page."""
+def _blocks(items, sources, themes=False):
+    """Claims; consecutive facts of one theme (and one category) are merged, keeping every cited page. ``themes``
+    (0.6): the readings and the hypotheses keep their theme too."""
     merged = []
     for item in items:
         kind, theme, category = item["kind"], item.get("theme") or None, prod_view.category(item)
@@ -436,7 +437,7 @@ def _blocks(items, sources):
             last["text"] += " " + _t(item["text"])
             last["ids"] += list(item.get("source_ids") or [])
             continue
-        merged.append({"kind": kind, "theme": theme if kind == "fact" else None, "text": _t(item["text"]),
+        merged.append({"kind": kind, "theme": theme if themes or kind == "fact" else None, "text": _t(item["text"]),
                        "ids": list(item.get("source_ids") or []), "category": category})
     return [{"kind": b["kind"], "theme": b["theme"], "text": b["text"], "links": _links(b["ids"], sources),
              "category": b["category"]} for b in merged]
@@ -1165,7 +1166,7 @@ def _cross_part(report, ctx):
     if prod_view.is_automated(report):          # one bar compares nothing
         bars_pct, bars_pb = (bars if len(bars) > 1 else [] for bars in (bars_pct, bars_pb))
     current = analytics is not None
-    return {"summary": _blocks(report["summary"], sources), "bars_pct": bars_pct, "bars_pb": bars_pb,
+    return {"summary": _blocks(report["summary"], sources, at_least(ctx["version"], "0.6")), "bars_pct": bars_pct, "bars_pb": bars_pb,
             "markets_ext": _markets_ext(report, sources, ctx["prov"], cfg, ctx["causes"]) if current else [],
             "coverage": _coverage(analytics), "derived": _derived(analytics), "alignment": _alignment(analytics, cfg),
             "readings": _readings(report, sources) if current else [],

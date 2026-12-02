@@ -41,11 +41,6 @@ class TestTexts(unittest.TestCase):
         for text, expected in cases:
             self.assertEqual(vf.drop_foreign(text), expected, text)
 
-    def test_clamp_cuts_at_a_word(self):
-        self.assertEqual(vf.clamp("une phrase assez longue pour être coupée", 20), "une phrase assez…")
-        self.assertEqual(vf.clamp("courte", 20), "courte")
-        self.assertIsNone(vf.clamp(None, 20))
-
     def test_source_ids_become_organisations(self):
         report = copy.deepcopy(REPORT)
         sid = next(s["id"] for s in report["sources"] if s["id"].startswith("FIC-PMI"))
@@ -84,7 +79,7 @@ class TestLayout(unittest.TestCase):
         self.assertEqual([p["blocks"] for p in VIEW["parts"]], [
             ["stamp", "diagnostic", "regime", "weather", "tile_rows", "morning", "key_event", "watchlist",
              "sectors_watch"],
-            ["releases", "headlines", "macro", "upcoming"],
+            ["releases", "headlines", "macro"],
             ["summary", "curves", "markets_table", "rotation", "styles", "breadth", "movers", "technicals",
              "volatility",
              "correlations", "comovements", "readings"],
@@ -105,7 +100,7 @@ class TestDashboard(unittest.TestCase):
         tiles = {t["code"]: t for t in VIEW["tiles"]}
         self.assertEqual(len(tiles["S&P 500"]["spark"]), 60)
         self.assertEqual(tiles["Brent"]["label"], "Brent · févr. 27")
-        self.assertTrue(all(t["changes_text"] is None for t in tiles.values()))
+        self.assertTrue(all(tiles[code]["changes_text"] is None for code in ("S&P 500", "CAC 40", "UST 10Y")))
         self.assertIsNone(VIEW["tile_note"])
 
     def test_an_absent_market_has_no_sparkline(self):
@@ -125,6 +120,69 @@ class TestDashboard(unittest.TestCase):
         self.assertIn("non collecté", VIEW["regime"]["substitutes"])
 
 
+class TestFirstRealEdition(unittest.TestCase):
+    """Defects seen on the first real edition, one test per fix."""
+
+    def test_watch_rows_show_the_variation_and_their_session_once(self):
+        self.assertEqual(VIEW["watch_session"], "02/12")
+        self.assertEqual([(w["move"], w["session"]) for w in VIEW["watchlist"]][:2],
+                         [("+11,20" + NB + "%", None), ("−11,20" + NB + "%", None)])
+        report = copy.deepcopy(REPORT)
+        report["watchlist"][1]["move_text"] = "−3,04 % (séance du mardi 1er décembre)"
+        report["watchlist"][2]["move_text"] = "Résultats ce soir"
+        view = build_view(report)
+        self.assertIsNone(view["watch_session"])
+        self.assertEqual([(w["move"], w["session"]) for w in view["watchlist"]][1:3],
+                         [("−3,04" + NB + "%", "01/12"), ("Résultats ce soir", None)])
+
+    def test_theme_of_every_claim_and_one_chip(self):
+        self.assertEqual({b["theme"]: b["category"] for b in VIEW["summary"]},
+                         {"Actions": "established", "Taux": "established", "Change et or": "established",
+                          "Énergie": "established", "Attentes": "expectation", "Inflation": "reading",
+                          "Volatilité et crédit": "data", "Lecture d'ensemble": "expectation"})
+        for sid, expected in (("FIC-COT-PANEL", "data"), ("PRESSE-01", None), ("FIC-COT-RES", None)):
+            report = copy.deepcopy(REPORT)          # a press page or the calendar of results is no market observation
+            item = next(i for i in report["summary"] if i["theme"] == "Volatilité et crédit")
+            item["source_ids"] = item["source_ids"] + [s["id"] for s in report["sources"] if s["id"].startswith(sid)]
+            chips = {b["theme"]: b["category"] for b in build_view(report)["summary"]}
+            self.assertEqual(chips["Volatilité et crédit"], expected, sid)
+
+    def test_regime_in_plain_words(self):
+        report = copy.deepcopy(REPORT)
+        report["analytics"]["regime"]["rule"] = "aucune règle vérifiée : libellé par défaut"
+        self.assertEqual(build_view(report)["regime"]["rule"], "aucune n'est remplie, le libellé par défaut s'applique")
+        self.assertIn("Écart de crédit HY (via HYG)", [i["label"] for i in VIEW["regime"]["inputs"]])
+
+    def test_hours_and_minutes(self):
+        for text, expected in (("non (10,33 h d'écart)", "non (10 h 20 d'écart)"), ("10,5 h", "10 h 30"),
+                               ("10,999 h", "11 h"), ("25 h, entre A et B", "25 h, entre A et B")):
+            self.assertEqual(vf.hours_words(text).replace(NB, " "), expected)
+        shown = str([c["concomitance_text"] for c in VIEW["comovements"]] + VIEW["limits"])
+        self.assertNotRegex(shown.replace("\\xa0", " "), r"\d,\d+ h\b")
+
+    def test_reconstituted_edition_on_both_sides_of_the_limit(self):
+        for start, expected in (("2026-12-03T10:00:00+01:00", None), ("2026-12-03T10:00:01+01:00",
+                                "Édition reconstituée : collecte 10h00–10h05, données publiées après 8h00 écartées")):
+            report = copy.deepcopy(REPORT)
+            report["edition"]["collection"].update(started_at=start, ended_at="2026-12-03T10:05:00+01:00")
+            self.assertEqual(build_view(report)["reconstituted"], expected)
+
+    def test_last_session_of_the_prices_of_the_morning(self):
+        lines = {t["code"]: t["changes_text"] for t in VIEW["tiles"]}
+        self.assertEqual((lines["Brent"], lines["Gold"], lines["S&P 500"]),
+                         ("Séance du 02/12 : ▲ +4,81" + NB + "%", "Séance du 02/12 : ► +0,12" + NB + "%", None))
+        report = copy.deepcopy(REPORT)
+        rows = {r["instrument"]: r for r in report["quant"]["horizons"]}
+        rows["Brent"]["session"] = None
+        for item in report["markets"]:                        # the cell of the table only when it is empty
+            if item["instrument"] in ("Brent", "WTI"):
+                item["change_value"] = None
+        view = build_view(report)
+        cells = {r["code"]: r["cells"]["1d"]["text"] for g in view["markets_table"]["groups"] for r in g["rows"]}
+        self.assertEqual((cells["WTI"], cells["Brent"], cells["Gold"]), ("▲", None, "="))
+        self.assertIsNone(next(t for t in view["tiles"] if t["code"] == "Brent")["changes_text"])
+
+
 class TestMacro(unittest.TestCase):
     def test_long_units_are_not_repeated(self):
         rows = {r["label"]: r for r in VIEW["releases"]}
@@ -139,12 +197,6 @@ class TestMacro(unittest.TestCase):
         for n in VIEW["release_notes"]:
             self.assertLessEqual(len((n["reading"] or "") + (n["text"] or "")), 480)
 
-    def test_upcoming_by_date_with_one_source(self):
-        self.assertEqual([r["short_when"][:10].strip() for r in VIEW["upcoming"]],
-                         ["jeu. 3/12", "ven. 4/12", "lun. 7/12", "jeu. 10/12"])
-        self.assertTrue(all(len(r["links"]) <= 1 for r in VIEW["upcoming"]))
-        self.assertIsNone(VIEW["upcoming"][2]["consensus"])
-
     def test_unknown_period_is_not_printed(self):
         report = copy.deepcopy(REPORT)
         next(r for r in report["analytics"]["releases"])["period"] = "non précisée"
@@ -155,20 +207,32 @@ class TestMacro(unittest.TestCase):
 
 
 class TestRisksAndSectors(unittest.TestCase):
-    def test_at_most_six_short_fields(self):
-        for risk in VIEW["scenarios"]:
-            self.assertEqual(len(risk["scenarios"]), 3)
-            for s in risk["scenarios"]:
-                self.assertLessEqual(len(s["fields"]), 6)
-                for (head, text) in s["fields"]:
-                    self.assertLessEqual(len(text), dict(zip(vf.SCENARIO_HEADS, vf.SCENARIO_LIMITS))[head] + 1)
+    def test_scenarios_are_complete_and_share_their_horizon(self):
+        snapshot, long = copy.deepcopy(DEMO_V6), "EXEMPLE FICTIF : " + "mot " * 120 + "fin"
+        for s in snapshot["risks"][1]["scenarios"].values():
+            s["hypothesis"] = s["impacts"] = s["invalidation"] = s["triggers"][0]["condition"] = long
+        snapshot["risks"][2]["scenarios"]["adverse"]["horizon"] = "EXEMPLE FICTIF : fin décembre"
+        shared, cut, other = build_view(finished(snapshot))["scenarios"]
+        self.assertIn("jusqu'à la réunion du 9 décembre", shared["horizon"])
+        self.assertTrue(all("Horizon" not in dict(s["fields"]) and len(s["fields"]) <= 6 for s in shared["scenarios"]))
+        for s in cut["scenarios"]:
+            self.assertEqual({dict(s["fields"])[h][-3:] for h in ("Hypothèse", "Déclencheurs", "Impacts", "Invalidation")}, {"fin"})
+        self.assertIsNone(other["horizon"])
+        self.assertTrue(all("Horizon" in dict(s["fields"]) for s in other["scenarios"]))
 
     def test_a_probability_comes_with_its_justification(self):
         for s in VIEW["scenarios"][0]["scenarios"]:
             self.assertIn("Justification", dict(s["fields"]))
         self.assertNotIn("Justification", dict(VIEW["scenarios"][1]["scenarios"][0]["fields"]))
 
-    def test_at_most_six_sectors_of_five_lines(self):
+    def test_sectors_are_complete_one_item_per_line(self):
+        banks = next(s for s in VIEW["sectors"] if s["name"].startswith("Banques"))
+        lines = dict(banks["lines"])
+        self.assertEqual([len(lines[head]) for head in ("Catalyseurs", "Risques", "Sociétés")], [2, 2, 1])
+        self.assertTrue(lines["Catalyseurs"][1].endswith("tous avant l'ouverture de la séance européenne"))
+        self.assertNotIn("Indéterminé", str(VIEW["sectors"] + VIEW["sectors_watch"]))
+
+    def test_at_most_six_sectors(self):
         report = copy.deepcopy(REPORT)
         for key in ("sectors",):
             report[key] = report[key] + [dict(copy.deepcopy(report[key][0]), name="Secteur %d" % n) for n in range(3)]
@@ -178,7 +242,6 @@ class TestRisksAndSectors(unittest.TestCase):
         view = build_view(report)
         self.assertEqual(len(view["sectors"]), 6)
         self.assertEqual(view["sectors_more"], ["Secteur 0", "Secteur 1", "Secteur 2"])
-        self.assertTrue(all(len(s["lines"]) <= 5 for s in view["sectors"]))
 
     def test_market_hypotheses_name_instruments_by_their_label(self):
         self.assertEqual(VIEW["opportunities"]["items"][0]["reference"],
@@ -198,8 +261,25 @@ class TestAnnexes(unittest.TestCase):
     def test_agenda_in_date_order_with_the_key_event(self):
         rows = VIEW["agenda_rows"]
         self.assertEqual([r["date"] for r in rows], sorted(r["date"] for r in rows))
-        self.assertEqual([r["title"] for r in rows if r["key"]], ["Emploi américain de novembre (EXEMPLE FICTIF)"])
+        self.assertEqual([r["title"][:30] for r in rows if r["key"]], ["États-Unis : créations d'emplo"])
         self.assertIsNone(next(r for r in rows if r["title"].startswith("Discours"))["hour"])
+
+    def test_agenda_holds_the_figures_of_the_upcoming_publications(self):
+        row = (lambda start, view=VIEW: next(r for r in view["agenda_rows"] if r["title"].startswith(start)))
+        retail = row("Zone euro : ventes au détail")
+        self.assertEqual((retail["detail"], retail["consensus"], retail["previous"]),
+                         ("Ventes au détail (volume, sur un mois) · oct. 2026 · en %", "0,2", "0,1"))
+        self.assertEqual([(f["detail"], f["consensus"], f["previous"]) for f in row("États-Unis : créations")["figures"]],
+                         [("Créations d'emplois non agricoles · nov. 2026 · en milliers", "90", "142"),
+                          ("Taux de chômage · nov. 2026 · en %", "4,2", "4,2")])
+        alone = row("Zone euro : Confiance des consommateurs")             # no appointment names it
+        self.assertEqual((alone["date"], alone["hour"], alone["consensus"]), ("2026-12-04", "16h00", "−14,5"))
+        for change in ({"date": "2026-12-04"}, {"when": "12h00"}, {"zone": "États-Unis"}, {"title": "Zone euro : prix"}):
+            report = copy.deepcopy(REPORT)                                  # another moment, zone or name
+            report["agenda"][0].update(change)
+            found = row("Zone euro : Ventes au détail (volume", build_view(report))
+            self.assertEqual((found["date"], found["hour"]), ("2026-12-03", "11h00"))
+        self.assertNotIn("upcoming", part(VIEW, 2))
 
     def test_agenda_hours_in_one_format(self):
         report = copy.deepcopy(REPORT)
@@ -281,12 +361,14 @@ class TestAnnexes(unittest.TestCase):
         report["edition"]["collection"]["log"] += [
             {"url": "https://site%02d.example.org/x" % n, "at": "2026-12-03T08:01:00+01:00", "status": "failed"}
             for n in range(20)]
-        group = next(g for g in build_view(report)["collection"]["failure_groups"] if g["status"] == "échec")
-        self.assertEqual((group["count"], len(group["sites"])), (21, vf.MAX_SITES))
-        self.assertTrue(group["sites"][-1].endswith(" et 13 autres"), group["sites"][-1])
+        line = build_view(report)["collection"]["line"]
+        self.assertIn(" · 21 échecs (example.org, site00.example.org, ", line)
+        self.assertIn(" et 13 autres) · ", line)
 
-    def test_collection_on_one_line(self):
-        self.assertEqual(VIEW["collection"]["line"], "38 pages ouvertes sur 120 prévues · consultée : 32")
+    def test_one_count_per_status(self):
+        self.assertEqual(VIEW["collection"]["line"],
+                         "Pages : 32 consultées · 1 échec (example.org) · 1 accès payant (example.org) · 1 introuvable "
+                         "(example.org) · 1 périmée (example.org) · 1 résumé seulement (example.org) · 1 bloquée (example.org)")
         self.assertNotIn("pages ouvertes", VIEW["calendar_line"])
 
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 import copy
 import re
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 
 from . import view_quant as vq
 from .config import instrument_spec
@@ -17,11 +17,12 @@ from .fmt import NB, day_label, hour_text, to_paris
 from .fonts import _NON_LATIN
 from .provenance import organisation
 from .schema_v6 import _NOT_PROSE, _PROSE_BLOCKS, id_pattern, prose_ids
+from .view_production import category_legend
 
 PART_BLOCKS = (
     ("stamp", "degraded", "diagnostic", "regime", "weather", "tile_rows", "morning", "key_event", "watchlist",
      "sectors_watch"),
-    ("releases", "headlines", "macro", "upcoming"),
+    ("releases", "headlines", "macro"),
     ("summary", "curves", "derived", "markets_table", "rotation", "styles", "breadth", "movers", "technicals",
      "volatility", "correlations", "comovements", "readings"),
     ("scenarios", "cross_signal", "learning"),
@@ -29,12 +30,12 @@ PART_BLOCKS = (
     ("agenda_rows", "earnings", "provenance_families", "sources", "collection", "limits", "production",
      "warning_groups"),
 )
-MAX_SECTORS, MAX_SECTOR_LINES, MAX_PAGES, MAX_SITES = 6, 5, 6, 8
+MAX_SECTORS, MAX_PAGES, MAX_SITES = 6, 6, 8
+LATE_COLLECTION = timedelta(hours=2)                    # after the cutoff
 UNKNOWN_PERIODS = ("non précisée", "période non précisée")
 _MONTH_WORDS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
                 "novembre", "décembre")
 SCENARIO_HEADS = ("Hypothèse", "Justification", "Déclencheurs", "Impacts", "Horizon", "Invalidation")
-SCENARIO_LIMITS = (190, 150, 120, 130, 70, 130)         # characters
 SHORT_UNIT = 4                         # longer units are written once, under the indicator
 LEGEND = ("Gris : variation sous le seuil (actions 0,25 %, taux 2 pb, EUR/USD 0,20 %, or et pétrole 0,30 %). Courbe : "
           "60 séances, sans échelle. Pastille : confiance (partie 6). Heures de Paris, observations non simultanées.")
@@ -50,6 +51,7 @@ _QUOTES = re.compile(r"«[^«»]*»|“[^“”]*”|\"[^\"]*\"|「[^「」]*」
 _PLACEHOLDER = re.compile(r"\(?\s*citation en langue originale[^()«»]*\)?", re.IGNORECASE)
 _PARENTHESIS = re.compile(r"\s*\([^()]*\)")
 _PREFIX = re.compile(r"^([^:]{2,60}?) : (.+)$", re.DOTALL)
+_SESSION = re.compile(r"(.+?) \(séance du (?:\w+ )?(\d{1,2})(?:er)? (" + "|".join(_MONTH_WORDS) + r")\)")
 _ANALYTICS = ("scenarios", "sectors", "opportunities", "releases")
 _KEPT = _NOT_PROSE | {"url", "key", "when", "links", "org", "reference_text", "horizon_text"}
 
@@ -105,12 +107,12 @@ def clean(report):
     return out
 
 
-def clamp(text, limit):
-    """The text cut at a word, with « … », when it is longer than ``limit`` characters."""
-    if not text or len(text) <= limit:
-        return text
-    cut = text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:.")
-    return cut + "…"
+def hours_words(text):
+    """« 10,33 h » gives « 10 h 20 »."""
+    def change(match):
+        hours, minutes = divmod(round(float(match.group(1).replace(",", ".")) * 60), 60)
+        return str(hours) + NB + "h" + (NB + "%02d" % minutes if minutes else "")
+    return re.sub(r"(\d+,\d+)\sh\b", change, text)
 
 
 def _label(code, cfg):
@@ -120,9 +122,9 @@ def _label(code, cfg):
 
 # --- part 1 -----------------------------------------------------------------------------------------
 
-def _tiles(view, report):
-    """Tiles with their sparkline and contract month; the horizons live in the markets table."""
-    sparks = vq.sparklines(report.get("quant"))
+def _tiles(view, report, cfg):
+    """Tiles with their sparkline, contract month and last session; the horizons live in the markets table."""
+    sparks, sessions = vq.sparklines(report.get("quant")), vq.sessions(report.get("quant"), cfg)
     items = {m["instrument"]: m for m in report["markets"]}
     view["tile_note"] = None                                 # it explains the horizons, now in the markets table
     for tile in view["tiles"]:
@@ -130,7 +132,7 @@ def _tiles(view, report):
         tile["label"] += " · " + contract if contract else ""
         tile["spark"] = sparks.get(tile["code"]) if tile["value_text"] not in ("Indisponible",
                                                                                "Non collecté") else None
-        tile["changes_text"] = None
+        tile["changes_text"] = sessions.get(tile["code"])
 
 
 def _one_per_org(links):
@@ -159,6 +161,51 @@ def _morning(view):
         chip["detail"] = _short_note(chip["detail"]) if chip["detail"] else chip["detail"]
 
 
+def _watchlist(view):
+    """Variation alone; its session once when every row shares it, else per row."""
+    for row in view["watchlist"]:
+        match = _SESSION.fullmatch(row["move"])
+        row["session"] = None
+        if match:
+            row["move"] = match.group(1)
+            row["session"] = "%02d/%02d" % (int(match.group(2)), _MONTH_WORDS.index(match.group(3)) + 1)
+    sessions = {row["session"] for row in view["watchlist"]}
+    view["watch_session"] = sessions.pop() if len(sessions) == 1 else None
+    if view["watch_session"]:
+        for row in view["watchlist"]:
+            row["session"] = None
+
+
+def _reconstituted(report, asof):
+    """Line of an edition collected more than two hours after its cutoff, else None."""
+    collection = report["edition"].get("collection") or {}
+    if not (collection.get("started_at") and collection.get("ended_at")):
+        return None
+    start, end = to_paris(collection["started_at"]), to_paris(collection["ended_at"])
+    if start - asof <= LATE_COLLECTION:
+        return None
+    day = "" if start.date() == asof.date() else "le " + start.strftime("%d/%m") + " "
+    return ("Édition reconstituée : collecte " + day + hour_text(start) + "–" + hour_text(end)
+            + ", données publiées après " + hour_text(asof) + " écartées")
+
+
+def _claims(view, report):
+    """Chip of the attributed readings, and of the facts without category that rest on market observations or
+    computed measures only."""
+    items = report["markets"] + (report.get("markets_ext") or [])
+    checks = [c for item in items for c in (item.get("verification") or {}).get("checks") or []]
+    computed = vq.computed_from(report.get("quant"))
+    data = {x.get("source_id") for x in items + checks} | {
+        ref for ref, names in computed.items() if names != [vq.BLOCK_NAMES["earnings"]]}
+    for block in view["summary"] + [b for group in view["macro"] for b in group["blocks"]]:
+        ids = {link["id"] for link in block["links"]}
+        if block["kind"] == "interpretation":
+            block["category"] = "reading"
+        elif block["kind"] == "fact" and not block["category"] and ids and ids <= data:
+            block["category"] = "data"
+    view["category_legend"] = category_legend(view)
+
+
 # --- part 2 -----------------------------------------------------------------------------------------
 
 def _short_gap(text):
@@ -178,11 +225,11 @@ def _release_notes(row):
     parts = [d for d in row["details"] if d.startswith(("Ce que le marché", "Réaction"))]
     if head is None and not parts:
         parts = [d for d in row["details"] if d.startswith("Pourquoi")] if row["importance"] == "high" else []
-    text = clamp(" ".join(p.rstrip(" .") + "." for p in parts), 260)
+    text = " ".join(p.rstrip(" .") + "." for p in parts)
     if not (head or text):
         return None
-    return {"label": row["label"], "kind": head["kind"] if head else None,
-            "reading": clamp(head["text"], 220) if head else None, "text": text}
+    return {"label": row["label"], "kind": head["kind"] if head else None, "reading": head["text"] if head else None,
+            "text": text}
 
 
 def _releases(view):
@@ -194,24 +241,6 @@ def _releases(view):
     view["release_notes"] = [n for n in (_release_notes(row) for row in view["releases"]) if n]
     links = [link for row in view["releases"] for link in row["links"]] or view["release_links"]
     view["release_links"] = _one_per_org(links)
-
-
-def _instant(iso):
-    return to_paris(iso).timestamp() if iso else 0
-
-
-def _upcoming(view, report):
-    """Upcoming publications in date order, each with its main source only."""
-    when = {r["id"]: r["when"] for r in (report.get("analytics") or {}).get("releases") or []}
-    view["upcoming"].sort(key=lambda row: (when.get(row["id"]) is None, _instant(when.get(row["id"]))))
-    for row in view["upcoming"]:
-        row["links"] = [dict(link, label=link["org"]) for link in row["links"][:1]]
-        iso = when.get(row["id"])
-        dt = to_paris(iso) if iso else None
-        row["short_when"] = day_label(dt) + dt.strftime("/%m") + " · " + hour_text(dt) if dt else "date à vérifier"
-        consensus, _, previous = row["consensus_line"].partition(" ; précédent : ")
-        row["consensus"] = None if consensus.startswith("consensus non") else consensus.removeprefix("consensus : ")
-        row["previous"] = previous or None
 
 
 # --- part 3 -----------------------------------------------------------------------------------------
@@ -230,39 +259,38 @@ def _statistics(view, cfg):
 
 # --- part 4 -----------------------------------------------------------------------------------------
 
-def _scenario_fields(s):
-    """At most six short fields; a probability is always given with its justification."""
+def _scenario_fields(s, shared):
+    """At most six fields, never cut; a probability is always given with its justification."""
     texts = (s["hypothesis"], s["rationale"] if s["probability_text"] else None, " ; ".join(s["triggers"]),
-             s["impacts"],
-             s["horizon_text"], s["invalidation"])
-    return [(head, clamp(text, limit)) for head, text, limit in zip(SCENARIO_HEADS, texts, SCENARIO_LIMITS) if text]
+             s["impacts"], None if shared else s["horizon_text"], s["invalidation"])
+    return [(head, text) for head, text in zip(SCENARIO_HEADS, texts) if text]
 
 
 def _scenarios(view):
     for risk in view["scenarios"]:
-        links = {}
+        horizons, links = {s["horizon_text"] for s in risk["scenarios"]}, {}
+        risk["horizon"] = horizons.pop() if len(horizons) == 1 else None        # shared: once, in the head of the card
         for s in risk["scenarios"]:
-            s["fields"] = _scenario_fields(s)
+            s["fields"] = _scenario_fields(s, risk["horizon"])
             links.update({link["id"]: link for link in s["links"]})
         risk["links"] = list(links.values())
-        risk["trigger"], risk["invalidation"] = clamp(risk["trigger"], 170), clamp(risk["invalidation"], 170)
 
 
 # --- part 5 -----------------------------------------------------------------------------------------
 
-def _sector_text(sector, key):
+def _sector_texts(sector, key):
+    """One text per catalyst and per risk, the companies together."""
     value = sector[key]
-    if isinstance(value, dict):
-        return value["text"]
-    return (", " if key == "exposed" else " ; ").join(value) if isinstance(value, list) else value
+    value = value["text"] if isinstance(value, dict) else ", ".join(value) if key == "exposed" else value
+    return [text for text in (value if isinstance(value, list) else [value]) if text]
 
 
 def _sectors(view):
-    """At most six sectors of at most five lines; the others are named."""
+    """At most six sectors, in full; the others are named. A nature the sources do not settle is not printed."""
+    for sector in view["sectors"] + view["sectors_watch"]:
+        sector["nature_label"] = sector["nature_label"] if sector["nature_label"] != "Indéterminé" else None
     for sector in view["sectors"]:
-        sector["lines"] = [(head, clamp(text, 170)) for head, text in
-                           ((head, _sector_text(sector, key)) for head, key in SECTOR_HEADS)
-                           if text][:MAX_SECTOR_LINES]
+        sector["lines"] = [(head, texts) for head, key in SECTOR_HEADS if (texts := _sector_texts(sector, key))]
         links = {x["id"]: x for x in sector["links"]}
         for block in (sector["relative_performance"], sector["flows"]):
             links.update({x["id"]: x for x in (block or {}).get("links", [])})
@@ -273,20 +301,51 @@ def _sectors(view):
 
 # --- part 6 -----------------------------------------------------------------------------------------
 
+def _figure(release):
+    consensus, _, previous = release["consensus_line"].partition(" ; précédent : ")
+    return {"detail": " · ".join(x for x in (release["label"], release["period_text"], release["unit_text"]) if x),
+            "consensus": None if consensus.startswith("consensus non") else consensus.removeprefix("consensus : "),
+            "previous": previous or None}
+
+
+def _figures(view, report, rows):
+    """Consensus and previous value of the upcoming publications, on the appointment of their moment and zone that
+    names them; a publication no appointment names has its own row."""
+    when = {r["id"]: r["when"] for r in (report.get("analytics") or {}).get("releases") or []}
+    appointments = list(rows)
+    for release in view["upcoming"]:
+        dt = to_paris(when[release["id"]]) if when.get(release["id"]) else None
+        day, hour = (dt.date().isoformat(), hour_text(dt)) if dt else ("", None)
+        name = re.split(r" \(|, ", release["label"].casefold())[0]
+        row = next((r for r in appointments if r["date"] == day and r["hour"] in (None, hour)
+                    and r["zone"] in (None, release["zone"]) and name in r["title"].casefold()), None)
+        if row is None:
+            row = {"date": day, "hour": hour, "title": release["zone"] + " : " + release["label"], "impact": "",
+                   "key": False, "links": [], "figures": []}
+            rows.append(row)
+        row["figures"].append(_figure(release))
+        row["links"] = _one_per_org(row["links"] + release["links"])
+    for row in rows:                                         # a single figure is written on the row itself
+        single = row["figures"] if len(row["figures"]) == 1 else [{"detail": "", "consensus": None, "previous": None}]
+        row |= single[0] | {"figures": [] if len(row["figures"]) == 1 else row["figures"]}
+
+
 def _agenda(view, report, events, links):
-    """Every appointment of the edition in date order, the key one marked."""
+    """Every appointment and upcoming publication in date order, the key one marked."""
     key_index, out = (report.get("key_event") or {}).get("event_index"), []
     for n, (event, shown) in enumerate(zip(report["events"], events)):
         day = event.get("date") or (to_paris(event["asof"]).date().isoformat() if event.get("asof") else "")
         hour = (shown["when"] or "").partition(" ")[0] or None
         out.append({"date": day, "hour": hour, "title": shown["title"], "impact": shown["impact"],
-                    "key": n == key_index,
+                    "key": n == key_index, "zone": event.get("zone"), "figures": [],
                     "links": shown["links"]})
     for item in report.get("agenda") or []:
         out.append({"date": item["date"], "hour": _hour(item["when"]) if item.get("time_verified")
                     and item.get("when")
                     else None,
-                    "title": item["title"], "impact": "", "key": False, "links": links(item.get("source_ids"))})
+                    "title": item["title"], "impact": "", "key": False, "zone": item.get("zone"), "figures": [],
+                    "links": links(item.get("source_ids"))})
+    _figures(view, report, out)
     out.sort(key=lambda r: (r["date"], r["hour"] is None, _minutes(r["hour"])))
     for row in out:
         day = date.fromisoformat(row["date"]) if row["date"] else None
@@ -450,7 +509,7 @@ def _limits(view, report, cfg):
     quant, absent_line, lines = report.get("quant"), _unavailable(report, cfg), []
     for line in view["limits"]:
         if line.startswith("Observations non simultanées") and view["alignment"]:
-            line = view["alignment"]["text"].rstrip(".") + ". " + view["alignment"]["note"]
+            line = hours_words(view["alignment"]["text"].rstrip(".") + ". " + view["alignment"]["note"])
         if line.startswith("Indisponibles : ") and absent_line:
             line = absent_line
         lines.append(_critical_sources(line, {s["id"]: s for s in report["sources"]}))
@@ -479,19 +538,20 @@ def _calendar_line(view):
                       for r in view["calendar"])
 
 
-def _collection(view):
-    """One line of the log: pages opened and read; the failures are named with their sites."""
-    block = view["collection"]
-    if block:
-        failed = tuple(g["status"] + " :" for g in block["failure_groups"])
-        read = [part for part in block["counts_text"].split(" · ")
-                if not part.startswith(failed)] if failed else [block["counts_text"]]
-        block["line"] = " · ".join(x for x in [block["pages_text"], *read] if x)
-        for group in block["failure_groups"]:
-            rest = len(group["sites"]) - MAX_SITES
-            if rest > 0:
-                group["sites"] = group["sites"][:MAX_SITES]
-                group["sites"][-1] += " et " + str(rest) + " autre" + "s" * (rest > 1)
+def _collection(view, report):
+    """One line of the log: one count per status, the sites of the problems only."""
+    block, parts = view["collection"], []
+    if not block:
+        return
+    read = sum(e.get("status") == "ok" for e in report["edition"]["collection"].get("log") or [])
+    for group in [{"count": read, "status": "consultée", "sites": []}] * bool(read) + block["failure_groups"]:
+        word, sites, rest = group["status"], group["sites"][:MAX_SITES], len(group["sites"]) - MAX_SITES
+        if group["count"] > 1:
+            word = word.replace(" seulement", "s seulement") if word.endswith("seulement") else word + "s"
+        if rest > 0:
+            sites[-1] += " et " + str(rest) + " autre" + "s" * (rest > 1)
+        parts.append(str(group["count"]) + " " + word + (" (" + ", ".join(sites) + ")" if sites else ""))
+    block["line"] = "Pages : " + " · ".join(parts) if parts else block["pages_text"] or block["counts_text"]
 
 
 def _plural(text):
@@ -531,20 +591,27 @@ def overlay(view, report, ctx, links, words):
     """Complete the display model of a final edition; ``links``: source ids → links, ``words``: provenance rows."""
     cfg, quant = ctx["cfg"], report.get("quant") or {}
     view["numbers"] = {s["id"]: s["number"] for group in view["sources"] for s in group["items"]}
-    _tiles(view, report)
+    _tiles(view, report, cfg)
     _morning(view)
+    _watchlist(view)
+    _claims(view, report)
     _releases(view)
-    _upcoming(view, report)
     _statistics(view, cfg)
+    for move in view["comovements"]:
+        move["concomitance_text"] = hours_words(move["concomitance_text"])
     _scenarios(view)
     _sectors(view)
     _opportunities(view, cfg)
-    _collection(view)
+    _collection(view, report)
+    if view["regime"]:
+        view["regime"]["rule"] = view["regime"]["rule"].replace("aucune règle vérifiée : libellé par défaut",
+                                                                "aucune n'est remplie, le libellé par défaut s'applique")
     codes = {m["instrument"] for m in report.get("markets_ext") or [] if m.get("value") is not None}
-    curves = vq.curves(quant)
+    curves, movers = vq.curves(quant), vq.movers(quant, links)
     view |= {"layout": "final", "legend": LEGEND, "curves": curves, "derived": [] if curves else view["derived"],
              "markets_table": vq.markets_table(report, view["tiles"], cfg), "rotation": vq.rotation(quant),
-             "styles": vq.styles(quant), "breadth": vq.breadth(quant), "movers": vq.movers(quant, links),
+             "styles": vq.styles(quant), "breadth": vq.breadth(quant), "movers": movers,
+             "movers_note": vq.movers_note(movers), "reconstituted": _reconstituted(report, ctx["asof"]),
              "volatility": vq.volatility(quant, cfg, "VIX" in codes), "correlations": vq.correlations(quant, cfg),
              "technicals": vq.technicals(report, cfg), "earnings": vq.earnings(quant),
              "agenda_rows": _agenda(view, report, view["events"], links),

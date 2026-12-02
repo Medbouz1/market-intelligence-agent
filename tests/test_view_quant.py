@@ -117,7 +117,9 @@ class TestCurves(unittest.TestCase):
         self.assertEqual(labels["Pente US 2-10 ans"]["value"], "17" + NB + "pb")
         self.assertEqual(labels["Pente US 2-10 ans"]["cells"][0]["text"], "−3" + NB + "pb")
         self.assertNotIn("Écart 10 ans Royaume-Uni - Allemagne", labels)
-        self.assertTrue(block["absent"].startswith("Non calculés : Écart 10 ans Royaume-Uni - Allemagne (dates différentes"))
+        self.assertTrue(block["missing"].startswith("Non calculés : Écart 10 ans Royaume-Uni - Allemagne (dates différentes"))
+        block = vq.curves({"curves": dict(QUANT["curves"], note="points absents : Gilt 2 ans")})
+        self.assertTrue(block["missing"].endswith("). Points absents : Gilt 2 ans."))
 
     def test_nothing(self):
         self.assertIsNone(vq.curves({}))
@@ -159,6 +161,13 @@ class TestRotationStylesBreadth(unittest.TestCase):
         empty = vq.breadth({"breadth": [{"index": "X"}]})[0]
         self.assertEqual((empty["shares"], empty["counts"], empty["ma50"], empty["coverage"]),
                          (None, None, None, None))
+
+    def test_one_sector_per_company_and_the_note_on_reasons(self):
+        groups = vq.movers(QUANT, lambda ids: list(ids or []))
+        sector = {g["universe"]: g["up"][0]["sector"] for g in groups if g["up"][0]["name"].startswith("Société A")}
+        self.assertEqual(sector, {"S&P 500": "Technologie", "Nasdaq 100": "Technologie"})       # « Communication » there
+        self.assertIn("Raison citée", vq.movers_note(groups))
+        self.assertNotIn("Raison", vq.movers_note([{"up": [{"reason": None}], "down": []}]))
 
     def test_movers(self):
         group = copy.deepcopy(QUANT["movers"][0])

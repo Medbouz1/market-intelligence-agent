@@ -459,55 +459,64 @@
       "kind": "fact",
       "text": "EXEMPLE FICTIF : Wall Street a terminé en hausse mercredi, menée par la technologie ; plus de valeurs ont baissé que monté, l'indice équipondéré recule.",
       "source_ids": ["PRESSE-01-052e919f", "FIC-COT-PANEL-09d48364"],
-      "category": "established",
       "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"},
+      "category": "established",
       "theme": "Actions"
     },
     {
       "kind": "fact",
       "text": "EXEMPLE FICTIF : les taux courts ont monté des deux côtés de l'Atlantique après l'inflation de la zone euro ; la pente américaine s'est aplatie.",
       "source_ids": ["FIC-UST-06592d6d", "FIC-BBK-3bac22d4"],
-      "category": "established",
       "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"},
+      "category": "established",
       "theme": "Taux"
     },
     {
       "kind": "fact",
       "text": "EXEMPLE FICTIF : le dollar a progressé face à l'euro et au yen ; l'or cède un peu de terrain.",
       "source_ids": ["FIC-COT-FX-08f31a4f", "PRESSE-04-a22a1c71"],
-      "category": "established",
       "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"},
+      "category": "established",
       "theme": "Change et or"
     },
     {
       "kind": "fact",
       "text": "EXEMPLE FICTIF : le pétrole a reculé pour la deuxième séance, l'offre restant abondante.",
       "source_ids": ["PRESSE-02-1cf42b31", "FIC-COT-FUT-9622fbd1"],
-      "category": "established",
       "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"},
+      "category": "established",
       "theme": "Énergie"
     },
     {
       "kind": "fact",
       "text": "EXEMPLE FICTIF : le consensus de l'Agence Bêta attend un emploi américain en ralentissement vendredi.",
       "source_ids": ["PRESSE-03-eb887f60"],
-      "category": "expectation",
       "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"},
+      "category": "expectation",
       "theme": "Attentes"
     },
     {
       "kind": "interpretation",
       "text": "EXEMPLE FICTIF : selon le Journal fictif, la hausse des taux courts reflète une inflation européenne plus forte qu'attendu et un discours prudent.",
       "source_ids": ["PRESSE-05-48fd3ee5"],
+      "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"},
       "category": "statement",
-      "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"}
+      "theme": "Inflation"
+    },
+    {
+      "kind": "fact",
+      "text": "EXEMPLE FICTIF : le VIX recule et son rang sur un an est de 34 % ; l'ETF de crédit à haut rendement progresse.",
+      "source_ids": ["FIC-COT-IDX-86950b18", "FIC-COT-ETF-7f893192"],
+      "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"},
+      "theme": "Volatilité et crédit"
     },
     {
       "kind": "hypothesis",
       "text": "EXEMPLE FICTIF : si l'emploi américain surprenait à la hausse, les valorisations technologiques pourraient être sous pression.",
       "source_ids": [],
+      "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"},
       "category": "expectation",
-      "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"}
+      "theme": "Lecture d'ensemble"
     }
   ],
   "markets": [
@@ -1367,81 +1376,82 @@
     "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"}
   },
   "watchlist": [
-    {"name": "Société A (fictive)", "move_text": "+11,2 % mercredi", "direction": 1, "reason": "EXEMPLE FICTIF : relève ses prévisions annuelles.", "source_ids": ["PRESSE-10-c73affb8"]},
-    {"name": "Société B (fictive)", "move_text": "-11,2 % mercredi", "direction": -1, "reason": "EXEMPLE FICTIF : avertissement sur ses marges.", "source_ids": ["PRESSE-01-052e919f"]},
-    {"name": "Société C (fictive)", "move_text": "Résultats ce soir", "direction": 0, "reason": "EXEMPLE FICTIF : première publication depuis le changement de direction.", "source_ids": ["PRESSE-05-48fd3ee5"]},
-    {"name": "Société N (fictive)", "move_text": "+8,0 % mercredi", "direction": 1, "reason": "EXEMPLE FICTIF : contrat pluriannuel annoncé.", "source_ids": ["PRESSE-07-00a86e3a"]}
+    {"name": "Société A (fictive)", "move_text": "+11,20 % (séance du mercredi 2 décembre)", "direction": 1, "reason": "EXEMPLE FICTIF : relève ses prévisions annuelles.", "source_ids": ["PRESSE-10-c73affb8"]},
+    {"name": "Société B (fictive)", "move_text": "−11,20 % (séance du mercredi 2 décembre)", "direction": -1, "reason": "EXEMPLE FICTIF : avertissement sur ses marges.", "source_ids": ["PRESSE-01-052e919f"]},
+    {"name": "Société D (fictive)", "move_text": "+9,60 % (séance du mercredi 2 décembre)", "direction": 1, "reason": "EXEMPLE FICTIF : carnet de commandes record.", "source_ids": ["PRESSE-07-00a86e3a"]},
+    {"name": "Société H (fictive)", "move_text": "−9,60 % (séance du mercredi 2 décembre)", "direction": -1, "reason": "EXEMPLE FICTIF : provisions en hausse.", "source_ids": ["PRESSE-01-052e919f"]},
+    {"name": "Société N (fictive)", "move_text": "+8,00 % (séance du mercredi 2 décembre)", "direction": 1, "reason": "EXEMPLE FICTIF : contrat pluriannuel annoncé.", "source_ids": ["PRESSE-07-00a86e3a"]},
+    {"name": "Société R (fictive)", "move_text": "−9,60 % (séance du mercredi 2 décembre)", "direction": -1, "reason": "EXEMPLE FICTIF : objectif de volume abaissé.", "source_ids": ["PRESSE-07-00a86e3a"]}
   ],
   "macro": [
     {
       "kind": "fact",
       "text": "EXEMPLE FICTIF : l'inflation de novembre est ressortie au-dessus du consensus, selon l'estimation rapide ; les services en expliquent l'essentiel.",
       "source_ids": ["FIC-STAT-e4c5e645", "PRESSE-03-eb887f60"],
-      "category": "established",
       "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"},
+      "category": "established",
       "section": "Zone euro"
     },
     {
       "kind": "fact",
       "text": "EXEMPLE FICTIF : le chômage recule légèrement et reste près de son plus bas de l'année.",
       "source_ids": ["FIC-STAT-042b4801"],
-      "category": "established",
       "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"},
+      "category": "established",
       "section": "Zone euro"
     },
     {
       "kind": "interpretation",
       "text": "EXEMPLE FICTIF : le Journal fictif y voit un argument contre une baisse de taux rapide de la banque centrale fictive.",
       "source_ids": ["PRESSE-06-d042e669"],
-      "category": "statement",
       "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"},
+      "category": "statement",
       "section": "Zone euro"
     },
     {
       "kind": "fact",
       "text": "EXEMPLE FICTIF : l'indice manufacturier s'améliore sur un mois mais reste sous l'attente du marché ; la composante des prix remonte.",
       "source_ids": ["FIC-PMI-1fd8748c", "PRESSE-03-eb887f60"],
-      "category": "established",
       "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"},
+      "category": "established",
       "section": "États-Unis"
     },
     {
       "kind": "fact",
       "text": "EXEMPLE FICTIF : les offres d'emploi reculent un peu, le mois précédent est révisé en baisse.",
       "source_ids": ["FIC-LAB-d649dd08"],
-      "category": "established",
       "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"},
+      "category": "established",
       "section": "États-Unis"
     },
     {
       "kind": "interpretation",
       "text": "EXEMPLE FICTIF : un gouverneur de la Réserve fédérale fictive juge le niveau des taux approprié à ce stade, selon l'Agence Alpha.",
       "source_ids": ["FIC-RES-PRESSE-4a65b7a3", "PRESSE-01-052e919f"],
-      "category": "statement",
       "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"},
+      "category": "statement",
       "section": "États-Unis"
     },
     {
       "kind": "hypothesis",
       "text": "EXEMPLE FICTIF : tester la sensibilité des taux courts à un chiffre d'emploi supérieur au consensus.",
       "source_ids": [],
-      "category": "expectation",
       "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"},
+      "category": "expectation",
       "section": "États-Unis"
     },
     {
       "kind": "fact",
       "text": "EXEMPLE FICTIF : les ventes au détail rebondissent et le mois précédent a été révisé en baisse.",
       "source_ids": ["FIC-DEST-9424ac1f"],
-      "category": "established",
       "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"},
+      "category": "established",
       "section": "Allemagne"
     },
     {
       "kind": "fact",
-      "text": "EXEMPLE FICTIF : Tokyo et Séoul progressent, Hong Kong recule, dans des volumes modestes.",
-      "source_ids": ["PRESSE-04-a22a1c71", "FIC-COT-IDX-86950b18"],
-      "category": "established",
+      "text": "EXEMPLE FICTIF : Tokyo et Séoul progressent, Hong Kong recule sur cinq séances.",
+      "source_ids": ["FIC-COT-IDX-86950b18"],
       "extraction": {"call_id": "FIC-2026-12-03-0002", "task": "write_edition", "task_version": "1"},
       "section": "Asie"
     }
@@ -1621,7 +1631,25 @@
     },
     {
       "id": "US-EMPLOI-2026-11",
-      "indicator": "Emploi non agricole, taux de chômage",
+      "indicator": "Créations d'emplois non agricoles",
+      "zone": "États-Unis",
+      "period": "2026-11",
+      "status": "upcoming",
+      "released_at": null,
+      "scheduled_at": "2026-12-04T14:30:00+01:00",
+      "source_id": "FIC-CAL-LAB-60dcd1a7",
+      "unit": "milliers",
+      "decimals": 0,
+      "actual": null,
+      "previous": 142,
+      "revised_previous": null,
+      "consensus": {"value": 90, "range": null, "source_id": "PRESSE-03-eb887f60", "asof": "2026-11-30T12:00:00+01:00"},
+      "importance": "high",
+      "why_it_matters": "EXEMPLE FICTIF : dernier rapport avant la réunion du 9 décembre."
+    },
+    {
+      "id": "US-CHOM-2026-11",
+      "indicator": "Taux de chômage",
       "zone": "États-Unis",
       "period": "2026-11",
       "status": "upcoming",
@@ -1635,7 +1663,25 @@
       "revised_previous": null,
       "consensus": {"value": 4.2, "range": null, "source_id": "PRESSE-03-eb887f60", "asof": "2026-11-30T12:00:00+01:00"},
       "importance": "high",
-      "why_it_matters": "EXEMPLE FICTIF : dernier rapport avant la réunion du 9 décembre."
+      "why_it_matters": null
+    },
+    {
+      "id": "EZ-CONF-2026-12",
+      "indicator": "Confiance des consommateurs",
+      "zone": "Zone euro",
+      "period": "2026-12",
+      "status": "upcoming",
+      "released_at": null,
+      "scheduled_at": "2026-12-04T16:00:00+01:00",
+      "source_id": "FIC-CAL-83bfca40",
+      "unit": "solde d'opinions",
+      "decimals": 1,
+      "actual": null,
+      "previous": -15.2,
+      "revised_previous": null,
+      "consensus": {"value": -14.5, "range": null, "source_id": "PRESSE-03-eb887f60", "asof": "2026-11-30T12:00:00+01:00"},
+      "importance": "medium",
+      "why_it_matters": null
     },
     {
       "id": "DE-PROD-2026-10",
@@ -1862,7 +1908,7 @@
         "adverse": {
           "hypothesis": "EXEMPLE FICTIF : une perturbation réduit durablement les volumes livrés.",
           "catalysts": ["EXEMPLE FICTIF : emploi américain du 4 décembre"],
-          "triggers": [{"indicator": "Brent, règlement quotidien", "condition": "au-dessus de 82 $"}],
+          "triggers": [{"indicator": "Brent, règlement quotidien", "condition": "au-dessus de 82 $ ; stocks américains de brut de démonstration : baisse supérieure à 1,11 million de barils sur la semaine"}],
           "horizon": "deux semaines",
           "horizon_end": "2026-12-17",
           "assets": ["Brent", "WTI", "Bund 10Y"],
@@ -1948,9 +1994,9 @@
     },
     {
       "name": "Banques et services financiers",
-      "nature": "conjoncturel",
-      "nature_rationale": "EXEMPLE FICTIF : sous-performance d'une séance, catalyseurs ponctuels.",
-      "catalysts": ["EXEMPLE FICTIF : note de conjoncture prudente"],
+      "nature": "indetermine",
+      "nature_rationale": "",
+      "catalysts": ["EXEMPLE FICTIF : hausse groupée des banques européennes de démonstration", "EXEMPLE FICTIF : résultats de Société H mercredi, de Société Q jeudi et de Société T vendredi, tous avant l'ouverture de la séance européenne"],
       "risks": ["EXEMPLE FICTIF : provisions en hausse", "EXEMPLE FICTIF : pente des taux aplatie"],
       "exposed": ["Société H (fictive)", "Société Q (fictive)"],
       "relative_performance": {"text": "EXEMPLE FICTIF : en retrait de l'indice large en Europe comme aux États-Unis.", "source_ids": ["FIC-COT-ETF-7f893192"]},
@@ -2016,12 +2062,14 @@
   },
   "events": [
     {
-      "title": "Emploi américain de novembre (EXEMPLE FICTIF)",
+      "title": "États-Unis : créations d'emplois non agricoles ; taux de chômage ; salaire horaire moyen (EXEMPLE FICTIF)",
       "date": "2026-12-04",
       "asof": "2026-12-04T14:30:00+01:00",
       "impact": "EXEMPLE FICTIF : taux courts américains et dollar",
       "verified": true,
-      "source_ids": ["FIC-CAL-LAB-60dcd1a7"]
+      "source_ids": ["FIC-CAL-LAB-60dcd1a7"],
+      "zone": "États-Unis",
+      "importance": "high"
     },
     {
       "title": "Réunion de la Réserve fédérale fictive (EXEMPLE FICTIF)",
@@ -2031,12 +2079,21 @@
       "verified": true,
       "source_ids": ["FIC-RES-PRESSE-4a65b7a3"]
     },
-    {"title": "Inflation américaine de novembre (EXEMPLE FICTIF)", "date": "2026-12-10", "asof": "2026-12-10T14:30:00+01:00", "impact": "EXEMPLE FICTIF : taux réels et or", "verified": true, "source_ids": ["FIC-CAL-LAB-60dcd1a7"]}
+    {
+      "title": "États-Unis : inflation (IPC) (EXEMPLE FICTIF)",
+      "date": "2026-12-10",
+      "asof": "2026-12-10T14:30:00+01:00",
+      "impact": null,
+      "verified": true,
+      "source_ids": ["FIC-CAL-LAB-60dcd1a7"],
+      "zone": "États-Unis",
+      "importance": "high"
+    }
   ],
   "agenda": [
-    {"date": "2026-12-03", "title": "Ventes au détail, zone euro (EXEMPLE FICTIF)", "when": "11h00", "time_verified": true, "source_ids": ["FIC-CAL-83bfca40"]},
+    {"date": "2026-12-03", "title": "Zone euro : ventes au détail (EXEMPLE FICTIF)", "when": "11h00", "time_verified": true, "source_ids": ["FIC-CAL-83bfca40"], "zone": "Zone euro", "importance": "medium"},
     {"date": "2026-12-03", "title": "Discours d'un gouverneur fictif (EXEMPLE FICTIF)", "when": "", "time_verified": false, "source_ids": ["FIC-RES-PRESSE-4a65b7a3"]},
-    {"date": "2026-12-07", "title": "Production industrielle, Allemagne (EXEMPLE FICTIF)", "when": "8h00", "time_verified": true, "source_ids": ["FIC-CAL-83bfca40"]},
+    {"date": "2026-12-07", "title": "Allemagne : production industrielle (EXEMPLE FICTIF)", "when": "8h00", "time_verified": true, "source_ids": ["FIC-CAL-83bfca40"], "zone": "Allemagne", "importance": "medium"},
     {"date": "2026-12-08", "title": "Adjudication de titres à trois ans (EXEMPLE FICTIF)", "when": "19h00", "time_verified": true, "source_ids": ["FIC-TRESOR-PRESSE-0a11f1cd"]},
     {"date": "2026-12-11", "title": "Enquête de confiance, zone euro (EXEMPLE FICTIF)", "when": "11h00", "time_verified": true, "source_ids": ["FIC-CAL-83bfca40"]}
   ],
@@ -2194,7 +2251,8 @@
         "dist_low_52w": 0.2305,
         "streak": -1,
         "refs": {"5d": "2026-11-25", "mtd": "2026-11-30", "ytd": "2025-12-31"},
-        "reason": null
+        "reason": null,
+        "session": {"date": "2026-12-02", "close": 1.0855, "change": -0.41, "reference_date": "2026-12-01"}
       },
       {
         "instrument": "Gold",
@@ -2211,7 +2269,8 @@
         "dist_low_52w": 7.8229,
         "streak": -3,
         "refs": {"5d": "2026-11-25", "mtd": "2026-11-30", "ytd": "2025-12-31"},
-        "reason": null
+        "reason": null,
+        "session": {"date": "2026-12-02", "close": 1995.147, "change": 0.12, "reference_date": "2026-12-01"}
       },
       {
         "instrument": "Brent",
@@ -2228,7 +2287,8 @@
         "dist_low_52w": 23.752,
         "streak": -1,
         "refs": {"5d": "2026-11-25", "mtd": "2026-11-30", "ytd": "2025-12-31"},
-        "reason": null
+        "reason": null,
+        "session": {"date": "2026-12-02", "close": 77.616, "change": 4.81, "reference_date": "2026-12-01"}
       },
       {
         "instrument": "WTI",
@@ -2245,7 +2305,8 @@
         "dist_low_52w": 0.5073,
         "streak": -1,
         "refs": {"5d": "2026-11-25", "mtd": "2026-11-30", "ytd": "2025-12-31"},
-        "reason": null
+        "reason": null,
+        "session": {"date": "2026-12-02", "close": 74.1015, "change": 4.87, "reference_date": "2026-12-01"}
       },
       {
         "instrument": "Dow Jones",
@@ -3045,6 +3106,26 @@
           {"ticker": "FICS2", "name": "Société I (fictive)", "sector": "Énergie", "change_1d": -8.0, "volume_ratio": 2.3},
           {"ticker": "FICS3", "name": "Société J (fictive)", "sector": "Immobilier", "change_1d": -6.4, "volume_ratio": 2.0, "reason": "émission d'actions nouvelles", "source_ids": ["PRESSE-07-00a86e3a"]},
           {"ticker": "FICS4", "name": "Société K (fictive)", "sector": "Services collectifs", "change_1d": -4.8, "volume_ratio": 1.7}
+        ],
+        "source_ids": ["FIC-COT-PANEL-09d48364"],
+        "note": null
+      },
+      {
+        "universe": "Nasdaq 100",
+        "asof": "2026-12-02",
+        "up": [
+          {"ticker": "FICN0", "name": "Société A (fictive)", "sector": "Communication", "change_1d": 11.2, "volume_ratio": 2.9},
+          {"ticker": "FICN1", "name": "Société D (fictive)", "sector": "Technologie", "change_1d": 9.6, "volume_ratio": 2.6, "reason": "carnet de commandes record", "source_ids": ["PRESSE-07-00a86e3a"]},
+          {"ticker": "FICN2", "name": "Société V (fictive)", "sector": "Technologie", "change_1d": 8.0, "volume_ratio": 2.3},
+          {"ticker": "FICN3", "name": "Société W (fictive)", "sector": "Technologie", "change_1d": 6.4, "volume_ratio": 2.0},
+          {"ticker": "FICN4", "name": "Société X (fictive)", "sector": "Santé", "change_1d": 4.8, "volume_ratio": 1.7}
+        ],
+        "down": [
+          {"ticker": "FICN0", "name": "Société B (fictive)", "sector": "Consommation de base", "change_1d": -11.2, "volume_ratio": 2.9, "reason": "avertissement sur ses marges", "source_ids": ["PRESSE-07-00a86e3a"]},
+          {"ticker": "FICN1", "name": "Société Y (fictive)", "sector": "Industrie", "change_1d": -9.6, "volume_ratio": 2.6},
+          {"ticker": "FICN2", "name": "Société Z (fictive)", "sector": "Technologie", "change_1d": -8.0, "volume_ratio": 2.3},
+          {"ticker": "FICN3", "name": "Société AA (fictive)", "sector": "Santé", "change_1d": -6.4, "volume_ratio": 2.0},
+          {"ticker": "FICN4", "name": "Société AB (fictive)", "sector": "Technologie", "change_1d": -4.8, "volume_ratio": 1.7}
         ],
         "source_ids": ["FIC-COT-PANEL-09d48364"],
         "note": null

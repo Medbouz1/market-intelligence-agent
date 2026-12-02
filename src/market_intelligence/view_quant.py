@@ -11,7 +11,7 @@ from datetime import date
 
 from .config import instrument_spec
 from .engine import MARKETS
-from .fmt import NB, _round, date_words, day_label, number, to_paris, typo
+from .fmt import NB, _round, change_text, date_words, day_label, direction, number, shown, to_paris, typo
 from .schema_v6 import note, rows, source_ids
 from .view_production import table_markets
 
@@ -33,7 +33,8 @@ QUADRANT_NOTE = ("Rel. : performance relative à l'indice, sur 1 mois et sur 3 m
 MARKETS_NOTE = ("12 marchés suivis : niveau et variation du jour dans les tuiles de la partie 1 (ici ▲ hausse, ▼ baisse, "
                 "= sous le seuil). Mois et année : depuis la dernière clôture de la période précédente ; haut 52 s. : écart au "
                 "plus haut de 52 semaines. Taux : points de base. Teinte : ampleur ; le signe donne le sens.")
-MOVERS_NOTE = "Volume : rapport à la moyenne de 20 séances. Raison citée seulement quand une source la donne."
+VOLUME_NOTE = "Volume : rapport à la moyenne de 20 séances."
+REASON_NOTE = " Raison citée seulement quand une source la donne."
 TECHNICAL_NOTE = ("▲ cours au-dessus de la moyenne mobile (ou MACD au-dessus de son signal), ▼ au-dessous, = au niveau. "
                   "Indicateurs descriptifs, sans valeur prédictive.")
 COUNTRIES = {"US": "États-Unis", "DE": "Allemagne", "UK": "Royaume-Uni", "JP": "Japon", "FR": "France",
@@ -179,6 +180,25 @@ def _horizon_cells(row, unit):
     return out
 
 
+def _session(horizon, spec):
+    """(« Séance du 01/12 : ▲ +4,81 % », direction) of the last session of a price of the morning; (None, None)
+    without it."""
+    session = horizon.get("session")
+    if not session or not _finite(session.get("change")):
+        return None, None
+    unit = _unit(horizon["unit"])
+    way = direction(shown(session["change"], unit), spec["threshold"])
+    return ("Séance du " + day_text(session["date"]) + " : " + {1: "▲", -1: "▼", 0: "►"}[way] + " "
+            + change_text(session["change"], unit), way)
+
+
+def sessions(quant, cfg):
+    """{code: line of the last session} of the markets shown at their price of the morning."""
+    lines = {r["instrument"]: _session(r, instrument_spec(r["instrument"], cfg))[0]
+             for r in rows(quant, "horizons") if instrument_spec(r["instrument"], cfg)}
+    return {code: line for code, line in lines.items() if line}
+
+
 def _market_row(code, item, horizon, tile, cfg):
     spec = instrument_spec(code, cfg) or {}
     unit = _unit((horizon or {}).get("unit") or spec.get("change_unit") or "%")
@@ -187,8 +207,10 @@ def _market_row(code, item, horizon, tile, cfg):
            "cells": _horizon_cells(horizon or {}, unit), "contract": contract_text(item or {}),
            "reason": _t((horizon or {}).get("reason")), "level": None, "observed": None}
     if core:
-        direction = (tile or {}).get("direction")
-        out["cells"]["1d"] = {"text": ARROWS.get(direction), "heat": direction or 0}
+        way = (tile or {}).get("direction")
+        if way is None and horizon:
+            way = _session(horizon, spec)[1]
+        out["cells"]["1d"] = {"text": ARROWS.get(way), "heat": way or 0}
     elif valued:
         decimals = spec["decimals"] if isinstance(spec.get("decimals"), int) else 2
         out["level"] = number(item["value"], decimals) + (NB + spec["unit"] if spec.get("unit") else "")
@@ -263,9 +285,8 @@ def curves(quant):
               for r in entries if not _finite(r.get("value"))]
     if not (panels or table):
         return None
-    return {"panels": panels, "rows": table, "absent": "Non calculés : " + " ; ".join(absent) + "." if absent
-            else None,
-            "note": block_note(quant, "curves")}
+    missing = ["Non calculés : " + " ; ".join(absent) + "." if absent else None, block_note(quant, "curves")]
+    return {"panels": panels, "rows": table, "missing": " ".join(x for x in missing if x) or None}
 
 
 # --- rotation, styles, breadth ---------------------------------------------------------------------
@@ -347,11 +368,19 @@ def _mover(row, links):
             "reason": _t(row.get("reason")), "links": links(row.get("source_ids"))}
 
 
+def movers_note(groups):
+    told = any(row["reason"] for group in groups for row in group["up"] + group["down"])
+    return VOLUME_NOTE + (REASON_NOTE if told else "")
+
+
 def movers(quant, links):
-    """Largest moves of each universe, at most MAX_MOVERS each way; ``links``: source ids → links."""
-    out = []
+    """Largest moves of each universe, at most MAX_MOVERS each way, each company with the sector of its first index;
+    ``links``: source ids → links."""
+    out, sectors = [], {}
     for group in rows(quant, "movers"):
         sides = {side: [_mover(r, links) for r in (group.get(side) or [])[:MAX_MOVERS]] for side in ("up", "down")}
+        for row in sides["up"] + sides["down"]:
+            row["sector"] = sectors.setdefault(row["name"], row["sector"])
         if sides["up"] or sides["down"]:
             out.append({"universe": _t(group["universe"]), "asof": day_text(group.get("asof"))} | sides)
     return out
