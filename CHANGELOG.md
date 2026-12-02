@@ -27,6 +27,7 @@ Ce journal suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1
 - **Schéma 0.6** (`schema_v6.py`) : bloc calculé `quant`, mise en page finale (10 à 12 pages visées) en PDF et en texte, une démonstration (1dd9b01, 1ecc33a, c1ce746, 0103980).
 - **Moteur quantitatif** (`quant/`) : horizons, courbes miniatures, courbes de taux, rotation sectorielle, styles, largeur de marché, plus fortes variations, volatilité, corrélations, indicateurs techniques, résultats à venir ; commande de contrôle ; [méthode écrite](docs/METHODE_QUANT.md) (bcd7cde, dd57efc, 7f861e8, 56e8cfb). Dernière séance achevée des marchés affichés à leur cours du matin (ccecb72).
 - **Couche IA** (`ai/`) : tâches versionnées, session par fichiers, adaptateurs d'API éteints, contrôle de preuve, dossier, budget, journal, contrôle de forme d'une réponse (f0c9077, 9810696, e05cade, fafd80c).
+- **Equity Research, compte de résultat en flux** (`equity/flows.py`) : diagramme de Sankey adapté au type de société (entreprise, foncière, banque, assureur, société en perte), avec la répartition par activité quand elle est prouvée.
 - **Déploiement** (`deploy/`) : configuration CLOUD, consigne de la tâche planifiée ; image Docker et minuterie systemd, écrites et jamais exécutées (9346b75, 8dc0eb4, f707172, d4b0945).
 - **Documentation** : README, exploitation, architecture, contrat de données, sources, couche IA, coûts et feuilles de route alignés sur le code. Les documents d'étape (audit, comparaison, conceptions) sont marqués « historique ».
 

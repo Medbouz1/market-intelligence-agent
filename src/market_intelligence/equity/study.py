@@ -9,7 +9,7 @@ import hashlib
 import json
 
 from .. import __version__
-from . import METHOD_VERSION, backtest, capm, checks, events, rating, scores, signals, technical
+from . import METHOD_VERSION, backtest, capm, checks, events, flows, rating, scores, signals, technical
 from . import fundamentals as fu
 from . import returns as rt
 from . import valuation as va
@@ -113,6 +113,7 @@ def analyse(ds, cfg, entries=()):
             "identity": {key: ds.company.sheet.get(key) for key in _IDENTITY},
             "fiscal": {"last": profile["fiscal_years"][0], "current": profile["fiscal_years"][1]},
             "checks": found, "missing": ds.missing, "fundamentals": profile, "dividend_yield": dividend_yield(ds),
+            "income_flow": flows.statement(ds.company, valuation["kind"]),
             "signs": signs, "valuation": _strip(valuation),
             "peers": {"origin": ds.peers_origin, "rows": peer_rows(ds, valuation)},
             "consensus": {"eps": eps, "revisions": revisions, "recommendations": events.recommendations(ds),

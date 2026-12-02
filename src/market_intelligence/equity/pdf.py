@@ -12,7 +12,7 @@ from ..fmt import typo
 from ..fonts import register_fonts
 from ..pdf import BANNER, BANNER_TEXT, HEAD_SPACE, MARGIN, W, _Builder, _draw, make_doc
 from ..pdf_base import ACCENT, AMB, AMB_BG, AMB_T, CARD, DOWN, INK2, LINE, MUTED, NAVY, UP
-from .charts import SERIES, ColumnChart, LineChart, RangeChart
+from .charts import SERIES, ColumnChart, FlowChart, LineChart, RangeChart
 from .view import build
 
 RATING_TONES = {"BUY": UP, "SELL": DOWN, "HOLD": (AMB_T, AMB, AMB_BG), "NR": (INK2, LINE, CARD)}
@@ -35,6 +35,8 @@ class Pages(_Builder):
     # --- charts -------------------------------------------------------------------------------------
 
     def chart(self, spec, width, height=CHART_H):
+        if spec["kind"] == "flow":
+            return FlowChart(spec["title"], spec["nodes"], spec["links"], width, self.f, spec["unit"])
         if spec["kind"] == "ranges":
             rows = [row[:4] + (CHART_COLORS[row[4]],) for row in spec["rows"]]
             return RangeChart(spec["title"], rows, spec["price"], spec["price_label"], width, self.f, spec["unit"])

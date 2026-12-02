@@ -12,7 +12,8 @@ MISSING_PROSE = {
     "invalid_output": "réponse de la session hors format", "grounding_rejected": "texte refusé par le contrôle des chiffres",
     "advice_rejected": "texte refusé (formulation de conseil)", "input_missing": "rien à rédiger"}
 PROSE = {"thesis": "Thèse", "drivers": "Activité et moteurs", "changes": "Ce qui a changé", "catalysts": "Catalyseurs",
-         "risks": "Risques", "mind": "Ce qui changerait notre lecture"}
+         "risks": "Risques", "mind": "Ce qui changerait notre lecture",
+         "segments": "Répartition par activité"}
 CHECK_WORD = {"ok": "conforme", "warning": "à noter", "missing": "absent", "blocking": "bloquant"}
 SHOWN_YEARS = (0, 1, 2, 4, 9)               # columns of the scenario tables
 
@@ -69,6 +70,31 @@ def company(report):
     return [("p", text)] + prose(report, "drivers") + prose(report, "changes") + _prose_missing(report)
 
 
+def _flow(report):
+    """Diagram of the last income statement."""
+    if "income_flow" not in report:
+        return []
+    flow = report["income_flow"]
+    if not flow:
+        return [("note", "Compte de résultat en flux non dessiné : chiffre d'affaires ou résultat net absent des tableaux de Yahoo.")]
+    cur, nodes = flow["currency"], []
+    for node in flow["nodes"]:
+        points = None if node["growth"] is None else round(100 * node["growth"])
+        nodes.append(node | {"amount": t.billions(node["value"], cur, 2), "change": t.DASH if points is None else
+                             ("▲ " if points > 0 else "▼ " if points < 0 else "") + t.pct(points / 100, 0, points != 0)})
+    note = ("Largeur des bandes proportionnelle au montant, variation sur un an. « (solde) » : différence de deux lignes publiées. "
+            "Montants sous 0,2 % du chiffre d'affaires non dessinés.")
+    if all(node["growth"] is None for node in nodes):
+        note += " Variations absentes : Yahoo ne donne pas la même période un an avant."
+    note += {"published": " Répartition du chiffre d'affaires : publication de la société.",
+             "refused": " Répartition par activité non montrée : sa somme ne correspond pas au chiffre d'affaires de la période.",
+             None: ""}[flow["segments"]]
+    if any(c["id"] == "trailing_revenue" and c["status"] != "ok" for c in report["checks"]):
+        note += " Chiffre d'affaires de Yahoo à lire avec prudence (voir les contrôles)."
+    return [("charts", [{"kind": "flow", "title": "Le compte de résultat en flux : " + t.period(flow),
+                         "unit": "Yahoo, " + cur, "nodes": nodes, "links": flow["links"]}]), ("note", note)]
+
+
 def accounts(report):
     f, cur = report["fundamentals"], report["identity"].get("financialCurrency") or report["price"]["currency"]
     rows, bank = f["annual"], _bank(report)
@@ -93,7 +119,7 @@ def accounts(report):
                   ("Couverture des intérêts", "coverage", lambda x: t.times(x, 0))]
     lines.append(("Actions (M)", "shares", lambda x: t.num(x / 1e6, 0) if x else t.DASH))
     ttm = f["ttm"]
-    blocks = [_periods("Exercice clos en", rows, lines, 30),
+    blocks = _flow(report) + [_periods("Exercice clos en", rows, lines, 30),
               ("p", "Douze mois au " + t.day(ttm["end"]) + " (" + ttm["note"] + ") : " + (
                   "" if bank else "chiffre d'affaires " + amount(ttm.get("revenue")) + ", ") + "résultat net "
                + amount(ttm.get("net_income")) + "."),

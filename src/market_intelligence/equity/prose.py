@@ -26,6 +26,7 @@ from ..engine import parse_time
 from ..provenance import organisation
 from . import tasks, view
 from . import texts as t
+from .flows import segment
 
 _RATING = re.compile(r"\b(BUY|HOLD|SELL)\b")
 
@@ -58,6 +59,8 @@ def build_dossier(report, facts, cfg):
                for n, text in enumerate(measures(report), 1)]
     header = {"societe": report["name"], "titre": report["ticker"], "donnees_arretees_a": t.moment(report["asof"]),
               "activite_selon_yahoo": report["identity"].get("longBusinessSummary")}
+    if report.get("income_flow"):
+        header["periode_du_graphique"] = t.period(report["income_flow"])
     return Dossier(_facts(facts) + entries, header, base, cfg)
 
 
@@ -84,7 +87,8 @@ def research(report, store, engine, cfg):
     conf, dossier = rs.settings(cfg), build_dossier(report, [], cfg)
     values = _values(report) | {"page_budget": conf["page_budget"], "time_budget": conf["time_budget_minutes"],
                                 "forbidden_sites": ", ".join(conf["forbidden_hosts"]) or "aucun"}
-    text = json.dumps(dossier.view() | {"priorites": list(tasks.QUESTIONS)}, ensure_ascii=False, indent=1)
+    split = [tasks.SEGMENTS.format(period=t.period(report["income_flow"]))] if report.get("income_flow") else []
+    text = json.dumps(dossier.view() | {"priorites": split + list(tasks.QUESTIONS)}, ensure_ascii=False, indent=1)
     task = load_task("research_press").build([dossier_part(text)], values=values)
     task = replace(task, instruction=tasks.RESEARCH_INSTRUCTION.format(
         website=report["identity"].get("website") or "officiel", **values).strip())
@@ -103,10 +107,12 @@ def research(report, store, engine, cfg):
 
 # --- writing ------------------------------------------------------------------------------------------------
 
-def _item_problems(item, ctx):
+def _item_problems(item, ctx, block):
     problems = unknown_refs(item["refs"], ctx)
     if problems:
         return problems
+    if block == "segments" and segment(squash(item["text"])) is None:
+        return [(INVALID, "format attendu : " + tasks.SEGMENT_FORMAT)]
     hypothesis = item["kind"] == "hypothesis"
     problems = text_errors(item["text"], item["refs"], ctx, hypothesis=hypothesis)
     if _RATING.search(item["text"]):
@@ -138,7 +144,7 @@ class WriteCheck(Check):
         for block, items in result.output.items():
             good, bad = [], []
             for number, item in enumerate(items, 1):
-                found = _item_problems(item, self.ctx)
+                found = _item_problems(item, self.ctx, block)
                 if found:
                     bad.append(strongest(found))
                     problems.append(block + ", élément " + str(number) + " : " + " ; ".join(text for _, text in found))

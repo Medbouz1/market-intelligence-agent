@@ -228,3 +228,93 @@ class RangeChart(Chart):
                 c.setFillColor(colors.white)                           # the price line stays behind the figure
                 c.rect(x - (width if side == "right" else 0) - 1, y - 3, width + 2, 7, stroke=0, fill=1)
                 label(c, f, x, y - 2.1, text, f.regular, 6.4, INK2, align=side)
+
+
+class FlowChart(Chart):
+    """Sankey diagram: ``nodes`` in columns from left to right, ``links`` = [source, target, value]; widths are amounts.
+
+    Names stand outside the first and the last column, and over the bands, on a white veil, in the others."""
+
+    BAR, GAP, ROW, ROOM, SIZE = 1.8 * mm, 2 * mm, 8 * mm, 84 * mm, 6.8
+    TONES = {"revenue": (MUTED, 0.30), "profit": (UP[1], 0.38), "cost": (DOWN[1], 0.38)}
+
+    def __init__(self, title, nodes, links, width, fonts, unit=""):
+        self.columns = {}
+        for node in nodes:
+            self.columns.setdefault(node["column"], []).append(node)
+        self.nodes, self.links = {node["id"]: node for node in nodes}, links
+        room = max(self.ROOM, max(len(rows) * (self.ROW + self.GAP) for rows in self.columns.values()))
+        super().__init__(title, width, self.HEAD + room + 2 * mm, fonts, unit)
+        self.first, self.last = min(self.columns), max(self.columns)
+        self.left, right = (max(self._wide(node) for node in self.columns[k]) + 3 * mm for k in (self.first, self.last))
+        self.step = (width - self.left - right - self.BAR) / (self.last - self.first)
+
+    def _wide(self, node):
+        return max(stringWidth(text, self.f.semibold, self.SIZE) for text in (node["label"], node["amount"] + "   " + node["change"]))
+
+    def _need(self, rows, scale):
+        return sum(max(node["value"] * scale, self.ROW) for node in rows) + self.GAP * (len(rows) - 1)
+
+    def _place(self):
+        """{id: (left, top, height)} of the bars, and the scale: costs are spread under the results."""
+        room = self.h - self.HEAD - 2 * mm
+        scale = 0.64 * room / max(node["value"] for node in self.nodes.values())
+        while any(self._need(rows, scale) > room for rows in self.columns.values()):
+            scale *= 0.98
+        place = {}
+        for column, rows in self.columns.items():
+            spare = room - self._need(rows, scale)
+            apart = [column < 0 or node["tone"] == "cost" for node in rows[1:]]
+            more = min(spare / sum(apart), 9 * mm) if any(apart) else 0
+            top = room - (spare - more * sum(apart)) / (2 if column <= 0 else 4)
+            for node, wide in zip(rows, apart + [False]):
+                slot, height = max(node["value"] * scale, self.ROW), max(node["value"] * scale, 0.6)
+                place[node["id"]] = (self.left + (column - self.first) * self.step, top - (slot - height) / 2, height)
+                top -= slot + self.GAP + (more if wide else 0)
+        return place, scale
+
+    def draw(self):
+        c = self.canv
+        self.head()
+        place, scale = self._place()
+        out, into = {i: p[1] for i, p in place.items()}, {i: p[1] for i, p in place.items()}
+        starts = {}
+        for n, (source, target, value) in sorted(enumerate(self.links), key=lambda x: -place[x[1][1]][1]):
+            starts[n] = out[source]
+            out[source] -= value * scale
+        for n, (source, target, value) in sorted(enumerate(self.links), key=lambda x: -place[x[1][0]][1]):
+            self._band(place[source][0] + self.BAR, starts[n], place[target][0], into[target], max(value * scale, 0.5),
+                       self.nodes[source if self.nodes[target]["tone"] == "revenue" else target]["tone"])
+            into[target] -= value * scale
+        for ident, (x, top, height) in place.items():
+            c.setFillColor(self.TONES[self.nodes[ident]["tone"]][0])
+            c.rect(x, top - height, self.BAR, height, stroke=0, fill=1)
+        for ident, (x, top, height) in place.items():
+            self._name(self.nodes[ident], x, top - height / 2)
+
+    def _band(self, x1, y1, x2, y2, thick, tone):
+        color, amount = self.TONES[tone]
+        path, middle = self.canv.beginPath(), (x1 + x2) / 2
+        path.moveTo(x1, y1)
+        path.curveTo(middle, y1, middle, y2, x2, y2)
+        path.lineTo(x2, y2 - thick)
+        path.curveTo(middle, y2 - thick, middle, y1 - thick, x1, y1 - thick)
+        path.close()
+        self.canv.setFillColor(mix(color, amount))
+        self.canv.drawPath(path, stroke=0, fill=1)
+
+    def _name(self, node, x, y):
+        c, f, last = self.canv, self.f, node["column"] == self.last
+        outside, amount, growth = last or node["column"] == self.first, node["amount"], node["change"]
+        width = self._wide(node) if outside else min(self._wide(node), self.step - self.BAR - 2.4 * mm)
+        edge = x + self.BAR + 1.4 * mm if last else x - 1.2 * mm - width
+        if not outside:
+            c.saveState()
+            c.setFillColor(colors.white)
+            c.setFillAlpha(0.72)
+            c.roundRect(edge - 0.8 * mm, y - 3.3 * mm, width + 1.4 * mm, 6.8 * mm, 1 * mm, stroke=0, fill=1)
+            c.restoreState()
+        label(c, f, edge, y + 0.5 * mm, node["label"], f.semibold, self.SIZE, INK, width)
+        end = label(c, f, edge, y - 2.4 * mm, amount, f.regular, self.SIZE, INK, width)
+        tone = UP[0] if growth.startswith("▲") else DOWN[0] if growth.startswith("▼") else MUTED
+        label(c, f, edge + end + 1.2 * mm, y - 2.4 * mm, growth, f.semibold, 6.4, tone, max(width - end - 1.2 * mm, 8 * mm))
