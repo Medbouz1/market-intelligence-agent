@@ -393,13 +393,86 @@ kind = "rate"
 id = "JP30Y"
 freshness_hours = 72
 
-# Instruments sans source autorisée gratuite (docs/DATA_SOURCES.md §5) : sans observation, ils
-# sont « non collecté : donnée sous licence » ; tout autre instrument absent a une cause d'échec.
+# Crédit (ETF) et instruments de la bande du matin ([normalize] morning), sous leur symbole de source.
+[instruments.extended_v4."HYG"]
+label = "HYG (ETF crédit HY US)"
+decimals = 2
+unit = "$"
+change_unit = "%"
+threshold = 0.20
+asset_class = "credit"
+kind = "price"
+id = "HYG"
+freshness_hours = 72
+
+[instruments.extended_v4."LQD"]
+label = "LQD (ETF crédit IG US)"
+decimals = 2
+unit = "$"
+change_unit = "%"
+threshold = 0.20
+asset_class = "credit"
+kind = "price"
+id = "LQD"
+freshness_hours = 72
+
+[instruments.extended_v4."ES=F"]
+label = "Future S&P 500"
+decimals = 2
+unit = ""
+change_unit = "%"
+threshold = 0.25
+asset_class = "actions"
+kind = "price"
+id = "ES-FUT"
+freshness_hours = 30
+
+[instruments.extended_v4."NQ=F"]
+label = "Future Nasdaq 100"
+decimals = 2
+unit = ""
+change_unit = "%"
+threshold = 0.25
+asset_class = "actions"
+kind = "price"
+id = "NQ-FUT"
+freshness_hours = 30
+
+[instruments.extended_v4."RTY=F"]
+label = "Future Russell 2000"
+decimals = 2
+unit = ""
+change_unit = "%"
+threshold = 0.25
+asset_class = "actions"
+kind = "price"
+id = "RTY-FUT"
+freshness_hours = 30
+
+[instruments.extended_v4."BTC-USD"]
+label = "Bitcoin"
+decimals = 0
+unit = "$"
+change_unit = "%"
+threshold = 1.00
+asset_class = "cryptoactifs"
+kind = "price"
+id = "BTCUSD"
+freshness_hours = 30
+
+# Instruments sans aucune source autorisée (docs/DATA_SOURCES.md §5) : sans observation, ils sont
+# « non collecté : donnée sous licence ». Tout autre instrument absent a une cause d'échec.
 [instruments.licence]
-required = [
+required = ["US IG OAS", "US HY OAS"]
+
+# Instruments donnés seulement par un collecteur non officiel (identifiant du collecteur) : sous
+# licence quand il ne tourne pas, en échec quand il tourne sans les donner.
+[instruments.licence.unless]
+yahoo = [
   "S&P 500", "Nasdaq 100", "CAC 40", "Euro Stoxx 50", "Gold", "Brent", "WTI",
   "Dow Jones", "Russell 2000", "DAX", "Nikkei 225", "Hang Seng", "CSI 300", "Kospi",
-  "DXY", "USD/JPY", "GBP/USD", "Silver", "Natural gas", "Copper", "VIX", "US IG OAS", "US HY OAS",
+  "DXY", "USD/JPY", "GBP/USD", "Silver", "Natural gas", "Copper", "VIX",
+  "HYG", "LQD", "ES=F", "NQ=F", "RTY=F", "BTC-USD",
 ]
 
 # Âge maximal d'une observation, en jours ouvrés (lundi à vendredi) entre sa date et celle de
@@ -408,7 +481,11 @@ required = [
 [instruments.staleness]
 default_business_days = 3
 
+# Un cours en séance de l'avant-veille n'est plus un cours de 8 h.
 [instruments.staleness.data_type]
+spot = 1
+future_last = 1
+intraday = 1
 
 [instruments.staleness.instrument]
 # Publication à J+1 vers midi (Londres) : J-2 à 8 h, plus un pont.
@@ -419,6 +496,74 @@ default_business_days = 3
 "JGB 2Y" = 4
 "JGB 10Y" = 4
 "JGB 30Y" = 4
+
+# ---------------------------------------------------------------------------
+# Normalisation (étape ②) : réglages de normalize.py.
+# ---------------------------------------------------------------------------
+
+[normalize]
+# Variation du jour : nulle si l'observation précédente est plus ancienne (jours ouvrés).
+max_change_gap_business_days = 3
+# Communiqués officiels de la période affichés au plus.
+max_headlines = 12
+# Bande du matin, dans cet ordre (6 au plus, jamais un des 12 instruments du tableau).
+morning = ["ES=F", "NQ=F", "RTY=F", "BTC-USD"]
+
+# Calendrier économique : événements, agenda et publications chiffrées.
+[normalize.calendar]
+# Horizon des événements et de l'agenda, en jours.
+days = 14
+# Publications à venir chiffrées : jusqu'à la fin du n-ième jour ouvré après l'édition.
+upcoming_business_days = 1
+# Publications affichées au plus ; celles de faible importance d'un agrégateur ne le sont jamais.
+max_releases = 20
+# Libellé d'une ligne : celui qu'elle porte, sinon celui de la première expression trouvée ici dans son titre
+# (insensible à la casse, pour la zone), sinon celui de l'indicateur de l'agrégateur ([yahoo.calendar] indicators).
+# Facultatifs : « importance » (l'emporte sur celle du collecteur), « unit », « decimals », « statistic »
+# (statistique officielle de [collect.statistics] publiée avec ce titre).
+rules = [
+  { zone = "Zone euro", match = "^flash estimate inflation euro area", label = "Inflation (IPCH), estimation rapide" },
+  { zone = "Zone euro", match = "^inflation \\(hicp\\)", label = "Inflation (IPCH), chiffre définitif" },
+  { zone = "Zone euro", match = "^unemployment$", label = "Taux de chômage" },
+  { zone = "Zone euro", match = "^(preliminary )?flash estimate gdp", label = "PIB, estimation rapide" },
+  { zone = "Zone euro", match = "^gdp main aggregates", label = "PIB et emploi, chiffres révisés" },
+  { zone = "Zone euro", match = "^industrial production$", label = "Production industrielle" },
+  { zone = "Zone euro", match = "^retail trade$", label = "Ventes au détail" },
+  { zone = "Zone euro", match = "^industrial producer prices", label = "Prix à la production industrielle" },
+  { zone = "Zone euro", match = "^services production$", label = "Production dans les services" },
+  { zone = "Zone euro", match = "^production in construction$", label = "Production dans la construction" },
+  { zone = "Zone euro", match = "^international trade in goods$", label = "Commerce extérieur de biens" },
+  { zone = "Zone euro", match = "^labour cost index$", label = "Coût du travail" },
+  { zone = "Zone euro", match = "^job vacancy$", label = "Emplois vacants" },
+]
+
+# Statistique officielle ([collect.statistics]) et indicateurs de l'agrégateur publiés avec elle : la valeur
+# officielle l'emporte, l'agrégateur ne donne que le consensus. Les titres du calendrier officiel viennent de
+# « releases » de [collect.statistics].
+[normalize.calendar.statistics]
+"EZ-HICP-YOY" = ["EZ-HICP-FLASH", "EZ-HICP-FINAL"]
+"EZ-HICP-CORE-YOY" = ["EZ-HICPX-FLASH", "EZ-HICPX-FINAL"]
+"EZ-UNEMPLOYMENT" = ["EZ-UNEMP"]
+"EZ-GDP-QOQ" = ["EZ-GDP-FLASH", "EZ-GDP-REV"]
+"EZ-INDPROD-MOM" = ["EZ-IP"]
+"EZ-RETAIL-MOM" = ["EZ-RETAIL"]
+
+# Code de région d'un agrégateur -> zone affichée ; une région absente n'est pas suivie.
+[normalize.calendar.zones]
+US = "États-Unis"
+USA = "États-Unis"
+EU = "Zone euro"
+EMU = "Zone euro"
+EZ = "Zone euro"
+DE = "Allemagne"
+FR = "France"
+IT = "Italie"
+ES = "Espagne"
+GB = "Royaume-Uni"
+UK = "Royaume-Uni"
+JP = "Japon"
+CN = "Chine"
+CH = "Suisse"
 
 # ---------------------------------------------------------------------------
 # Écarts calculés (minuend - subtrahend), seulement si les deux valeurs existent.

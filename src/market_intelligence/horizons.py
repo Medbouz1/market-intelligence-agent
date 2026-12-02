@@ -16,7 +16,7 @@ from decimal import Decimal
 from .config import instrument_spec
 from .engine import parse_time
 from .fmt import PARIS, shown
-from .normalize_base import edition_config
+from .normalize_base import CLOSES_OF, edition_config
 from .technicals import MAX_GAP_DAYS, _not_daily
 
 KEYS = ("sessions_5", "wtd", "mtd", "ytd", "high_52w", "low_52w", "run")
@@ -213,10 +213,11 @@ def for_item(item, rows, spec, cutoff):
     if parse_time(item["asof"]) > moment:
         raise ValueError("Horizons " + str(item.get("instrument")) + " : observation après l'heure d'arrêt")
     day, contract = observed_day(item["asof"]).isoformat(), contract_month(item)
-    current = {"date": day, "close": item["value"], "unit": spec.get("unit"), "data_type": item.get("data_type"),
+    kind = CLOSES_OF.get(item.get("data_type"), item.get("data_type"))
+    current = {"date": day, "close": item["value"], "unit": spec.get("unit"), "data_type": kind,
                "contract": contract}
-    before = series(rows, item.get("data_type"), spec.get("unit"), contract, before=day)
-    return compute(before + [current], spec, day, data_type=item.get("data_type"), contract=contract)
+    before = series(rows, kind, spec.get("unit"), contract, before=day)
+    return compute(before + [current], spec, day, data_type=kind, contract=contract)
 
 
 def horizons_block(snapshot, rows_by_instrument, cfg):

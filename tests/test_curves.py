@@ -4,12 +4,11 @@ import json
 import unittest
 
 from market_intelligence import curves as cv
-from market_intelligence.config import load_config
 from market_intelligence.normalize import normalize
 
-from tests.test_normalize import BUNDLE, NOW
+from tests.test_normalize import BUNDLE, NOW, base_config
 
-CFG = load_config()
+CFG = base_config()
 SOURCES = {"OFF": {"id": "OFF", "kind": "official"}, "PRESS": {"id": "PRESS", "kind": "press"}}
 US, DE = "15:30:00-05:00", "12:00:00+01:00"
 
