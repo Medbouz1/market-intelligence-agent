@@ -25,7 +25,7 @@ REGIME_NOTE = "Règle descriptive appliquée aux variations affichées, non pré
 COMOVEMENT_NOTE = "Corrélation observée, pas une causalité."
 BLOCK = "markets_ext"
 # Stand-ins of instruments that no authorised source gives, read from 0.4 on ([regime.substitutes]).
-SUBSTITUTES = {"US HY OAS": {"code": "HYG", "sign": -1, "label": "Crédit HY US (ETF HYG, approximation)"}}
+SUBSTITUTES = {"US HY OAS": {"code": "HYG", "sign": -1, "label": "Écart de crédit HY (via HYG)"}}
 _MOVES = {1: "en hausse", -1: "en baisse", 0: "stable"}
 _CONDITION_KEYS = (("all", "toutes : "), ("any", "au moins une : "), ("none", "aucune : "))
 _MIN_CORRELATION_POINTS = 3

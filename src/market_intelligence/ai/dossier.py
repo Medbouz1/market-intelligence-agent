@@ -7,7 +7,7 @@ tables (``levels``) and the snapshot sources that prove it. A written text cites
 from __future__ import annotations
 
 import json
-from datetime import timedelta
+from datetime import date, timedelta
 
 from ..config import instrument_spec
 from ..crossasset import signs
@@ -57,14 +57,28 @@ def _market_levels(item, spec):
     return levels
 
 
+def _session(item, horizon, cfg):
+    """(view, level, sign) of the last finished session, for a market shown at its price of the morning."""
+    session, unit = (horizon or {}).get("session"), (horizon or {}).get("unit")
+    if not isinstance(session, dict) or not is_number(session.get("change")) or unit not in _CHANGE_UNITS:
+        return {}, {}, None
+    sign = signs({item["instrument"]: item | {"change_value": round(session["change"], 2), "change_unit": unit}}, cfg).get(
+        item["instrument"])
+    day = date_words(date.fromisoformat(session["date"]))
+    return ({"seance_precedente": MOVES[sign] + " (" + day + ")"},
+            {"seance_precedente": change_text(session["change"], unit)}, sign)
+
+
 def _market_entry(ref, kind, item, sign, horizon, report, cfg):
     spec = instrument_spec(item["instrument"], cfg) or {"label": item["instrument"]}
     confidence = ((report.get("provenance") or {}).get(item["instrument"]) or {}).get("confidence") or {}
     view = {"ref": ref, "instrument": spec["label"], "classe": spec.get("asset_class"), "mouvement": MOVES[sign],
             "observation": date_words(to_paris(item["asof"]).date()) if item.get("asof") else None,
             "confiance": confidence.get("level")} | (_horizon_texts(horizon or {}) or _change_texts(item))
-    return Entry(ref, kind, compact(view), [item["source_id"]], _market_levels(item, spec),
-                 data={"code": item["instrument"], "label": spec["label"], "sign": sign, "value": item["value"]})
+    session, level, before = _session(item, horizon, cfg)
+    return Entry(ref, kind, compact(view | session), [item["source_id"]], _market_levels(item, spec) | level,
+                 data={"code": item["instrument"], "label": spec["label"], "sign": sign, "session_sign": before,
+                       "value": item["value"]})
 
 
 def _markets(report, quant, cfg):
@@ -217,10 +231,11 @@ class Dossier:
         return self.header["horizons_autorises"]
 
     def signs(self):
-        """[(plain names, 1 or -1)] of the markets that moved, for the direction check."""
+        """[(plain names, 1 or -1)] of the markets that moved, for the direction check. A market that went one way in
+        the last session and the other way this morning is left out: both directions are true of it."""
         out = []
         for entry in self.of("market") + self.of("ext"):
-            if entry.data["sign"] in (1, -1):
+            if entry.data["sign"] in (1, -1) and entry.data["session_sign"] != -entry.data["sign"]:
                 names = {plain(entry.data["label"]), plain(entry.data["code"])}
                 names = sorted(name for name in names if len(name) >= MIN_NAME)
                 out += [(names, entry.data["sign"])] if names else []

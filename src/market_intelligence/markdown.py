@@ -11,7 +11,9 @@ import re
 
 from .fmt import NB, number
 from .view import CALCULATED, LEGEND, VIGILANCE, build_view
-from .view_production import CATEGORY_LABELS, CATEGORY_NOTE, HEADLINES_NOTE, NO_CONSENSUS_NOTE, NOT_COLLECTED
+from .view_production import (
+    CATEGORY_NOTE, CHIP_LABELS, FINAL_CATEGORY_NOTE, HEADLINES_NOTE, NO_CONSENSUS_NOTE, NOT_COLLECTED,
+)
 
 ARROW = {1: "▲", -1: "▼", 0: "►"}
 DASH = "–"
@@ -122,22 +124,22 @@ def _source(row):
 
 def _badge(item):
     """« Établi · » before a categorised item (0.5), nothing otherwise."""
-    return CATEGORY_LABELS[item["category"]] + " · " if item.get("category") else ""
+    return CHIP_LABELS[item["category"]] + " · " if item.get("category") else ""
 
 
 def _legend(out, v, block):
     """Meaning of the badges, once, in the first block that shows one."""
     if v["category_legend"] == block:
-        out.p("_" + CATEGORY_NOTE + "_")
+        out.p("_" + (FINAL_CATEGORY_NOTE if v["layout"] == "final" else CATEGORY_NOTE) + "_")
 
 
 def _claim(block):
     kind, badge = block["kind"], _badge(block)
-    if kind == "interpretation":
-        return badge + "LECTURE ATTRIBUÉE — " + block["text"] + _links(block["links"])
-    if kind == "hypothesis":
-        return badge + "HYPOTHÈSE — _" + block["text"] + "_" + _links(block["links"])
     theme = "**" + block["theme"].rstrip(".") + ".** " if block.get("theme") else ""
+    if kind == "interpretation" and block["category"] != "reading":
+        return badge + "LECTURE ATTRIBUÉE — " + theme + block["text"] + _links(block["links"])
+    if kind == "hypothesis":
+        return badge + "HYPOTHÈSE — " + theme + "_" + block["text"] + "_" + _links(block["links"])
     return badge + theme + block["text"] + _links(block["links"])
 
 
@@ -154,6 +156,8 @@ def _header(out, v):
     if v["synthetic"]:
         out.lines.append("> DONNÉES FICTIVES — démonstration")
     out.last = "p"
+    if v.get("reconstituted"):
+        out.lines.append("> " + v["reconstituted"])
     if v["degraded"]:
         out.p("> **" + v["degraded"]["title"] + "**")
         out.lines += [">", "> " + v["degraded"]["line"]]
@@ -213,9 +217,11 @@ def _key_event(out, v):
 
 
 def _watchlist(out, v):
-    out.h("### Valeurs à suivre aujourd'hui")
+    session = " · séance du " + v["watch_session"] if v.get("watch_session") else ""
+    out.h("### Valeurs à suivre aujourd'hui" + session)
     for w in v["watchlist"]:
-        out.li("**" + w["name"] + "** " + _arrow(w["direction"]) + " " + w["move"] + " — " + w["reason"])
+        day = " (" + w["session"] + ")" if w.get("session") else ""
+        out.li("**" + w["name"] + "** " + _arrow(w["direction"]) + " " + w["move"] + day + " — " + w["reason"])
     out.p((_sources_line(v["watch_links"]) + ". " if v["watch_links"] else "") + "_" + VIGILANCE + "_")
 
 

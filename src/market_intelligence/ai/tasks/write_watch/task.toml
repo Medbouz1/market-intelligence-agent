@@ -5,7 +5,7 @@ stage = "write"
 blocks = ["watchlist"]
 effort = "low"
 max_output_tokens = 4000
-content_sha256 = "4c8fa67ce96d952eba441733ef243ecbb1087bfef25632efd16c9ee1d08498de"
+content_sha256 = "830707e2fb158066e80839ff455ceead6a41d5bb8596821fb2514f003719a26d"
 instruction = """
 Édition du {{edition_date}}, données arrêtées à {{cutoff}}. Rédige le bloc {{blocks}}. Rends l'objet JSON demandé.
 """

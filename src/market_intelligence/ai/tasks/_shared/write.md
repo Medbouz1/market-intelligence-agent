@@ -11,7 +11,7 @@ Chaque entrée du dossier porte une référence (`ref`) :
 | Préfixe | Contenu |
 |---|---|
 | `F` | fait prouvé par un extrait : `texte`, `categorie`, `attribution`, `zone`, `theme` |
-| `MK`, `MX` | marché du tableau principal ou étendu : sens du jour en mots, variations sur une semaine, un mois, un an |
+| `MK`, `MX` | marché du tableau principal ou étendu : sens du jour en mots, variations sur une semaine, un mois, un an ; `seance_precedente` quand le cours affiché est celui du matin : sens de la dernière séance (écris alors « mardi » ou « ce matin », jamais l'un pour l'autre) |
 | `RL` | publication macroéconomique : lecture en mots par rapport au consensus et au précédent |
 | `SP` | écart de taux calculé |
 | `RG`, `CM` | régime de marché et co-mouvement calculés |

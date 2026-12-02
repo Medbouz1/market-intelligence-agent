@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from reportlab.lib.units import mm
-from reportlab.platypus import CondPageBreak, HRFlowable, Paragraph, Spacer, Table
+from reportlab.platypus import CondPageBreak, HRFlowable, KeepTogether, Paragraph, Spacer, Table
 
 from market_intelligence import pdf, pdf_final
 from market_intelligence.engine import MARKETS, build_report, validate
@@ -16,7 +16,8 @@ from market_intelligence.fmt import NB
 from market_intelligence.fonts import register_fonts
 from market_intelligence.markdown import render_markdown
 from market_intelligence.pdf import ROOM, dashboard_overflows, make_doc, render_pdf
-from market_intelligence.pdf_final import MIN_FILL, PAGES, FinalBuilder, density, fitted, measured
+from market_intelligence.pdf_base import MUTED
+from market_intelligence.pdf_final import MIN_FILL, MIN_WATCH, PAGES, FinalBuilder, fit_dashboard, fitted, measured
 from market_intelligence.pdf_widgets import Tiles
 from market_intelligence.schema_v6 import prose_ids
 from market_intelligence.view import build_view
@@ -284,6 +285,89 @@ class TestFitted(unittest.TestCase):
         self.assertTrue(0 < fill <= 1)
 
 
+class TestFirstRealEdition(unittest.TestCase):
+    """Defects seen on the first real edition, one test per fix."""
+
+    def test_watch_rows_go_to_part_5_when_page_1_is_full(self):
+        kept = set()
+        for sentences in (1, 18, 24, 30, 60):
+            report = copy.deepcopy(REPORT)
+            report["key_event"] = None
+            report["diagnostic"]["text"] = "EXEMPLE FICTIF : " + "les marchés évoluent sans tendance nette. " * sentences
+            view = build_view(report)
+            dense, rows = fit_dashboard(view, WIDE)
+            builder = FinalBuilder(view, WIDE, dense, watch=rows)
+            texts = _texts(builder.story(PART_BREAK))
+            for w in VIEW["watchlist"]:
+                self.assertEqual(texts.count(w["name"]), 1, w["name"])              # nothing lost, nothing twice
+            self.assertEqual("Valeurs à suivre (suite)" in texts, rows < 6)
+            self.assertEqual(builder.dashboard_height() > ROOM, sentences == 60)    # the warning only when even that fails
+            kept.add(rows)
+        self.assertEqual(kept, {6, 5, 4, MIN_WATCH})
+        self.assertIn("VALEURS À SUIVRE AUJOURD'HUI · séance du 02/12", _texts(FinalBuilder(VIEW, F).dashboard()))
+
+    def test_a_risk_table_is_never_split(self):
+        for name in ("complete", "long"):
+            for fonts in FONTS:
+                doc = traced(name, fonts)[1]
+                self.assertEqual(sum(hasattr(fl, "mi_scenarios") for _page, fl in doc.trace), 3)
+
+    def test_sectors_in_full_their_sources_small_and_grey(self):
+        builder = FinalBuilder(VIEWS["long"], WIDE)
+        for s in builder.v["sectors"]:
+            card = builder.sector(s)
+            self.assertLessEqual({pdf_final._tight(t).strip() for _head, texts in s["lines"] for t in texts},
+                                 set(_texts([card])))
+            for frag in card._cellvalues[0][0].frags:
+                if frag.text.startswith("["):
+                    self.assertEqual((frag.textColor.hexval(), frag.fontSize), (MUTED.hexval(), 6))
+
+    def test_chips_of_the_claims(self):
+        builder = FinalBuilder(VIEW, F)
+        texts = {b["theme"]: re.sub(r"\s+", " ", builder.claim(b).getPlainText()) for b in VIEW["summary"]}
+        for theme, chip in (("Actions", "Établi"), ("Inflation", "Lecture attribuée"), ("Volatilité et crédit", "Données")):
+            self.assertTrue(texts[theme].startswith("● " + chip + " " + theme + "."), texts[theme])
+            self.assertIn(chip + " · **" + theme + ".** ", TEXT)
+        self.assertIn("HYPOTHÈSE Lecture d'ensemble.", texts["Lecture d'ensemble"])
+        self.assertIn("Données : cours collectés et calculs de l'édition", TEXT)
+        self.assertTrue(any("Données" + NB + ": cours collectés" in t for t in _texts(builder.story(PART_BREAK))))
+
+    def test_one_table_for_the_agenda(self):
+        table = next(fl for fl in FinalBuilder(VIEW, F).agenda_rows() if isinstance(fl, Table))
+        rows = {"".join(_texts(r[2]))[:24]: tuple("".join(_texts(c)) for c in r[3:5]) for r in table._cellvalues}
+        self.assertEqual((rows["Rendez-vous"], rows["Créations d'emplois non "]), (("Consensus", "Précédent"), ("90", "142")))
+        self.assertNotIn("Publications à venir", _headings(FinalBuilder(VIEW, F).story(PART_BREAK)))
+        self.assertNotIn("Publications à venir", TEXT)
+
+    def test_reconstituted_edition_on_page_1(self):
+        report, line = copy.deepcopy(REPORT), "Édition reconstituée : collecte 15h52–15h55, données publiées après 8h00 écartées"
+        report["edition"]["collection"].update(started_at="2026-12-03T15:52:00+01:00", ended_at="2026-12-03T15:55:00+01:00")
+        builder = FinalBuilder(build_view(copy.deepcopy(report)), WIDE)
+        self.assertIn(line.replace(" :", NB + ":"), _texts(builder.dashboard()))
+        self.assertIn(line, render_markdown(report))
+        self.assertNotIn("reconstituée", TEXT)
+
+    def test_reason_of_a_mover_on_its_own_line(self):
+        builder, row = FinalBuilder(VIEW, F), next(r for r in VIEW["movers"][0]["up"] if r["reason"])
+        self.assertTrue(any(getattr(f, "lineBreak", False) for f in builder.mover([row], 0)[0].frags))
+        self.assertFalse(any(getattr(f, "lineBreak", False) for f in builder.mover([dict(row, reason=None)], 0)[0].frags))
+
+    def test_curve_notes_on_one_line_and_markets_low_on_a_page(self):
+        view = dict(VIEW, curves=dict(VIEW["curves"], missing="Non calculés : X. Points absents : Y."))
+        self.assertEqual(sum("Points absents" in t for t in _texts(FinalBuilder(view, F).curves())), 1)
+        table = next(fl for fl in FinalBuilder(VIEW, F).markets_table() if isinstance(fl, Table))
+        self.assertLessEqual(table.mi_first, 5)
+
+    def test_last_session_in_the_tile_and_in_the_text(self):
+        self.assertIn("Séance du 02/12 : ▲ +4,81" + NB + "%", TEXT)
+        row = next(r for r in VIEW["tile_rows"] if any(t["code"] == "Brent" for t in r["tiles"]))
+        canvas = RecordingCanvas()
+        tiles = Tiles(row["tiles"], pdf.W, F, cols=4)
+        tiles.canv = canvas
+        tiles.draw()
+        self.assertIn("Séance du 02/12 : ▲ +4,81" + NB + "%", str(canvas.texts).replace("\\xa0", NB))
+
+
 class TestPdfBlocks(unittest.TestCase):
     def drawn(self, flowable):
         canvas = RecordingCanvas()
@@ -302,7 +386,7 @@ class TestPdfBlocks(unittest.TestCase):
     def test_headings_of_part_3(self):
         builder = FinalBuilder(VIEW, F)
         heads = _headings(builder.blocks(VIEW["parts"][2]))
-        self.assertEqual([h for h in heads if not h.startswith(("Secteurs", "S&P", "CAC"))], [
+        self.assertEqual([h for h in heads if not h.startswith(("Secteurs", "S&P", "CAC", "Nasdaq"))], [
             "Mouvements du jour", "Courbes de taux, pentes et écarts", "Marchés", "Rotation sectorielle",
             "Styles (écart de performance)",
             "Largeur de marché", "Plus fortes variations", "Indicateurs techniques", "Volatilité et corrélations",
@@ -333,7 +417,7 @@ class TestPdfBlocks(unittest.TestCase):
 
     def test_scenarios_in_three_columns(self):
         builder = FinalBuilder(VIEW, F)
-        cards = [fl for fl in builder.scenarios() if getattr(fl, "mi_scenarios", False)]
+        cards = [kept._content[0] for kept in builder.scenarios() if isinstance(kept, KeepTogether)]
         self.assertEqual(len(cards), 3)
         for card, risk in zip(cards, VIEW["scenarios"]):
             self.assertEqual(len(card._cellvalues[0]), 4)                    # the name of the field, three scenarios
@@ -343,17 +427,8 @@ class TestPdfBlocks(unittest.TestCase):
         self.assertIn("55" + NB + "%", _texts([cards[0]]))
 
     def test_probability_not_estimated_is_said(self):
-        texts = _texts([fl for fl in FinalBuilder(VIEW, F).scenarios() if getattr(fl, "mi_scenarios", False)][1:2])
+        texts = _texts([fl for fl in FinalBuilder(VIEW, F).scenarios() if isinstance(fl, KeepTogether)][1:2])
         self.assertIn("Probabilité non estimée", texts)
-
-    def test_sector_lines_stay_on_one_line(self):
-        builder = FinalBuilder(VIEWS["long"], WIDE)
-        for s in builder.v["sectors"]:
-            card = builder.sector(s)
-            lines = card._cellvalues[0][1]
-            self.assertLessEqual(len(lines), 5)
-            for line in lines:
-                self.assertLessEqual(line.wrap(140 * mm, 100)[1], 1.5 * builder.st["line"].leading)
 
     def test_technicals_others_on_one_line(self):
         texts = _texts(FinalBuilder(VIEW, F).technicals())
@@ -371,7 +446,7 @@ class TestPdfBlocks(unittest.TestCase):
         builder = FinalBuilder(VIEW, F)
         part6 = builder.blocks(VIEW["parts"][5])
         texts = _texts(part6)
-        self.assertEqual(sum(t.startswith("échec (1)") or "échec (1)" in t for t in texts), 1)
+        self.assertEqual(sum("1 échec (example.org)" in t for t in texts), 1)
         self.assertTrue(any(t.startswith("Agrégateurs, pour recoupement — Fournisseur de cotations fictif" + NB
                                          + "[24]") for t in texts))
         self.assertTrue(any("Consensus non daté (3)" in t for t in texts))
@@ -447,8 +522,8 @@ class TestPdfBlocks(unittest.TestCase):
         report["diagnostic"]["text"] += " La phrase fictive de plus allonge le diagnostic d'une ligne entière, pour la mesure."
         for fonts in FONTS:
             view = build_view(copy.deepcopy(report))
-            self.assertLessEqual(FinalBuilder(view, fonts, density(view, fonts)).dashboard_height(), ROOM,
-                                 fonts.family)
+            dense, rows = fit_dashboard(view, fonts)
+            self.assertLessEqual(FinalBuilder(view, fonts, dense, watch=rows).dashboard_height(), ROOM, fonts.family)
 
     def test_the_densest_part_1_keeps_every_figure(self):
         """The line of the sectors, repeated in part 5, is the only block the tightest setting leaves out."""

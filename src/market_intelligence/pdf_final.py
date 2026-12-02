@@ -25,13 +25,15 @@ from .pdf_base import ACCENT, AMB, AMB_T, INK2, LINE, MUTED, NAVY, TEAL, VIOLET,
 from .pdf_quant import QuantBlocks
 from .pdf_widgets import Chips, Tiles
 from .view_final import CALCULATED_NOTE, SCENARIO_HEADS
-from .view_production import CATEGORY_NOTE, HEADLINES_NOTE, NO_CONSENSUS_NOTE
+from .view_production import FINAL_CATEGORY_NOTE, HEADLINES_NOTE, NO_CONSENSUS_NOTE
 
 KEEP_HEIGHT = 34 * mm                   # a table up to this height stays in one piece
 FIRST_ROWS = 3                          # header excluded: rows never alone at the bottom, or at the top, of a page
 PART_BREAK = 40 * mm                    # room a part asks for at most, when its title and first lines need less
 HEAD_W = 24 * mm                        # column of the field names in a scenario card
 MAX_REFS = 6                            # numbers of sources written side by side
+MIN_WATCH = 3                           # rows of the watch list that stay on page 1
+FIGURES = ("consensus", "previous")
 # Sizes tried for the texts of parts 2 to 6, until the edition has 10 to 12 pages and no near-empty last page.
 SCALES = (1.0, 1.02, 0.98, 1.04, 0.96, 1.06, 0.94, 1.08, 0.92, 1.1, 1.12)
 PAGES, MIN_FILL = (10, 12), 0.4
@@ -80,9 +82,15 @@ class FinalBuilder(QuantBlocks, _Builder):
     """Blocks of the final edition; the dashboard and the claims are those of ``_Builder``. ``dense`` (0 to 2)
     tightens part 1, ``scale`` sets the size of the texts of parts 2 to 6 (``fitted`` chooses both)."""
 
-    key_width, watch_width = 76 * mm, 100 * mm
+    key_width, watch_width, watch_name = 76 * mm, 100 * mm, 31 * mm
 
-    def __init__(self, view, fonts, dense=0, scale=1.0):
+    def __init__(self, view, fonts, dense=0, scale=1.0, watch=None):
+        """``watch``: rows of the watch list on page 1, the others in part 5 (all of them on page 1 by default)."""
+        if watch is not None and watch < len(view["watchlist"]):
+            parts = [dict(p, blocks=list(p["blocks"])) for p in view["parts"]]
+            part5 = next((p for p in parts if p["number"] == 5 and p["blocks"]), parts[-1])
+            part5["blocks"].insert("sectors" in part5["blocks"], "watch_rest")
+            view = dict(view, parts=parts, watchlist=view["watchlist"][:watch], watch_rest=view["watchlist"][watch:])
         super().__init__(view, fonts, dense)
         self.scale = scale
         self._final_styles()
@@ -168,10 +176,11 @@ class FinalBuilder(QuantBlocks, _Builder):
         parts = (part.replace(" ", NB) for part in (row["zone"], row["period_text"], row["unit_text"]) if part)
         return self.font(self.esc(_dotted(*parts, sep=NB + "· ")), MUTED, size=6.6)
 
-    def refs(self, links):
+    def refs(self, links, grey=False):
         """« [3] [12] »: numbers of the sources in part 6, the first ones when they are many."""
         found = [(self.v["numbers"].get(link["id"]), link["url"]) for link in links]
-        found = [self.link(url, self.esc("[%d]" % n)) for n, url in found if n]
+        found = [(self.esc("[%d]" % n), url) for n, url in found if n]
+        found = [self.link(url, self.font(text, MUTED, size=6) if grey else text) for text, url in found]
         return " ".join(found[:MAX_REFS]) + (" …" if len(found) > MAX_REFS else "")
 
     def links(self, links, prefix="  Sources : "):
@@ -197,6 +206,11 @@ class FinalBuilder(QuantBlocks, _Builder):
         return [CondPageBreak(min(need, FRAME_H - 1 * mm))] + top + body
 
     # ---------------------------------------------------------------- part 1
+    def dashboard(self):
+        head, *blocks = super().dashboard()
+        note = self.v["reconstituted"]
+        return [head] + ([self.P(self.font(self.esc(note), AMB_T, self.f.semibold), "cell")] if note else []) + blocks
+
     def weather(self):
         chips = Chips(self.v["weather"], W, self.f)
         chips.h = 11 * mm
@@ -251,7 +265,7 @@ class FinalBuilder(QuantBlocks, _Builder):
                          self.P(self.link(h["url"], number) if h["url"] else number, "num")])
         more = self.v["headlines_more"]
         notes = ("Et %s dans market_intelligence.json (headlines)." % _others(more) if more else None, HEADLINES_NOTE,
-                 CATEGORY_NOTE if self.v["category_legend"] == "headlines" else None)
+                 FINAL_CATEGORY_NOTE if self.v["category_legend"] == "headlines" else None)
         return self.titled("Communiqués officiels", [self.table(("Publié (Paris)", "Organisme", "Communiqué",
                                                                  "Source"), rows,
                                                                 (25, 40, 104, 13), (3,), notes=notes)])
@@ -263,32 +277,17 @@ class FinalBuilder(QuantBlocks, _Builder):
             out += self.titled(group["title"], claims, "h3") if group["title"] else claims
         return self.titled("Analyse par zone et par thème", out)
 
-    def upcoming(self):
-        rows, bare = [], not any(r["consensus"] for r in self.v["upcoming"])
-        for r in self.v["upcoming"]:
-            name = "<b>%s</b>" % self.esc(r["label"]) if r["importance"] == "high" else self.esc(r["label"])
-            cells = [self.P(self.font(self.esc(r["short_when"]), NAVY, self.f.semibold), "tcell"),
-                     self.P(name + " " + self.context(r), "tcell"), self.num(r["consensus"]), self.num(r["previous"]),
-                     self.P(self.links(r["links"], prefix=""), "tcell")]
-            rows.append(cells[:2] + cells[3:] if bare else cells)
-        head = ("Quand (Paris)", "Publication (en gras : forte importance)", "Consensus", "Précédent", "Source")
-        if bare:
-            table = self.table(head[:2] + head[3:], rows, (32, 88, 26, 36), (2,))
-        else:
-            table = self.table(head, rows, (32, 74, 20, 22, 34), (2, 3))
-        return self.titled("Publications à venir", [table])
-
     # ---------------------------------------------------------------- part 4
     def scenarios(self):
         n, out = self.number_of("scenarios"), []
         for i, (risk, legacy) in enumerate(zip(self.v["scenarios"], self.v["risks"]), 1):
             card = self.legacy_card(n, i, risk, legacy) if risk["legacy"] else self.scenario_card(n, i, risk)
-            out += [card if hasattr(card, "mi_first") else KeepTogether([card]), Spacer(1, 4)]
+            out += [KeepTogether([card]), Spacer(1, 4)]
         return out
 
     def scenario_card(self, n, i, risk):
         """One column per scenario, one row per field (at most six), then why no probability is given and the
-        sources; a card cut by a page break repeats its title and its columns."""
+        sources."""
         paths = risk["scenarios"]
         texts = [dict(s["fields"]) for s in paths]
         heads = [head for head in SCENARIO_HEADS if any(head in t for t in texts)]
@@ -314,12 +313,9 @@ class FinalBuilder(QuantBlocks, _Builder):
             rows.append([self.P("  ".join(tail), "annex")] + [""] * len(paths))
             style += [("SPAN", (0, -1), (-1, -1)), ("BACKGROUND", (0, -1), (-1, -1), colors.white),
                       ("LINEBEFORE", (1, -1), (-1, -1), 0.6, colors.white)]
-        card = Table(rows, colWidths=[HEAD_W] + [(W - HEAD_W) / len(paths)] * len(paths), repeatRows=2)
-        last = len(rows) - 1
-        ties = [(0, min(3, last)), (max(0, last - 2), last)]
-        card.setStyle(TableStyle(style + [("NOSPLIT", (0, first), (-1, end)) for first, end in ties]))
-        card.wrap(W, 10 * PAGE[1])
-        card.mi_scenarios, card.mi_first = True, _tied_rows(ties)
+        card = Table(rows, colWidths=[HEAD_W] + [(W - HEAD_W) / len(paths)] * len(paths))
+        card.setStyle(TableStyle(style))
+        card.mi_scenarios = True
         return card
 
     def learning(self):
@@ -351,10 +347,13 @@ class FinalBuilder(QuantBlocks, _Builder):
         tone = NATURE_TONES.get(s["nature_label"], MUTED)
         rest = _dotted(self.font(self.esc(s["nature_label"]), tone, self.f.semibold, 6.8) if s["nature_label"]
                        else "",
-                       self.font(self.refs(s["links"]), MUTED, size=6.4) if s["links"] else "")
+                       self.refs(s["links"], grey=True))
         left = self.P("<b>%s</b><br/>%s" % (self.esc(s["name"]), rest), "cell")
-        lines = [self.one_line(self.font(self.esc(head + " :"), name=self.f.semibold) + " ", text, 140 * mm) for head,
-                 text in s["lines"]]
+        rows = [[self.P(self.esc("" if n else head), "fieldh"), self.P(self.rich(text), "line")]
+                for head, texts in s["lines"] for n, text in enumerate(texts)]
+        lines = Table(rows, colWidths=_widths(20, 120), style=[
+            ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0), ("VALIGN", (0, 0), (-1, -1), "TOP")]) if rows else ""
         t = Table([[left, lines]], colWidths=_widths(38, 144))
         t.setStyle(TableStyle([("BACKGROUND", (0, 0), (0, 0), CARD), ("BOX", (0, 0), (-1, -1), 0.5, LINE),
                                ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -362,13 +361,8 @@ class FinalBuilder(QuantBlocks, _Builder):
                                ("LEFTPADDING", (0, 0), (-1, -1), 5)]))
         return t
 
-    def one_line(self, head, text, width, style="line"):
-        """Paragraph held on one line: words are cut from the end, with « … », until it fits."""
-        words, paragraph = text.split(" "), self.P(head + self.rich(text), style)
-        while len(words) > 1 and paragraph.wrap(width, PAGE[1])[1] > 1.5 * self.st[style].leading:
-            words.pop()
-            paragraph = self.P(head + self.rich(" ".join(words).rstrip(" ,;:.") + "…"), style)
-        return paragraph
+    def watch_rest(self):
+        return self.titled("Valeurs à suivre (suite)", [self.watch_table(self.v["watch_rest"], W)])
 
     def opportunities(self):
         opp = self.v["opportunities"]
@@ -396,18 +390,23 @@ class FinalBuilder(QuantBlocks, _Builder):
 
     # ---------------------------------------------------------------- part 6
     def agenda_rows(self):
-        rows, extra = [], []
-        for n, r in enumerate(self.v["agenda_rows"], 1):
+        """The appointments; consensus and previous value on the row, or one row per figure when there are several."""
+        rows, extra, blank = [], [], self.P("", "num")
+        for r in self.v["agenda_rows"]:
             hour = self.esc(r["hour"]) if r["hour"] else self.font(self.esc("heure à vérifier"), AMB_T)
             title = "<b>%s</b>" % self.esc(r["title"]) if r["key"] else self.esc(r["title"])
             title += " " + self.font(self.esc("rendez-vous clé"), AMB_T, self.f.semibold, 6.2) if r["key"] else ""
-            title += " " + self.font(self.esc(r["impact"]), INK2, size=6.4) if r["impact"] else ""
+            for text, tone in ((r["detail"], MUTED), (r["impact"], INK2)):
+                title += " " + self.font(self.esc(text), tone, size=6.4) if text else ""
+            first = len(rows) + 1
             rows.append([self.P(self.font(self.esc(r["day"]), NAVY, self.f.semibold), "tcell"), self.P(hour, "tcell"),
-                         self.P(title, "tcell"),
-                         self.P(self.links(r["links"], prefix=""), "tcell")])
-            extra += [("BACKGROUND", (0, n), (-1, n), H("#fff9ec"))] if r["key"] else []
-        return self.titled("Agenda", [self.table(("Date", "Heure (Paris)", "Rendez-vous", "Source"), rows,
-                                                 (22, 26, 96, 38), (), extra)])
+                         self.P(title, "tcell")] + [self.num(r[k]) if r["detail"] else blank for k in FIGURES]
+                        + [self.P(self.links(r["links"], prefix=""), "tcell")])
+            rows += [["", "", self.P(self.font(self.esc(f["detail"]), INK2, size=6.4), "tcell")]
+                     + [self.num(f[k]) for k in FIGURES] + [""] for f in r["figures"]]
+            extra += [("BACKGROUND", (0, first), (-1, len(rows)), H("#fff9ec"))] if r["key"] else []
+        head = ("Date", "Heure (Paris)", "Rendez-vous", "Consensus", "Précédent", "Source")
+        return self.titled("Agenda", [self.table(head, rows, (20, 23, 73, 18, 22, 26), (3, 4), extra)])
 
     def earnings(self):
         rows = [[self.P(self.font(self.esc(r["day"]), NAVY, self.f.semibold), "tcell"),
@@ -448,11 +447,7 @@ class FinalBuilder(QuantBlocks, _Builder):
         return self.titled("Sources consultées", out)
 
     def collection(self, title="Journal de collecte"):
-        c = self.v["collection"]
-        out = [self.P(self.esc(c["line"]), "annex")]
-        groups = ["<b>%s (%d)</b> : %s" % (self.esc(g["status"]), g["count"], self.esc(", ".join(g["sites"]) or DASH))
-                  for g in c["failure_groups"]]
-        return self.titled(title, out + ([self.item(" · ".join(groups), AMB, "annex")] if groups else []))
+        return self.titled(title, [self.P(self.esc(self.v["collection"]["line"]), "annex")])
 
     def limits(self):
         return self.titled("Limites des données", [self.item(self.esc(line), AMB, "annex")
@@ -479,20 +474,23 @@ def measured(builder, part_break):
     return doc.page, doc.fills[doc.page]
 
 
-def density(view, fonts):
-    """Least dense setting (0 to 2) with which part 1 holds on page 1."""
-    return next((n for n in (0, 1) if FinalBuilder(view, fonts, n).dashboard_height() <= ROOM), 2)
+def fit_dashboard(view, fonts):
+    """(density, rows of the watch list on page 1): the least dense setting with which part 1 holds on page 1, else
+    the tightest one with fewer rows."""
+    rows = len(view["watchlist"])
+    trials = [(n, rows) for n in (0, 1, 2)] + [(2, n) for n in range(rows - 1, MIN_WATCH - 1, -1)]
+    return next((t for t in trials if FinalBuilder(view, fonts, t[0], watch=t[1]).dashboard_height() <= ROOM), trials[-1])
 
 
 def fitted(view, fonts, part_break):
     """Builder of the final edition: part 1 denser when it must be, texts of the other parts at the first size that
     gives 10 to 12 pages (no lower bound for a degraded edition) and a last page that is not nearly empty."""
-    dense = density(view, fonts)
+    dense, watch = fit_dashboard(view, fonts)
     low, trials = 1 if view["degraded"] else PAGES[0], []
     for n, scale in enumerate(SCALES):
         if any(v[0] and scale > b.scale or v[1] and scale < b.scale for v, _n, b in trials):
             continue                              # larger than a size too large, or smaller than one too small
-        builder = FinalBuilder(view, fonts, dense, scale)
+        builder = FinalBuilder(view, fonts, dense, scale, watch)
         pages, fill = measured(builder, part_break)
         verdict = (pages > PAGES[1], pages < low, fill < MIN_FILL)
         if not any(verdict):
@@ -505,6 +503,6 @@ FINAL_METHODS = {
     "curves": "curves", "markets_table": "markets_table", "rotation": "rotation", "styles": "styles",
     "breadth": "breadth",
     "movers": "movers", "volatility": "volatility", "correlations": "volatility", "agenda_rows": "agenda_rows",
-    "earnings": "earnings",
+    "earnings": "earnings", "watch_rest": "watch_rest",
     "provenance_families": "provenance_families", "warning_groups": "warnings",
 }

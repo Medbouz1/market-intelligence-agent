@@ -13,7 +13,7 @@ from .fmt import NB
 from .pdf import DASH, W, _dotted
 from .pdf_base import AMB, FALL, H, INK2, LINE, MUTED, NAVY, RISE, TEAL, TONES
 from .pdf_charts import CurvePanel, Heatmap, Sparkline, SplitBar
-from .view_quant import COLUMNS, MOVERS_NOTE, QUADRANT_NOTE, ROTATION_COLUMNS, TECHNICAL_NOTE
+from .view_quant import COLUMNS, QUADRANT_NOTE, ROTATION_COLUMNS, TECHNICAL_NOTE
 
 QUADRANT_TONES = {"up": RISE, "good": TEAL, "warn": AMB, "down": FALL}
 TREND = {1: "▲", -1: "▼", 0: "=", None: "–"}
@@ -44,9 +44,9 @@ class QuantBlocks:
             body.append(KeepTogether([self.columns([self.curve_rows(c["rows"][:half]), "",
                                                     self.curve_rows(c["rows"][half:])],
                                                    [89.5 * mm, 3 * mm, 89.5 * mm])]
-                                     + self.note(c["absent"], c["note"])))
+                                     + self.note(c["missing"])))
         else:
-            body += self.note(c["absent"], c["note"])
+            body += self.note(c["missing"])
         return self.titled("Courbes de taux, pentes et écarts", body)
 
     def curve_rows(self, rows):
@@ -85,7 +85,7 @@ class QuantBlocks:
         reasons = "Non calculés : " + " ; ".join(m["reasons"]) + "." if m["reasons"] else None
         return self.titled("Marchés", [self.table(
             head, rows, (45, 26, 15, 19, 18, 18, 18, 23), (1, 2, 3, 4, 5, 6, 7),
-            [("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white])] + extra, pad=1.25, first_rows=8,
+            [("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white])] + extra, pad=1.25, first_rows=4,
             notes=(m["note"], reasons, m["block_note"]))])
 
     def market_row(self, r):
@@ -163,7 +163,7 @@ class QuantBlocks:
                 rows.append(self.mover(group["up"], n) + self.mover(group["down"], n))
             head = ("Plus fortes hausses", "1 j", "Volume", "Plus fortes baisses", "1 j", "Volume")
             title = _dotted(group["universe"], group["asof"] and "séance du " + group["asof"])
-            notes = (MOVERS_NOTE, self.v["block_notes"]["movers"]) if group is last else ()
+            notes = (self.v["movers_note"], self.v["block_notes"]["movers"]) if group is last else ()
             out += self.titled(title, [self.table(head, rows, (58, 17, 16, 58, 17, 16), (1, 2, 4, 5), pad=1.3,
                                                   notes=notes)], "h3")
         return self.titled("Plus fortes variations", out)
@@ -173,9 +173,9 @@ class QuantBlocks:
             return ["", "", ""]
         r = rows[n]
         text = "<b>%s</b>" % self.esc(r["name"])
-        rest = _dotted(r["sector"], r["reason"])
-        text += " " + self.font(self.esc(rest), INK2, size=6.4) if rest else ""
-        text += " " + self.font(self.refs(r["links"]), MUTED, size=6.2) if r["reason"] and r["links"] else ""
+        text += " " + self.font(self.esc(r["sector"]), INK2, size=6.4) if r["sector"] else ""
+        if r["reason"]:
+            text += "<br/>" + self.font(self.esc(r["reason"]) + " " + self.refs(r["links"]), INK2, size=6.4)
         return [self.P(text, "tcell"), self.P(self.font(self.esc(r["change"]["text"]), name=self.f.semibold), "num"),
                 self.num(r["volume"])]
 

@@ -5,7 +5,7 @@ stage = "write"
 blocks = ["cross_asset"]
 effort = "medium"
 max_output_tokens = 6000
-content_sha256 = "48076421a30be49958c9b5896815f3ac8b1989e626b159f96c04b9a8a96272c2"
+content_sha256 = "f0da73160c263ef44ef70c94ddadcdce7cbb02a47d219ef571646ac24a2960df"
 instruction = """
 Édition du {{edition_date}}, données arrêtées à {{cutoff}}. Rédige le bloc {{blocks}}. Rends l'objet JSON demandé.
 """

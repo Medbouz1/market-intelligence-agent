@@ -115,12 +115,20 @@ def _group(inputs, code, spec):
     return _CLASSES.get(spec.get("asset_class"), "Autres")
 
 
-def _row(inputs, code, spec, computed, *, asof=None, day=None, data_type=None, source_ids=(), note=None):
+def finished_session(rows, spec):
+    """Last finished session of a series: what a price of the morning does not show; None without two close rows."""
+    value, reference, _reason = _day_change(rows, spec)
+    if value is None:
+        return None
+    return {"date": rows[-1]["date"], "close": rows[-1]["close"], "change": value, "reference_date": reference}
+
+
+def _row(inputs, code, spec, computed, *, asof=None, day=None, data_type=None, source_ids=(), note=None, session=None):
     values, refs, reasons, reason, streak = computed
     notes = [text for text in (note, streak) if text]
     head = {"instrument": code, "label": spec["label"], "group": _group(inputs, code, spec), "asof": asof,
             "date": day, "data_type": data_type, "unit": spec["change_unit"]}
-    return head | values | {"refs": refs, "reason": reason, "reasons": reasons,
+    return head | values | {"session": session, "refs": refs, "reason": reason, "reasons": reasons,
                             "source_ids": sorted(set(source_ids)), "note": " ; ".join(notes) or None}
 
 
@@ -166,8 +174,9 @@ def _observed_row(inputs, code, item, spec):
     else:
         completed = None if data_type in COMPLETED else before
         computed = figures(before + [{"date": day, "close": item["value"]}], spec, data_type, contract, completed)
+    session = None if data_type in COMPLETED or refused is not None else finished_session(before, spec)
     return _row(inputs, code, spec, computed, asof=item["asof"], day=day, data_type=data_type,
-                source_ids=ids + [item["source_id"]])
+                source_ids=ids + [item["source_id"]], session=session)
 
 
 def _series_row(inputs, code, spec, note=None, series_only=False):

@@ -126,6 +126,28 @@ class TestSpot(unittest.TestCase):
         self.assertAlmostEqual(row["1d"], 0.25)
         self.assertIn("observation affichée", row["note"])
 
+    def future(self, closes, dates=None, shown=2010.0):
+        world = World().market(item("Gold", shown, EIGHT, "future_last", contract={"month": "2030-02"}))
+        rows = bars(closes, dates=dates) if dates else bars(closes)
+        world.ohlcv("GCG30", rows, instrument="Gold", data_type="future_last", contract={"month": "2030-02"})
+        return rows_of(world)["Gold"]
+
+    def test_the_finished_session_goes_with_a_price_of_the_morning(self):
+        row = self.future([2000.0, 2100.0, 2058.0])
+        self.assertEqual((row["session"]["date"], row["session"]["reference_date"], row["session"]["close"]),
+                         ("2030-01-09", "2030-01-08", 2058.0))
+        self.assertAlmostEqual(row["session"]["change"], -2.0)
+        self.assertAlmostEqual(row["1d"], 100 * (2010 / 2058 - 1))
+
+    def test_no_finished_session_without_two_close_rows(self):
+        self.assertIsNone(self.future([2058.0])["session"])
+        self.assertIsNone(self.future([2000.0, 2058.0], ["2029-12-18", "2030-01-09"])["session"])
+
+    def test_a_close_is_its_own_session(self):
+        world = World().market(item("S&P 500", 120.0))
+        world.ohlcv("^GSPC", bars([100.0, 120.0]), instrument="S&P 500")
+        self.assertIsNone(rows_of(world)["S&P 500"]["session"])
+
     def test_reference_rate_shown_spot_series(self):
         world = World().market(item("EUR/USD", 1.19, "2030-01-09T14:15:00+01:00", "reference_rate"))
         world.ohlcv("EURUSD=X", bars([1.18, 1.20]), instrument="EUR/USD", **SPOT)

@@ -80,11 +80,11 @@ def unproven(texts, extract, proof, cfg):
 
 def _kept_evidence(fact, proofs, cfg):
     """(evidence that proves the fact, French reasons of the others)."""
-    kept, reasons, texts = [], [], [fact["text"]] + list(fact.get("figures") or [])
+    kept, reasons = [], []
     for item in fact["evidence"]:
         proof = proofs.get(item["document"])
         reason = ("document inconnu ou refusé (" + item["document"] + ")" if proof is None
-                  else unproven(texts, item["extract"], proof, cfg))
+                  else unproven([fact["text"]], item["extract"], proof, cfg))
         if reason:
             reasons.append(reason)
         else:

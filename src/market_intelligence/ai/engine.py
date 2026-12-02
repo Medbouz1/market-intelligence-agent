@@ -85,14 +85,6 @@ class AIEngine:
         """True when a candidate of the task's route can be tried."""
         return self.router.available(load_task(name).build(()))
 
-    def uses_session(self, name):
-        """True when the first usable candidate of the task answers through files."""
-        route = self.router.routes.get(name)
-        for provider, model in (route.candidates if route else ()):
-            if provider in self.router.providers:
-                return self.router.providers[provider].capabilities(model).exchange
-        return False
-
     def run(self, task, check=None):
         """``Outcome`` of a task built by its definition."""
         outcome = self.router.run(task, check)

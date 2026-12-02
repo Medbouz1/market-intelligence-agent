@@ -128,8 +128,10 @@ def _horizons(block, where):
         if row.get("unit") not in UNITS:
             raise ValueError(path + " : unité inconnue (" + str(row.get("unit")) + ")")
         _numbers(row, HORIZON_KEYS, path)
-        if row.get("refs") is not None and not isinstance(row["refs"], dict):
-            raise ValueError(path + " : refs : objet attendu")
+        for key in ("refs", "session"):
+            if row.get(key) is not None and not isinstance(row[key], dict):
+                raise ValueError(path + " : " + key + " : objet attendu")
+        _numbers(row.get("session") or {}, ("close", "change"), path + ".session")
 
 
 def _sparklines(block, where):

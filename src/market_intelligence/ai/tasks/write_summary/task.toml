@@ -5,7 +5,7 @@ stage = "write"
 blocks = ["summary", "macro", "cross_signal"]
 effort = "medium"
 max_output_tokens = 12000
-content_sha256 = "c16dcddbaeb1f319936da6274a05345d4b95713a9a2758afcbca0fe3b128876a"
+content_sha256 = "f07d7bc05fdc9a5483aa6d05fdcb3dbbd94c394f8dfea6551217b5a59a96c2b8"
 instruction = """
 Édition du {{edition_date}}, données arrêtées à {{cutoff}}. Rédige les blocs {{blocks}}. Rends l'objet JSON demandé, un champ par bloc.
 """
