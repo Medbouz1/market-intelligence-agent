@@ -7,7 +7,7 @@ from test_ai_support import (BUNDLE_ID, IDS, Clock, TempCase, clone, config, dem
                              needs_jsonschema, raw_store)
 
 from market_intelligence.ai import blocks_sectors, check_answer
-from market_intelligence.ai.edition import extract, write
+from market_intelligence.ai.edition import _prune_sources, extract, write
 from market_intelligence.ai.engine import build_engine, provider_status
 from market_intelligence.ai.providers.session import order_key
 from market_intelligence.ai.taskdefs import load_task
@@ -165,6 +165,16 @@ class ResearchAnswerTest(SessionCase):
         self.assertEqual(collection["budget_pages"], self.snapshot["edition"]["collection"]["budget_pages"] + 40)
         self.assertTrue(at_least(result["snapshot"]["schema_version"], "0.5"))
 
+    def test_the_reasons_of_the_movers_enter_the_computed_block_with_their_source(self):
+        snapshot = self.researched()["snapshot"]
+        rows = [row for group in snapshot["quant"]["movers"] for side in ("up", "down") for row in group.get(side) or []]
+        known = {row["ticker"]: row for row in rows if row.get("reason")}
+        ids = {source["id"] for source in snapshot["sources"]}
+        self.assertTrue(known)
+        for row in known.values():
+            self.assertTrue(set(row["source_ids"]) <= ids and row["source_ids"], row)
+        self.assertNotIn("vendre", " ".join(row["reason"] for row in known.values()))
+
     def test_reading_the_same_answer_again_adds_nothing_to_the_journal(self):
         first = self.researched()
         calls = len(self.engine().journal.calls())
@@ -279,8 +289,11 @@ class WritingTest(SessionCase):
         answer["sectors"], answer["watchlist"] = [], []
         result = self.wrote(answer)
         added = {s["origin"] for s in result["snapshot"]["sources"] if s not in self.snapshot["sources"]}
-        self.assertNotIn("Société A (fictive)", added)
-        self.assertIn("Fictitious Central Bank", added)
+        self.assertIn("Société A (fictive)", added)             # its reason is printed in the table of the movers
+        snapshot = {"sources": [{"id": "A"}, {"id": "B"}, {"id": "C"}, {"id": "D"}], "edition": {},
+                    "summary": [{"source_ids": ["A"]}], "quant": {"movers": [{"up": [{"ticker": "T", "source_ids": ["C"]}]}]}}
+        _prune_sources(snapshot, [{"source_ids": ["A", "B", "C"]}])
+        self.assertEqual([s["id"] for s in snapshot["sources"]], ["A", "C", "D"])
 
     def test_a_refused_block_is_repaired_twice_then_missing(self):
         bad = load("edition_answer.json")

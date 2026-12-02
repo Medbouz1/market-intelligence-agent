@@ -106,7 +106,7 @@ def _before(proof, moment):
 
 
 def _consensus_day(item, proof, moment):
-    """(asof or None, error): the date of the forecast, before the release; an ISO time when one is known."""
+    """(asof, error): the date of the forecast, before the release; an ISO time when one is known, else the day."""
     text = item["asof"].strip()
     try:
         day = publication_day(text)
@@ -118,7 +118,7 @@ def _consensus_day(item, proof, moment):
         return None, "consensus daté du jour de la publication ou après"
     exact = proof.source["published_precision"] == "exact"
     same = exact and publication_day(proof.source["published_at"]) == day
-    return (proof.source["published_at"] if same else None), None
+    return (proof.source["published_at"] if same else day.isoformat()), None
 
 
 def _consensus_values_error(item):

@@ -294,6 +294,15 @@ class TestUpcoming(CheckCase):
         release = upcoming(consensus={"value": 180, "source_id": "PRESS", "asof": "2026-11-16T09:00:00+01:00"})
         self.assertWarns(release, "consensus daté après le cutoff")
 
+    def test_a_consensus_dated_by_its_day_counts_until_the_end_of_that_day(self):
+        self.assertEqual(self.run_check(published(consensus=consensus(asof="2026-11-12"))), [])
+        self.assertEqual(self.run_check(upcoming(consensus={"value": 180, "source_id": "PRESS", "asof": "2026-11-15"})), [])
+        self.assertWarns(upcoming(consensus={"value": 180, "source_id": "PRESS", "asof": "2026-11-16"}),
+                         "consensus daté après le cutoff")
+        day = published()["released_at"][:10]
+        self.assertWarns(published(consensus=consensus(asof=day)), "consensus daté après la publication")
+        self.assertBlocked(published(consensus=consensus(asof="2026-13-40")), "consensus : asof")
+
     def automated(self, *releases, pipeline="automated"):
         """Warnings of an edition whose collection runs from 8:00 to 8:05, the cutoff being 8:00."""
         edition = {"collection": {"started_at": "2026-11-16T08:00:00+01:00", "ended_at": "2026-11-16T08:05:00+01:00"},

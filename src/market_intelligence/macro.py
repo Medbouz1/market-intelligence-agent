@@ -20,10 +20,12 @@ from __future__ import annotations
 
 import copy
 import math
+import re
+from datetime import date, datetime, time
 from decimal import Decimal
 
 from .engine import parse_time
-from .fmt import NB, _round, number
+from .fmt import NB, PARIS, _round, number
 from .schema_v2 import find_advice
 
 RELEASE_STATUS = {"published", "upcoming"}
@@ -191,12 +193,22 @@ def _too_late(release, asof, where, limits):
     return asof > (end if before else cutoff)
 
 
+def _consensus_moment(text, where):
+    """Time of a consensus; one dated by its day alone counts until the end of that day in Paris."""
+    if not (isinstance(text, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", text)):
+        return _time(text, where, "consensus : asof")
+    try:
+        return datetime.combine(date.fromisoformat(text), time(23, 59, 59), PARIS)
+    except ValueError as exc:
+        raise ValueError(where + " : consensus : asof invalide (date ou heure ISO 8601 attendue)") from exc
+
+
 def _consensus_date(release, where, released, limits):
     """Warnings on the consensus date: undated, after the release, or too late if upcoming."""
     cons = release["consensus"]
     if cons.get("asof") is None:
         return [where + " : consensus non daté (antériorité à la publication non vérifiable)"]
-    asof = _time(cons["asof"], where, "consensus : asof")
+    asof = _consensus_moment(cons["asof"], where)
     if released is not None and asof > released:
         return [where + " : consensus daté après la publication (asof " + cons["asof"] + ")"]
     if released is None and _too_late(release, asof, where, limits):

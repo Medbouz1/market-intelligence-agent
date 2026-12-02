@@ -125,11 +125,22 @@ def _apply_consensus(snapshot, found):
                                     "range": item["range"], "extraction": dict(found.mark)}
 
 
+def _apply_reasons(snapshot, found):
+    """Reasons of the movers in the computed block, with their source: the tables print them under the names."""
+    known = {item["mover"]: item for item in found.movers}
+    for universe in (snapshot.get("quant") or {}).get("movers") or []:
+        for row in (universe.get("up") or []) + (universe.get("down") or []):
+            if row.get("ticker") in known:
+                row["reason"] = known[row["ticker"]]["reason"]
+                row["source_ids"] = [known[row["ticker"]]["source_id"]]
+
+
 def _apply_research(snapshot, found, store, cfg):
-    """Archive, sources, consensus and log of the research; its facts and reasons."""
+    """Archive, sources, consensus, reasons and log of the research; its facts and reasons."""
     research.archive(found, store, cfg)
     _add_sources(snapshot, found.sources)
     _apply_consensus(snapshot, found)
+    _apply_reasons(snapshot, found)
     _apply_log(snapshot, found, cfg)
     return found.facts + research.mover_facts(found)
 

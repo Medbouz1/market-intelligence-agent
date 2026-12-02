@@ -195,11 +195,11 @@ class ResearchTest(unittest.TestCase):
             self.assertEqual(found.consensus, [], change)
             self.assertIn(word, " ".join(r["detail"] for r in found.rejections), change)
 
-    def test_a_consensus_known_by_its_day_takes_the_hour_of_its_document_or_none(self):
+    def test_a_consensus_known_by_its_day_takes_the_hour_of_its_document_or_stays_a_day(self):
         self.answer["consensus"][0]["asof"] = "2026-11-27"
         self.assertEqual(self.read().consensus[0]["asof"], "2026-11-27T12:00:00+01:00")
         self.answer["consensus"][0]["asof"] = "2026-11-26"
-        self.assertIsNone(self.read().consensus[0]["asof"])
+        self.assertEqual(self.read().consensus[0]["asof"], "2026-11-26")
 
     def test_advice_in_a_log_note_is_taken_out(self):
         self.answer["log"][0]["note"] = "le site conseille d'acheter"

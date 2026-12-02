@@ -33,10 +33,17 @@ for _names in (("janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet",
                 "november", "dezember")):
     _MONTHS.update({_name: _n for _n, _name in enumerate(_names, 1)})
 _MONTH = "(" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + ")"
+# Abbreviations, English and French. « mar. » is a Tuesday: never a month. « sept » is a seven: a month with its dot only.
+_SHORT_MONTHS = {"jan": 1, "janv": 1, "feb": 2, "fev": 2, "fevr": 2, "apr": 4, "avr": 4, "jun": 6, "jul": 7, "juil": 7,
+                 "aug": 8, "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dec": 12}
+_SHORT = ("((?:" + "|".join(sorted(set(_SHORT_MONTHS) - {"sept"}, key=len, reverse=True)) + r")\b\.?|sept\.)")
 
 _ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})(?:t\d{2}:\d{2}(?::\d{2})?(?:z|[+-]\d{2}:?\d{2})?)?\b")
 _DAY_MONTH = re.compile(r"\b(\d{1,2})(?:er|st|nd|rd|th|\.)?\s+" + _MONTH + r"\b(?:,?\s+(\d{4}))?")
 _MONTH_DAY = re.compile(r"\b" + _MONTH + r"\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!\d)(?:,?\s+(\d{4}))?")
+_DAY_SHORT = re.compile(r"\b(\d{1,2})(?:er|st|nd|rd|th)?\s+" + _SHORT + r"(?:,?\s+(\d{4})\b)?")
+_SHORT_DAY = re.compile(r"\b" + _SHORT + r"\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!\d)(?:,?\s+(\d{4})\b)?")
+_SHORT_WORD = re.compile(r"\b" + _SHORT)
 _MONTH_YEAR = re.compile(r"\b" + _MONTH + r"\s+(\d{4})\b")
 _SLASH = re.compile(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{4}))?\b")
 _HOUR = re.compile(r"\b(\d{1,2})\s?(?:h|heures?)\s?(\d{2})?\b|\b(\d{1,2}):(\d{2})\b")
@@ -179,6 +186,10 @@ def _masked_names(text, grounds):
     return grounds.names.sub(" ", text) if grounds.names else text
 
 
+def _short_month(name):
+    return _SHORT_MONTHS[name.rstrip(".")]
+
+
 def _dates(text):
     """(text without its dates, hours and years, [(kind, value)])."""
     found = []
@@ -191,6 +202,8 @@ def _dates(text):
     text = _DAY_MONTH.sub(lambda m: day(_MONTHS[m[2]], m[1], m[3]), text)
     text = _MONTH_YEAR.sub(lambda m: found.append(("year", int(m[2]))) or " ", text)
     text = _MONTH_DAY.sub(lambda m: day(_MONTHS[m[1]], m[2], m[3]), text)
+    text = _DAY_SHORT.sub(lambda m: day(_short_month(m[2]), m[1], m[3]), text)
+    text = _SHORT_DAY.sub(lambda m: day(_short_month(m[1]), m[2], m[3]), text)
     text = _SLASH.sub(lambda m: day(m[2], m[1], m[3]), text)
     text = _HOUR.sub(lambda m: found.append(("hour", (int(m[1] or m[3]), int(m[2] or m[4] or 0)))) or " ", text)
     text = _YEAR.sub(lambda m: found.append(("year", int(m[1]))) or " ", text)
@@ -306,10 +319,12 @@ def hours_in(text):
 
 
 def mentions_month(text, month):
-    """True when the text names the month (French, English or German) or writes a date in it."""
+    """True when the text names the month (French, English or German, abbreviated or not) or writes a date in it."""
     body = plain(text)
     names = [name for name, number in _MONTHS.items() if number == month]
-    return any(re.search(r"\b" + name + r"\b", body) for name in names) or any(m == month for m, _d in days_in(text))
+    if any(re.search(r"\b" + name + r"\b", body) for name in names):
+        return True
+    return month in {_short_month(m[1]) for m in _SHORT_WORD.finditer(body)} | {m for m, _d in days_in(text)}
 
 
 _DOWN = re.compile(r"\b(?:fell|fall|falls|falling|declin\w*|decreas\w*|drop\w*|contract\w*|shrank|down|lower|negative"

@@ -128,6 +128,24 @@ class SignAndDateTest(unittest.TestCase):
         self.assertTrue(g.mentions_month("im November", 11))
         self.assertFalse(g.mentions_month("in October", 11))
 
+    def test_abbreviated_months_are_dates(self):
+        for text in ("the Dec. 4 meeting", "Dec 4, 2026", "4 Dec. 2026", "on 4 Dec", "le 4 déc.", "Dec. 4th"):
+            self.assertIn((12, 4), g.days_in(text), text)
+        for text, day in (("since Sept. 9", (9, 9)), ("Jan. 15", (1, 15)), ("le 3 févr.", (2, 3)), ("12 juil.", (7, 12))):
+            self.assertEqual(g.days_in(text), {day}, text)
+        self.assertTrue(g.mentions_month("on Nov. 19", 11))
+
+    def test_a_weekday_or_a_number_word_is_not_a_month(self):
+        self.assertEqual(g.days_in("mar. 8"), set())                 # mardi
+        self.assertEqual(g.days_in("march stalls at 5"), set())
+        self.assertFalse(g.mentions_month("les sept banques", 9))
+
+    def test_a_french_text_may_quote_the_date_of_an_english_extract(self):
+        known = g.new_grounds(CFG)
+        g.add_text(known, "The highest level since Nov. 19, ahead of the Dec. 9 meeting.")
+        self.assertEqual(g.text_problems("Au plus haut depuis le 19 novembre, avant la réunion du 9 décembre.", known), [])
+        self.assertNotEqual(g.text_problems("Au plus haut depuis le 18 novembre.", known), [])
+
 
 if __name__ == "__main__":
     unittest.main()
