@@ -17,7 +17,7 @@ from .providers.session import ORDERS, read_wrapper
 from .types import AITask
 
 _QUOTED = ("extract", "title", "url", "publisher", "origin", "note", "document", "refs", "mover", "event", "instrument",
-           "release", "id")
+           "release", "id", "forecast")
 
 
 def _task(order):

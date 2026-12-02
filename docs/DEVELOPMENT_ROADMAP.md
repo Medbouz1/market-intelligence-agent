@@ -49,8 +49,8 @@ Plan par phases : ce qui est fait, ce qui vient ensuite, ce qui vient plus tard.
 ## 4. Ensuite, dans l'ordre
 
 1. **Mesurer dix éditions consécutives** en mode CLOUD : code 0, PDF livré, aucune intervention, causes d'absence lisibles.
-2. **Résoudre les anticipations échues** dans l'édition automatique, avec des sources. Aujourd'hui, seul un snapshot manuel le fait ([LEARNING_METHODOLOGY.md](LEARNING_METHODOLOGY.md) §1).
-3. **Évaluer les hypothèses de marché** posées sur un cours en séance (EUR/USD, or, pétrole…) : leurs séries ne sont pas lues aujourd'hui.
+2. **Résoudre les anticipations échues** dans l'édition automatique, avec des sources : écrit, à observer sur les premières échéances ([LEARNING_METHODOLOGY.md](LEARNING_METHODOLOGY.md) §3).
+3. **Évaluer les hypothèses de marché** posées sur un cours en séance (EUR/USD, or, pétrole…) : écrit, sur la série du niveau de référence.
 4. **Prévenir l'exploitant** : diagnostic d'échec livré, alertes de budget imprimées, notification ; reprise d'une copie de livraison en échec.
 5. **Intégration continue** : rendre les démonstrations 0.3 à 0.6, exercer les commandes d'historique et d'évaluation, contrôler la documentation (liens, chemins locaux, adresses).
 6. **Configuration** : écrire la section `[run]` dans la configuration livrée.
@@ -86,7 +86,7 @@ Chaque ajout doit avoir sa source autorisée. Une donnée sans source reste abse
 | Suivi lu à l'heure d'arrêt, pas à l'heure de génération | fait |
 | Scores sous le seuil d'échantillon retirés du rapport | fait |
 | Champ qui dit la base d'une probabilité (prix de marché, fréquence, jugement) | à faire |
-| Résolution des anticipations et hypothèses en séance | à faire (partie 4, points 2 et 3) |
+| Résolution des anticipations et hypothèses en séance | fait, à observer (partie 4, points 2 et 3) |
 | Faux positifs, types d'erreurs, comparaison par modèle et par version de consigne | plus tard |
 
 ## 7. Plus tard

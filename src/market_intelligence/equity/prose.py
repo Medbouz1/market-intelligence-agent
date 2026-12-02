@@ -91,8 +91,8 @@ def research(report, store, engine, cfg):
 
     def read(result):
         mark = {"call_id": result.call_id, "task": result.task, "task_version": result.task_version}
-        return rs.read_answer(result.output | {"consensus": [], "movers": []}, dossier=dossier, sources={}, cfg=cfg,
-                              now=engine.clock(), cutoff=parse_time(report["asof"]), extraction=mark)
+        return rs.read_answer(result.output | {"consensus": [], "movers": [], "resolutions": []}, dossier=dossier,
+                              sources={}, cfg=cfg, now=engine.clock(), cutoff=parse_time(report["asof"]), extraction=mark)
     check = rs.ResearchCheck(read)
     outcome = engine.run(task, check)
     if outcome.pending or check.best is None:

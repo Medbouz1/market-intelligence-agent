@@ -31,7 +31,7 @@ FAILING_STAGES = ("collect", "normalize", "validate_data")      # a failure here
 REASONS = frozenset({"not_licensed", "source_unavailable", "ai_disabled", "budget_exceeded", "provider_unavailable",
                      "invalid_output", "grounding_rejected", "advice_rejected", "input_missing"})
 # Blocks given to an extraction or writing task (AI_PROVIDER_INTERFACE §1). ``agenda`` (calendar, optional)
-# and ``resolutions`` (no task) are not among them: an edition without them lacks nothing.
+# and ``resolutions`` (due forecasts, optional) are not among them: an edition without them lacks nothing.
 WRITTEN_BLOCKS = ("events", "summary", "macro", "diagnostic", "key_event", "risks", "cross_asset", "cross_signal",
                   "sectors", "opportunities", "morning", "watchlist")
 DATA_BLOCKS = ("markets", "markets_ext", "releases", "headlines", "agenda", "sources")

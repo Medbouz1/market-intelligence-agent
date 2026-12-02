@@ -17,8 +17,8 @@ Vue courte. Le détail par phase, les décisions ouvertes et les blocages sont d
 ## Ensuite
 
 - [ ] Dix éditions consécutives sans intervention
-- [ ] Résolution des anticipations échues dans l'édition automatique
-- [ ] Hypothèses de marché évaluées sur les cours en séance
+- [x] Résolution des anticipations échues dans l'édition automatique
+- [x] Hypothèses de marché évaluées sur les cours en séance
 - [ ] Alertes et notification d'échec
 - [ ] Intégration continue : démonstrations 0.3 à 0.6, commandes d'historique et d'évaluation, contrôle de la documentation
 - [ ] Configuration `[run]`, version du code, commande de conservation

@@ -40,7 +40,7 @@ La configuration livrée éteint toute l'IA. `deploy/cloud.toml` allume la sessi
 
 - `events`, `agenda` et `morning` viennent de la normalisation. `extract_events` ne fait que compléter les rendez-vous manquants.
 - Un bloc sans matière dans le dossier (aucun secteur, aucune valeur en mouvement) n'est pas demandé. Il manque avec la cause `input_missing`.
-- `resolutions` n'a pas de tâche : l'édition automatique ne résout aucune anticipation.
+- `resolutions` : `research_press` propose l'issue des anticipations échues, avec sa preuve. Sans preuve, rien n'est écrit et rien ne manque.
 
 ## 2. Types
 

@@ -65,6 +65,7 @@
     {"mover": "MV2", "reason": "Un courtier conseille de vendre le titre", "document": "D1",
      "extract": "Société B shares slid after a broker note, Agence Alpha wrote."}
   ],
+  "resolutions": [],
   "log": [
     {"url": "https://alpha.example/marches/cloture", "at": "2026-12-01T08:11:00+01:00", "status": "ok", "note": ""},
     {"url": "https://beta.example/taux/attentes", "at": "2026-12-01T08:14:00+01:00", "status": "ok", "note": ""},

@@ -19,7 +19,7 @@ Trois points d'entrée :
 
 Le rapport affiche le bloc « Suivi des anticipations » dans la partie 4.
 
-> **Trou connu.** L'édition automatique enregistre ses scénarios, mais aucune étape ne les **résout** : aucune tâche n'écrit le bloc `resolutions`. Les anticipations échues s'accumulent et restent signalées. Une résolution passe aujourd'hui par un snapshot manuel. Sans résolution, aucun score ne sort.
+> **Édition automatique.** La recherche (`research_press`) reçoit les anticipations échues, six au plus, les dernières échues. La session propose une issue prouvée, le code la contrôle et écrit le bloc `resolutions` (§3). Sans preuve, l'anticipation reste en attente. Sans résolution, aucun score ne sort.
 
 **On ne prétend jamais qu'un système « apprend » sans une mesure objective qui le démontre.** Aujourd'hui, le registre mesure. Il n'apprend pas.
 
@@ -62,11 +62,20 @@ Ne sont **pas** enregistrés : le texte de l'hypothèse du scénario, ses cataly
 
 ### Qui résout, avec quoi
 
-- L'issue est établie par la personne ou l'assistant qui rédige un **snapshot manuel** ultérieur, dans le bloc `resolutions`, à partir de faits sourcés. Le code ne devine jamais une issue **(code)**.
+- **Édition manuelle** : l'issue est établie par la personne ou l'assistant qui rédige un snapshot ultérieur, dans le bloc `resolutions`, à partir de faits sourcés.
+- **Édition automatique** : la session la propose dans sa réponse à `research_press` (référence `AN`, issue, justification, extraits de documents ou références du dossier calculé). Le code vérifie la preuve et écrit le bloc **(code : `ai/research.py`)**.
+- Dans les deux cas, le code ne devine jamais une issue **(code)**.
 - `learning.due` liste les groupes dont le plus lointain `horizon_end` est passé et qui n'ont pas d'issue définitive. Ils sont affichés par `market-intelligence-eval` et dans la partie 4 du rapport.
-- Issues possibles : `central`, `favorable`, `adverse` (trajectoire réalisée), `invalidated` (le risque lui-même est invalidé), `unresolved` (issue impossible à établir). Sans preuve : `unresolved` **(règle)**.
+- Issues possibles : `central`, `favorable`, `adverse` (trajectoire réalisée), `invalidated` (le risque lui-même est invalidé), `unresolved` (issue impossible à établir). Sans preuve : `unresolved` en édition manuelle **(règle)**, rien d'écrit en édition automatique **(code)**.
 - `evidence` (texte) et `source_ids` (sources du snapshot) sont obligatoires sauf pour `unresolved`. La garde anti-recommandation s'applique à `evidence` **(code)**.
 - Une seule issue par groupe. Deux issues différentes, dans le snapshot ou face au registre, sont refusées. Un `unresolved` peut être suivi d'une issue définitive ; la ligne `unresolved` reste dans le fichier **(code)**.
+
+Preuve d'une résolution automatique **(code)** :
+- l'anticipation est dans la liste des échues à l'heure d'arrêt, et n'a qu'une issue dans la réponse ;
+- un document suit les règles de la recherche (daté, accepté, pas lu en résumé, pas de rumeur) et paraît après l'édition qui a fait l'anticipation : le lendemain au plus tôt si seul son jour est connu ;
+- un niveau de marché, une mesure ou une statistique du dossier est observé entre cette édition et l'échéance ;
+- chaque chiffre de la justification est dans un extrait, dans une référence citée ou dans l'anticipation ; ni conseil, ni référence interne ;
+- `resolved_at` est l'heure de la dernière preuve. Une proposition refusée est journalisée avec sa cause ; elle ne bloque pas l'édition et l'anticipation reste en attente.
 
 ### Protection contre le regard vers l'avenir
 
@@ -101,7 +110,7 @@ Notations : `N` groupes notés ; `p_k` la probabilité en % du scénario `k` ∈
 
 ### Hypothèses de marché (`learning.evaluate_hypotheses`)
 
-- Série lue : le fichier simple de l'instrument (`history.load`). **Limite** : une édition automatique range les cours en séance (EUR/USD, or, Brent, WTI, DXY, argent, cuivre, gaz…) dans des fichiers par type de donnée, que cette fonction ne lit pas. Une hypothèse sur ces instruments reste « en attente ».
+- Série lue : celle du niveau de référence, par son type de donnée et son échéance enregistrés (`history_series.load`). Un indice relevé en séance se compare à ses clôtures. Sans type enregistré (premières lignes) : le fichier simple de l'instrument.
 - Clôture de sortie : première ligne de cette série avec une clôture renseignée, datée au plus tôt à `horizon_end`, **strictement après** le jour de l'édition et au plus tard au jour d'évaluation. Sans elle, l'hypothèse est « en attente ».
 - Niveau de référence : `reference_level` de l'édition. Les ruptures de série sont cherchées à partir du jour de l'observation enregistrée (`reference_asof`), sinon de la dernière clôture strictement avant le jour de l'édition.
 - **Prix** : `r = 100 × (s × (C_sortie / L_réf − 1) − 2 × cost_bps / 10 000)`, avec `s` = +1 pour `hausse`, −1 pour `baisse`. Défaut `cost_bps` = 5, soit 0,10 % aller-retour. Réussite si `r > 0`.
@@ -148,8 +157,6 @@ Aucun code ne modifie le prompt, la configuration ou les règles. Ces règles en
 
 Utile, mais absent du code :
 
-- **Résolution dans l'édition automatique** : aucune tâche ne l'écrit (trou connu, §1).
-- **Hypothèses sur un cours en séance** : jamais évaluées (limite, §4).
 - **Faux positifs** : aucun suivi dédié des risques ou hypothèses annoncés qui ne se sont pas matérialisés, au-delà du taux de réussite.
 - **Taxonomie des erreurs d'interprétation** : aucune catégorie d'erreur ; `evidence` est un texte libre.
 - **Drawdown** (plus forte baisse cumulée) : calculé seulement pour les hypothèses de prix, en somme simple, et affiché seulement par `market-intelligence-eval`. Rien pour les taux et écarts, rien dans le PDF.

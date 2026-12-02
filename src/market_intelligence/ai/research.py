@@ -1,4 +1,5 @@
-"""Control of the answer to ``research_press``: documents, facts, consensus, reasons of the movers, page log.
+"""Control of the answer to ``research_press``: documents, facts, consensus, reasons of the movers, issues of the due
+forecasts, page log.
 
 The code holds no copy of the pages a session read: it archives the extracts (metadata ``capture:
 "session_extract"``), refuses what cannot be dated before the cutoff, trusts no declared « official » source outside
@@ -9,7 +10,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from urllib.parse import urlsplit
 
 from ..engine import parse_time
@@ -17,9 +18,9 @@ from ..fmt import PARIS
 from ..provenance import _publication, publication_day, value_in_extract
 from ..schema_v2 import find_advice
 from .facts import Proof, check_facts, evidence_error, source_error, unproven
-from .grounding import sign_error, squash
+from .grounding import add_text, sign_error, squash
 from .outputs import UNREADABLE
-from .prose import _MARKUP, advice_word, is_hearsay
+from .prose import _MARKUP, advice_word, check_text, is_hearsay, strongest
 from .router import ADVICE, GROUNDING, INVALID, Check, Verdict
 
 CAPTURE = "session_extract"
@@ -54,6 +55,7 @@ class Research:
     facts: list = field(default_factory=list)
     movers: list = field(default_factory=list)
     consensus: list = field(default_factory=list)
+    resolutions: list = field(default_factory=list)
     log: list = field(default_factory=list)
     documents: dict = field(default_factory=dict)          # {answer id: accepted document}
     sources: list = field(default_factory=list)            # snapshot sources, filled by ``archive``
@@ -193,6 +195,80 @@ def _check_mover(item, proofs, dossier, cfg):
             "extract": squash(item["extract"])}, None
 
 
+# --- due forecasts -------------------------------------------------------------------------------
+
+def _document_moment(proof, issued):
+    """Time of a document surely published after ``issued`` (the end of its day when only the day is known), or None."""
+    published, precision = _publication(proof.source)
+    if precision == "date":
+        later = published > issued.astimezone(PARIS).date()
+        return datetime.combine(published, time(23, 59, 59), PARIS) if later else None
+    return published if published > issued else None
+
+
+def _entry_moment(entry, forecast):
+    """Time of a level, a measure or a published release of the dossier, within the period of a forecast, or None."""
+    if entry is None or entry.kind not in ("market", "ext", "quant", "release"):
+        return None
+    text = entry.data.get("when") if entry.data.get("published") else entry.data.get("asof")
+    try:
+        moment = parse_time(text)
+    except ValueError:                      # no time, or a day alone
+        return None
+    return moment if forecast["issued"] < moment and moment.astimezone(PARIS).date() <= forecast["end"] else None
+
+
+def _evidence_moment(item, proofs, issued):
+    """(time, None) of a document and its extract that may settle a forecast, or (None, French reason)."""
+    proof = proofs.get(item["document"])
+    if proof is None:
+        return None, "document inconnu ou refusé (" + item["document"] + ")"
+    if proof.summary:
+        return None, "document lu par un résumé : il ne prouve rien"
+    if is_hearsay(item["extract"]):
+        return None, "rumeur ou source non identifiée"
+    moment, error = _document_moment(proof, issued), evidence_error(item["extract"], proof)
+    return (None, error or "document antérieur à l'anticipation") if error or moment is None else (moment, None)
+
+
+def _settling(item, proofs, dossier, forecast):
+    """(evidence kept, references kept, their times, French reasons of the others)."""
+    kept, refs, moments, causes = [], [], [], []
+    for evidence in item["evidence"]:
+        moment, cause = _evidence_moment(evidence, proofs, forecast["issued"])
+        if moment:
+            kept.append(evidence)
+            moments.append(moment)
+        else:
+            causes.append(cause)
+    for ref in item["refs"]:
+        moment = _entry_moment(dossier.entries.get(ref), forecast)
+        if moment:
+            refs.append(ref)
+            moments.append(moment)
+        else:
+            causes.append("référence inconnue ou hors de la période de l'anticipation (" + ref + ")")
+    return kept, refs, moments, causes
+
+
+def _check_resolution(item, proofs, dossier, sources):
+    """(accepted, None) or (None, (reason, French detail)): the issue of a due forecast and what proves it."""
+    entry = dossier.entries.get(item["forecast"])
+    if entry is None or entry.kind != "forecast":
+        return None, (GROUNDING, "anticipation inconnue ou non échue (" + item["forecast"] + ")")
+    kept, refs, moments, causes = _settling(item, proofs, dossier, entry.data)
+    if not moments:
+        return None, (GROUNDING, " ; ".join(causes) or "aucune preuve : l'anticipation reste en attente")
+    grounds = dossier.grounds([item["forecast"]] + refs, levels=True)
+    for evidence in kept:
+        add_text(grounds, evidence["extract"])
+    problems = check_text(item["justification"], grounds, codes=tuple(sources))
+    if problems:
+        return None, (strongest(problems), " ; ".join([text for _reason, text in problems] + causes))
+    return {"forecast_id": entry.data["id"], "outcome": item["outcome"], "evidence": squash(item["justification"]),
+            "resolved_at": max(moments).isoformat(), "proofs": kept, "source_ids": dossier.sources(refs)}, None
+
+
 # --- log -------------------------------------------------------------------------------------------
 
 def _log_error(entry, now):
@@ -246,6 +322,14 @@ def read_answer(answer, *, dossier, sources, cutoff, now, cfg, extraction):
             out.movers.append(kept)
         elif error:
             out.rejections.append({"element": "raison " + str(number), "reason": error[0], "detail": error[1]})
+    for number, item in enumerate(answer["resolutions"], 1):
+        kept, error = _check_resolution(item, proofs, dossier, sources)
+        if kept and kept["forecast_id"] in {r["forecast_id"] for r in out.resolutions}:
+            error = GROUNDING, "anticipation déjà résolue dans la réponse"
+        if error:
+            out.rejections.append({"element": "résolution " + str(number), "reason": error[0], "detail": error[1]})
+        else:
+            out.resolutions.append(kept)
     out.log, refused = _check_log(answer["log"], now, conf)
     out.rejections += refused
     if len(out.log) > conf["page_budget"]:
@@ -304,7 +388,7 @@ def _used_extracts(research):
     for fact in research.facts:
         for item in fact["evidence"]:
             add(item["source_id"], item["extract"])
-    for item in research.consensus + research.movers:
+    for item in research.consensus + research.movers + [p for r in research.resolutions for p in r["proofs"]]:
         add(item["document"], item["extract"])
     return used
 
@@ -331,6 +415,9 @@ def archive(research, store, cfg):
             item["source_id"] = ids[item["source_id"]]
     for item in research.consensus + research.movers:
         item["source_id"] = ids[item["document"]]
+    for item in research.resolutions:
+        proofs = [ids[proof["document"]] for proof in item.pop("proofs")]
+        item["source_ids"] = list(dict.fromkeys(proofs + item["source_ids"]))
     return research
 
 

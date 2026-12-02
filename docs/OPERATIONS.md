@@ -165,7 +165,7 @@ Causes d'absence affichées :
 | `grounding_rejected` | chiffre ou affirmation sans preuve |
 | `advice_rejected` | formulation de conseil |
 
-**Anticipations échues.** `market-intelligence-eval --date AAAA-MM-JJ` les liste. Aucune étape de l'édition automatique ne les résout : une résolution passe aujourd'hui par un snapshot manuel (bloc `resolutions`). Voir [LEARNING_METHODOLOGY.md](LEARNING_METHODOLOGY.md).
+**Anticipations échues.** `market-intelligence-eval --date AAAA-MM-JJ` les liste. L'édition automatique les donne à la recherche : la session propose une issue prouvée, le code la contrôle et l'écrit (bloc `resolutions`). Sans preuve, elles restent en attente ; un snapshot manuel peut aussi les résoudre. Voir [LEARNING_METHODOLOGY.md](LEARNING_METHODOLOGY.md).
 
 ## 9. L'ancienne voie : éditions manuelles
 

@@ -13,7 +13,7 @@ from .grounding import plain, text_problems
 from .router import ADVICE, GROUNDING, INVALID
 
 _MARKUP = re.compile(r"https?://|www\.|</?[a-zA-Z!][^>]*>|\]\(|[{}`\ufffd]")
-_REFERENCE = re.compile(r"\b(?:F|MK|MX|RL|SP|RG|CM|QT|EV|MV|HL)\d{1,3}\b")
+_REFERENCE = re.compile(r"\b(?:F|MK|MX|RL|SP|RG|CM|QT|EV|MV|HL|AN)\d{1,3}\b")
 # Advice forms that the shared guards let through, read on lowercase text without accents.
 _MORE_ADVICE = [re.compile(pattern) for pattern in (
     r"\bprivilegi(er|ez|ons)\b",

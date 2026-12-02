@@ -1,12 +1,16 @@
 """Facts proposed by a model and research answers: what is proven, what is refused, and why."""
+import json
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from test_ai_support import PARIS, clone, config, demo_snapshot, load, raw_store
 
+from market_intelligence import learning
 from market_intelligence.ai import research
 from market_intelligence.ai.dossier import build_dossier
 from market_intelligence.ai.facts import Proof, check_fact, check_facts, claim_sentences, source_error
+from market_intelligence.ai.researchview import research_view
+from market_intelligence.ai.taskdefs import load_task
 from market_intelligence.engine import data_report, parse_time
 
 CFG = config({"ai": {"session": {"official_hosts": ["banque.example"], "forbidden_hosts": ["stoxx.com"], "page_budget": 40}}})
@@ -236,6 +240,102 @@ class ResearchTest(unittest.TestCase):
         self.assertTrue(research.host_in("https://live.euronext.com/x", ["euronext.com"]))
         self.assertFalse(research.host_in("https://noteuronext.com/x", ["euronext.com"]))
         self.assertTrue(parse_time("2026-12-01T08:00:00+01:00"))
+
+
+DUE = {"group": "2026-11-24:r1", "edition_date": "2026-11-24", "risk_index": 1, "risk_title": "EXEMPLE FICTIF : taux courts",
+       "horizon_end": "2026-11-30", "issued_at": "2026-11-24T08:00:00+01:00", "reference_levels": {"UST 2Y": 3.02, "VIX": 15.0, "Gold": 2000.0},
+       "forecast_ids": ["2026-11-24:r1:" + key for key in learning.SCENARIO_KEYS],
+       "trajectories": [{"scenario": key, "horizon_end": "2026-11-30", "invalidation": "Réunion reportée",
+                         "triggers": [{"indicator": "Treasury 2 ans, clôture, encore", "condition": condition}]}
+                        for key, condition in zip(learning.SCENARIO_KEYS, ("autour de 3,02 %", "sous 3,00 %", "au-dessus de 3,05 %"))]}
+
+
+class ResolutionTest(unittest.TestCase):
+    def setUp(self):
+        self.snapshot, self.answer = demo_snapshot(), load("research_answer.json")
+        report = data_report(self.snapshot, CFG, ledger={"due": [DUE, DUE | {"group": "2026-11-24:r2", "forecast_ids": [
+            "2026-11-24:r2:central"], "risk_title": "EXEMPLE FICTIF : énergie"}]})
+        self.dossier, self.text = research_view(self.snapshot, {}, report, CFG)
+        self.item = {"forecast": "AN1", "outcome": "adverse", "evidence": [], "refs": ["MK4"],
+                     "justification": "Le Treasury 2 ans est à 3,06 %, au-dessus du seuil de 3,05 %."}
+        extract = "The Fictitious Central Bank judged that risks to inflation remained tilted to the upside."
+        self.read_in_page = {"refs": [], "evidence": [{"document": "D3", "extract": extract}],
+                             "justification": "La Banque centrale fictive juge le risque d'inflation orienté à la hausse."}
+
+    def read(self, *items):
+        self.answer["resolutions"] = list(items)
+        return research.read_answer(self.answer, dossier=self.dossier, sources={}, cutoff=CUTOFF, now=NOW, cfg=CFG, extraction=MARK)
+
+    def refused(self, word, **change):
+        found = self.read(self.item | change)
+        self.assertEqual(found.resolutions, [], change)
+        self.assertIn(word, next(r["detail"] for r in found.rejections if r["element"] == "résolution 1"), change)
+
+    def test_the_order_gives_each_due_forecast_and_the_edition_that_made_it(self):
+        first, second = json.loads(self.text.replace("\u00a0", " "))["anticipations_echues"]
+        self.assertEqual((first["ref"], first["risque"], second["ref"]), ("AN1", "EXEMPLE FICTIF : taux courts", "AN2"))
+        self.assertEqual(first["edition"], "mardi 24 novembre 2026, 8h00 (heure de Paris)")
+        self.assertEqual(first["niveaux_de_l_edition"], {"Treasury 2 ans": "3,02 %"}, "markets named by the triggers, « Or » is not")
+        self.assertEqual(first["trajectoires"][2], {"issue": "adverse", "echeance": "2026-11-30", "invalidation": "Réunion reportée",
+                                                    "declencheurs": ["Treasury 2 ans, clôture, encore : au-dessus de 3,05 %"]})
+        self.assertIn("(AN1)", " ".join(json.loads(self.text)["priorites"]))
+
+    def test_nothing_is_asked_when_nothing_is_due(self):
+        for ledger in (None, {"due": []}):
+            _dossier, text = research_view(self.snapshot, {}, data_report(self.snapshot, CFG, ledger=ledger), CFG)
+            self.assertNotIn("anticipations_echues", text)
+
+    def test_a_market_level_of_the_dossier_settles_a_forecast(self):
+        kept = self.read(self.item).resolutions[0]
+        self.assertEqual((kept["forecast_id"], kept["outcome"]), ("2026-11-24:r1:central", "adverse"))
+        self.assertEqual(kept["resolved_at"], self.dossier.entries["MK4"].data["asof"])
+        self.assertEqual(kept["source_ids"], self.dossier.entries["MK4"].source_ids)
+
+    def test_a_computed_measure_of_the_dossier_settles_a_forecast(self):
+        ref = next(e.ref for e in self.dossier.of("quant") if e.view["mesure"] == "largeur du marché")
+        self.refused("hors de la période", refs=[ref])                                 # the fixture gives a day alone
+        self.dossier.entries[ref].data["asof"] = "2026-11-30T16:00:00-05:00"
+        item = self.item | {"refs": [ref], "justification": "288 valeurs de l'indice sont en hausse."}
+        self.assertEqual(self.read(item).resolutions[0]["resolved_at"], "2026-11-30T16:00:00-05:00")
+
+    def test_a_level_observed_after_the_horizon_settles_nothing(self):
+        self.dossier.entries["AN1"].data["end"] -= timedelta(days=3)
+        self.refused("hors de la période", refs=["MK4"])
+
+    def test_a_document_settles_a_forecast_and_is_archived(self):
+        found = research.archive(self.read(self.item | self.read_in_page), raw_store(self), CFG)
+        kept = found.resolutions[0]
+        self.assertEqual(kept["resolved_at"], "2026-11-30T13:30:00+01:00")
+        self.assertIn(kept["source_ids"][0], {s["id"] for s in found.sources})
+
+    def test_a_document_known_by_its_day_counts_at_the_end_of_that_day(self):
+        document = next(d for d in self.answer["documents"] if d["id"] == "D3")
+        document.update(published_at="2026-11-25", published_precision="date")
+        self.assertEqual(self.read(self.item | self.read_in_page).resolutions[0]["resolved_at"], "2026-11-25T23:59:59+01:00")
+        document["published_at"] = "2026-11-24"
+        self.refused("antérieur à l'anticipation", **self.read_in_page)
+
+    def test_what_proves_nothing_is_refused_with_its_cause(self):
+        self.refused("non échue", forecast="AN9")
+        self.refused("aucune preuve", refs=[])
+        self.refused("aucune preuve", refs=[], outcome="unresolved")
+        self.refused("MK99", refs=["MK99"])
+        self.refused("chiffre absent", justification="Le Treasury 2 ans est à 3,90 %.")
+        self.refused("conseil", justification="Il faut acheter le Treasury 2 ans.")
+        self.refused("référence interne", justification="Le seuil de MK4 est franchi.")
+        self.refused("D99", **self.read_in_page | {"evidence": [{"document": "D99", "extract": "x" * 20}]})
+        self.refused("rumeur", **self.read_in_page | {"evidence": [{"document": "D3", "extract": "People familiar with the matter said so."}]})
+        next(d for d in self.answer["documents"] if d["id"] == "D3")["published_at"] = "2026-11-23T13:30:00+01:00"
+        self.refused("antérieur à l'anticipation", **self.read_in_page)
+
+    def test_a_forecast_has_one_resolution(self):
+        found = self.read(self.item, self.item | {"outcome": "central"})
+        self.assertEqual([r["outcome"] for r in found.resolutions], ["adverse"])
+        self.assertIn("déjà", next(r["detail"] for r in found.rejections if r["element"] == "résolution 2"))
+
+    def test_the_outcomes_of_the_schema_are_those_of_the_ledger(self):
+        schema = load_task("research_press").schema["properties"]["resolutions"]["items"]["properties"]
+        self.assertEqual(set(schema["outcome"]["enum"]), learning.OUTCOMES)
 
 
 class PackagedHostsTest(unittest.TestCase):

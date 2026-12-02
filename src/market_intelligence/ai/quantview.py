@@ -35,13 +35,13 @@ def _rotation(quant):
                     "secteur": row.get("label"), "position": QUADRANTS.get(row.get("quadrant")),
                     "ecart_a_l_indice_sur_un_jour": points(row.get("rel_1d")),
                     "ecart_a_l_indice_sur_un_mois": points(row.get("rel_1m")),
-                    "ecart_a_l_indice_sur_trois_mois": points(row.get("rel_3m"))}, _sources(universe))
+                    "ecart_a_l_indice_sur_trois_mois": points(row.get("rel_3m"))}, _sources(universe), universe)
 
 
 def _styles(quant):
     for row in _rows(quant.get("styles")):
         yield ({"mesure": "style", "comparaison": row.get("label"), "sur_un_jour": points(row.get("rel_1d")),
-                "sur_5_seances": points(row.get("rel_5d")), "sur_un_mois": points(row.get("rel_1m"))}, _sources(row))
+                "sur_5_seances": points(row.get("rel_5d")), "sur_un_mois": points(row.get("rel_1m"))}, _sources(row), row)
 
 
 def _breadth(quant):
@@ -52,7 +52,7 @@ def _breadth(quant):
                 "au_dessus_de_la_moyenne_200_jours": percent(row.get("above_ma200_pct"), sign=False),
                 "plus_hauts_52_semaines": whole(row.get("new_high_52w")),
                 "plus_bas_52_semaines": whole(row.get("new_low_52w")),
-                "mediane_du_jour": percent(row.get("median_1d"))}, _sources(row))
+                "mediane_du_jour": percent(row.get("median_1d"))}, _sources(row), row)
 
 
 def _volatility(quant):
@@ -61,7 +61,7 @@ def _volatility(quant):
         return
     ratio = block.get("term_ratio")
     yield ({"mesure": "volatilité implicite", "structure_par_terme": number(ratio, 2) if is_number(ratio) else None,
-            "rang_sur_un_an": percent(block.get("vix_pctile_1y"), 0, sign=False)}, _sources(block))
+            "rang_sur_un_an": percent(block.get("vix_pctile_1y"), 0, sign=False)}, _sources(block), block)
 
 
 def _correlations(quant):
@@ -74,7 +74,7 @@ def _correlations(quant):
                     "entre": [row.get("label_a") or row.get("a"), row.get("label_b") or row.get("b")],
                     "valeur": number(row["value"], 2), "seances": whole(row.get("n") or block.get("window")),
                     "valeur_precedente": number(row["value_prev"], 2) if is_number(row.get("value_prev")) else None},
-                   _sources(row) or _sources(block))
+                   _sources(row) or _sources(block), row)
 
 
 def _earnings(quant):
@@ -82,17 +82,17 @@ def _earnings(quant):
         day = _iso_date(row.get("date"))
         if day is not None:
             yield ({"mesure": "résultats à venir", "societe": row.get("name") or row.get("ticker"),
-                    "date": date_words(day)}, _sources(row))
+                    "date": date_words(day)}, _sources(row), {})
 
 
 def quant_entries(quant):
     """``QT`` entries, in the order of the block."""
     found = []
     for read in (_rotation, _styles, _breadth, _volatility, _correlations, _earnings):
-        found += [(compact(view), sources) for view, sources in read(quant)]
-    found = [(view, sources) for view, sources in found if len(view) > 2]
-    return [Entry("QT" + str(n), "quant", {"ref": "QT" + str(n)} | view, sources)
-            for n, (view, sources) in enumerate(found, 1)]
+        found += [(compact(view), sources, measured.get("asof")) for view, sources, measured in read(quant)]
+    found = [item for item in found if len(item[0]) > 2]
+    return [Entry("QT" + str(n), "quant", {"ref": "QT" + str(n)} | view, sources, data={"asof": asof})
+            for n, (view, sources, asof) in enumerate(found, 1)]
 
 
 # --- movers -----------------------------------------------------------------------------------

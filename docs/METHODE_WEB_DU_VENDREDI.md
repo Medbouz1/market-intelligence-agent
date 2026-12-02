@@ -30,7 +30,7 @@ Cette méthode dit comment une édition se prépare : pages ouvertes, heures vé
 - **La session ne cherche aucun prix.** Elle cherche des causes, des déclarations et du contexte : 40 pages au plus.
 - **Le calendrier** vient d'Eurostat et de Yahoo. L'heure d'un rendez-vous n'est « vérifiée » que si la source la donne.
 - **Sites jamais ouverts**, par aucune des deux voies : stoxx.com, nasdaq.com, live.euronext.com, cmegroup.com. La session n'ouvre pas non plus investing.com et yahoo.com.
-- **Ce qui manque encore** : la revue des anticipations échues (§1 bis) n'est pas faite par la chaîne.
+- **La revue des anticipations échues** (§1 bis) fait partie de la recherche : la session propose une issue prouvée, le code la contrôle.
 
 ## Objet et périmètre de l'édition manuelle
 
