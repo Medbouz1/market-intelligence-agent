@@ -755,7 +755,7 @@ Calculé seulement si les deux valeurs existent ; deux rendements en % donnent d
 
 ## 10. Ce que le code ne fait pas
 
-- Aucune API FRED, SEC ou Reuters, aucune clé, aucun compte, aucun paywall contourné. Aucune page de stoxx.com, nasdaq.com, live.euronext.com ou cmegroup.com.
+- Aucune source payante, aucun paywall contourné ; les clés gratuites sont admises, aucune n'est utilisée à ce jour. Aucune page de stoxx.com, nasdaq.com, live.euronext.com ou cmegroup.com.
 - Aucune connexion à IBKR ou à un autre courtier, aucun ordre.
 - Aucune recommandation d'achat ou de vente ; une hypothèse de marché est toujours étiquetée comme telle.
 - Aucun chiffre calculé par une IA. Aucune issue d'anticipation devinée, aucune probabilité calculée à la place d'une source.

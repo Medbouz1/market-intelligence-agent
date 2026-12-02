@@ -10,10 +10,11 @@
 **Décision du 2 décembre 2026.**
 - La newsletter quotidienne lit des sources officielles gratuites par des collecteurs, plus Yahoo Finance par la bibliothèque yfinance.
 - Yahoo : usage personnel, aucune rediffusion, rien dans git. Une licence de données de marché sera achetée avant toute publication commerciale.
-- L'ancienne phrase « ni API ni collecteur » ne vaut plus pour la newsletter quotidienne. Restent vrais : pas d'API FRED, SEC ou Reuters ; aucune clé ; aucun compte créé ; aucun paywall contourné ; aucune extraction automatique de sites dont les conditions l'interdisent (stoxx.com, nasdaq.com, live.euronext.com, cmegroup.com).
+- **Seul un paiement exclut une source** (décision du soir, 2 décembre 2026) : abonnement payant, clé payante, palier payant ou licence à acheter. Les clés et les comptes gratuits sont admis ; le propriétaire les crée lui-même. Les conditions d'un fournisseur gratuit (quota, citation, conservation) deviennent des consignes d'emploi, écrites ligne par ligne (3.12).
+- Ne changent pas : aucun paywall contourné ; aucune connexion à IBKR sans nouvelle autorisation, même si son abonnement est déjà payé ; aucune lecture par un programme de sites qui la soumettent à une licence ou à un accord écrit (stoxx.com, nasdaq.com, live.euronext.com, cmegroup.com, investing.com).
 
 **Conditions d'entrée d'un collecteur officiel.** Les quatre doivent être réunies :
-1. classe d'accès A (partie 2) ;
+1. classe d'accès A ou B (partie 2) ;
 2. conditions d'utilisation compatibles avec la collecte automatique, l'archivage et la lecture par une IA ;
 3. source inscrite au registre avec son niveau P1, P2 ou P3 ;
 4. statut « vérifié », pas « à vérifier ».
@@ -31,7 +32,7 @@ Yahoo Finance ne remplit pas la condition 2 (partie 4). Elle entre par la décis
 | Classe | Définition | Conséquence |
 |---|---|---|
 | **A** | Source officielle, gratuite, sans clé : API, fichier structuré ou flux. | Collecteur possible dès que les conditions sont vérifiées. |
-| **B** | Source officielle ou reconnue, gratuite avec une clé ou un compte. | Aucun collecteur : la décision du propriétaire exclut les clés et les comptes. |
+| **B** | Source officielle ou reconnue, gratuite avec une clé ou un compte. | Collecteur possible. Le propriétaire crée la clé ; le programme la lit dans une variable d'environnement. |
 | **C** | Page web publique seulement. | Aucun collecteur si les conditions l'interdisent ; lecture à l'écran au plus, si elles la permettent. |
 | **D** | Donnée sous licence ou payante. | Hors périmètre sans licence. Le rapport écrit « non collecté », sauf ce que Yahoo donne à titre personnel (partie 5). |
 
@@ -166,6 +167,34 @@ Le prix d'une plateforme n'est pas un prix de référence. Il se déclare comme 
 | Calendriers d'agrégateurs (Investing.com, Trading Economics, Forex Factory) | Consensus affichés | P3 | C ou D | - | - | Investing.com : usage, stockage et reproduction interdits sans accord écrit. Trading Economics : API payante (à vérifier). Forex Factory : à vérifier | - | - | partiellement vérifié |
 | Courbes OIS (BCE, BoE, BoJ) | Probabilités implicites | - | D | Terminal | - | Données de marché sous licence | - | Payant | à vérifier |
 
+### 3.12 Sources gratuites admises par la décision du 2 décembre 2026 (soir)
+
+Pages des fournisseurs lues le 2 décembre 2026. « Non lu » : la page ne s'ouvre pas ou ne le dit pas. Les clés sont lues dans la variable indiquée, jamais dans un fichier du dépôt.
+
+| Source | Apport pour MIA | Accès | Quota lu | Consigne d'emploi | Variable |
+|---|---|---|---|---|---|
+| SEC EDGAR | comptes américains tels que publiés, dates de dépôt : Equity Research | sans clé ; nom et contact exigés dans l'en-tête | 10 requêtes par seconde | en-tête déclaré ; pas de parcours du site | `MI_SEC_CONTACT` |
+| FRED | écarts de crédit IG et HY, conditions financières, points morts | clé gratuite (compte) | non publié | usage personnel non commercial ; interdiction de stocker, de mettre en cache ou d'archiver, et d'entraîner une IA ; séries de tiers soumises à leur propriétaire ; mention « uses the FRED® API but is not endorsed » : lecture à chaque édition, aucun fichier gardé | `MI_FRED_KEY` |
+| BLS v2 | CPI, PPI, emploi, JOLTS officiels | clé gratuite par courriel, à renouveler chaque année ; v1 sans clé, 25 requêtes par jour : répond (testé le 2026-12-02) | 500 requêtes par jour, 50 séries | date de consultation et mention du BLS ; contenu non modifié | `MI_BLS_KEY` |
+| BEA | PIB, PCE, revenus | clé gratuite (nom, courriel) | non lu | ne pas laisser croire à une approbation | `MI_BEA_KEY` |
+| Census | ventes au détail, construction | clé gratuite | non publié | mention « uses the Census Bureau Data API » | `MI_CENSUS_KEY` |
+| EIA | stocks de pétrole et de gaz | clé gratuite | non lu | domaine public ; citer avec la date | `MI_EIA_KEY` |
+| Banque de France, Webstat | séries françaises, OAT à identifier | clé gratuite (compte) | 10 000 requêtes par jour | source et date citées, données non modifiées | `MI_WEBSTAT_KEY` |
+| INSEE, base BDM (SDMX `bdm.insee.fr`) | prix, activité, emploi en France | sans clé : répond (testé le 2026-12-02) | non lu | Licence ouverte 2.0 : « Source : Insee » et date | - |
+| New York Fed | SOFR, taux effectif des fonds fédéraux | sans clé : `markets.newyorkfed.org/api` répond (testé le 2026-12-02) | non lu | stockage et lecture automatique permis, mention exigée | - |
+| Treasury Fiscal Data | dette, trésorerie, adjudications | sans clé : répond (testé le 2026-12-02) | aucun lu | libre, usage commercial compris | - |
+| CFTC, positions des opérateurs | positionnement hebdomadaire | sans clé ni jeton : répond (testé le 2026-12-02) | « ne pas abuser » | domaine public, citer la CFTC | - |
+| GDELT | volume et ton de l'actualité | sans clé | non lu | citation et lien ; contexte seulement, jamais une preuve | - |
+| DBnomics | reprise de séries officielles (OCDE, FMI…) | sans clé : répond (testé le 2026-12-02) | requêtes ciblées, cache conseillé | licence de la source d'origine | - |
+| Alpha Vantage | recoupement de cours, quelques indicateurs | clé gratuite | 25 requêtes par jour | usage personnel non commercial ; conservation non précisée | `MI_ALPHAVANTAGE_KEY` |
+| CoinGecko Demo | cryptoactifs | clé gratuite, sans carte | 100 appels par minute, 10 000 par mois | « Powered by CoinGecko » ; stockage déconseillé, 24 heures au plus | `MI_COINGECKO_KEY` |
+| FinancialData.Net, offre Free | cours quotidiens américains, listes de titres ; comptes, indices et macro sont payants | clé gratuite | 300 requêtes par jour | copie et affichage limités par l'offre ; une clause interdit les scripts alors que l'offre vend une API | `MI_FINANCIALDATA_KEY` |
+| Tiingo, offre Starter | recoupement de cours américains | compte gratuit | 50 par heure, 1 000 par jour, 500 titres par mois | usage personnel, aucun affichage à d'autres | `MI_TIINGO_KEY` |
+| Twelve Data, offre Basic | recoupement | clé gratuite | 8 par minute, 800 par jour | usage interne sans affichage : recoupement seulement, jamais imprimé | `MI_TWELVEDATA_KEY` |
+| Finnhub, Financial Modeling Prep | à vérifier (pages non lues) | - | - | Finnhub : usage personnel, données effacées à la fin de l'abonnement | - |
+
+Restent exclues, parce que payantes pour notre usage : API CME FedWatch (25 $ par mois), Reuters et LSEG, Bloomberg, ICE (Brent, MOVE, DXY), LBMA et IBA, LME, iTraxx et CDX, VSTOXX, licences d'indices (STOXX, Nasdaq, Euronext, S&P, Nikkei, Hang Seng), API Trading Economics.
+
 ## 4. Sources citées par la newsletter de référence
 
 Règle : une source n'entre jamais au registre ni dans un collecteur parce que la newsletter de référence la cite. Elle y entre si elle passe les conditions de la section 1.
@@ -179,7 +208,7 @@ Règle : une source n'entre jamais au registre ni dans un collecteur parce que l
 | Investing.com | Ne pas intégrer | Usage, stockage et reproduction interdits sans accord écrit. Les données sont déclarées ni forcément en temps réel ni exactes. La session ne l'ouvre pas. |
 | irates.today | Ne pas intégrer | Provenance et méthode inconnues ; conditions non vérifiées. |
 | DTCC (diffusion publique) | Seulement en mode manuel | Données publiques, mais conditions de collecte à vérifier. La médiane est un calcul de tiers. |
-| ICE BofA via FRED | Ne pas intégrer sans accord écrit | Classe B. Séries « Pre-Approval Required » : usage personnel ou éducatif non commercial, sauf accord écrit d'ICE. L'API FRED interdit l'archivage, que le pipeline impose (3.8). |
+| ICE BofA via FRED | Possible en usage personnel (décision du propriétaire) | Classe B, sans coût. Les conditions de FRED interdisent de stocker ses données et la série est « Pre-Approval Required » : lecture à chaque édition, aucun fichier gardé, mention exigée, aucune diffusion (3.12). |
 | FRED (taux réels, points morts) | Ne pas intégrer pour ces séries | Le producteur est accessible en classe A : courbe réelle du Trésor (3.1). |
 | Trading Economics | Ne pas intégrer | Le consensus peut être une prévision maison. API payante (à vérifier). |
 | Forex Factory | Ne pas intégrer | Origine du consensus inconnue. |
@@ -189,7 +218,7 @@ Règle : une source n'entre jamais au registre ni dans un collecteur parce que l
 | Circana | Ne pas intégrer | Panel privé payant. Citable seulement à travers un article daté. |
 | WSTS | Seulement en mode manuel | Communiqué gratuit, P1 pour sa propre prévision ; publication rare. |
 | Fitch Ratings | Seulement en mode manuel | Communiqué citable ; recherche payante. |
-| SEC EDGAR | Pas de collecteur | Classe A, conditions claires (3.10), mais la décision du propriétaire exclut l'API SEC. Un dépôt peut être cité par la recherche s'il est lu sur sa page. |
+| SEC EDGAR | Collecteur possible | Classe A, conditions claires (3.10 et 3.12). Il manque le contact que la SEC exige dans l'en-tête : le propriétaire choisit l'adresse. |
 | Recherche de courtiers et de banques | Ne pas intégrer | Recherche réservée aux clients. Les changements de recommandation sont exclus par la garde anti-recommandation. |
 | Banque de Corée | Seulement en mode manuel | Source officielle gratuite ; format et conditions à vérifier. |
 | Marchés de paris | Ne pas intégrer | Plateformes hors marchés financiers régulés. |
@@ -216,14 +245,14 @@ Si Yahoo est éteint ou refuse de répondre, S&P 500, Nasdaq 100, CAC 40, Euro S
    - Avant une publication commerciale : licence avec droits de stockage, d'affichage et d'usage par une IA.
    - Règle, pour les deux voies : ni un collecteur ni un assistant n'ouvre stoxx.com, nasdaq.com, live.euronext.com ou cmegroup.com. La session les refuse par configuration (`[ai.session] forbidden_hosts`).
 2. **Secteurs.** Les indices Stoxx 600 et GICS sont en classe D. Aujourd'hui : fonds cotés (11 SPDR américains, 19 iShares STOXX Europe 600) donnés par Yahoo. Ce sont des fonds, pas les indices : frais et dividendes diffèrent.
-3. **iTraxx, CDX et écarts de crédit.** Indices de CDS : non suivis. OAS ICE BofA : non collectés (FRED exclue). Le crédit est montré par les fonds HYG et LQD. Le régime de marché lit HYG en sens inverse, et le rapport écrit qu'il tient lieu de l'écart, non collecté.
+3. **iTraxx, CDX et écarts de crédit.** Indices de CDS : non suivis. OAS ICE BofA : non collectés (aucune clé FRED à ce jour). Le crédit est montré par les fonds HYG et LQD. Le régime de marché lit HYG en sens inverse, et le rapport écrit qu'il tient lieu de l'écart, non collecté.
 4. **MOVE et VSTOXX.** Non disponibles. Une volatilité réalisée calculée porte ce nom, jamais celui d'un indice.
 5. **VIX.** Dernière clôture donnée par Yahoo. Le fichier du Cboe n'est pas lu : son stockage en base est interdit sans accord écrit.
 6. **Asie à 8 h.** Selon les heures de clôture et les retards de la configuration, la clôture du jour de Tokyo et de Séoul est connue en hiver, pas en été ; pour Hong Kong, c'est toujours celle de la veille. CSI 300 : « non collecté » (une seule séance disponible chez Yahoo). À confirmer en direct sur les premières éditions.
 7. **Matières premières et change.** Contrats à terme exacts et change au comptant donnés par Yahoo, dernier cours public à 8 h. Le « Brent » est le contrat BZ du NYMEX, pas celui de l'ICE, et le rapport le dit. Les conditions de CME interdisent tout usage de ses données par une IA : cmegroup.com n'est jamais ouvert.
 8. **Consensus.** Aucune source gratuite n'autorise sa collecte automatique. Le calendrier de Yahoo n'en contenait aucun le 2 décembre 2026. La recherche de la session peut en ajouter un, s'il est daté avant la publication et lu sur une page. Sinon, le champ reste vide et aucune surprise n'est calculée.
 9. **Probabilités implicites des banques centrales.** Jamais recalculées par le code. Elles ne peuvent entrer que comme fait daté et sourcé.
-10. **Taux français, italiens et espagnols.** Non collectés. Banco de España : API sans clé et réutilisation libre vérifiées, code de la série à trouver. Banca d'Italia : reproduction interdite sans autorisation écrite. Banque de France : clé exigée, donc exclue ; les TEC sont administrés par Euronext Paris. Les écarts OAT-Bund et BTP-Bund ne sont pas calculés.
+10. **Taux français, italiens et espagnols.** Non collectés. Banco de España : API sans clé et réutilisation libre vérifiées, code de la série à trouver. Banca d'Italia : reproduction interdite sans autorisation écrite. Banque de France : clé gratuite à créer ; les TEC sont administrés par Euronext Paris. Les écarts OAT-Bund et BTP-Bund ne sont pas calculés.
 
 ## 6. État des collecteurs et décisions
 
@@ -237,10 +266,10 @@ Si Yahoo est éteint ou refuse de répondre, S&P 500, Nasdaq 100, CAC 40, Euro S
 | 6 | Flux Fed et BCE (RSS), calendrier Eurostat (iCalendar) | communiqués datés ; agenda des euro-indicateurs (dates) | fait : `fed_press`, `fed_monetary`, `ecb_press`, `eurostat_calendar` |
 | 7 | Eurostat (API) | sept statistiques de la zone euro | fait : `eurostat`. BLS : pas de collecteur (robots.txt, date de publication inconnue) |
 | 8 | Yahoo Finance par yfinance | voir la partie 5 | fait : `yahoo` (décision du propriétaire) |
-| 9 | SEC EDGAR | dépôts des sociétés | exclu par la décision du propriétaire |
+| 9 | SEC EDGAR | comptes tels que publiés, dépôts datés (Equity Research) | à écrire : adresse de contact à choisir par le propriétaire |
 | 10 | BCE : courbes `YC` ; CFTC COT | courbe AAA ; positions hebdomadaires | non écrit : conditions à vérifier |
 
-Les classes B (FRED, EIA, BLS v2, BEA, Census, Webstat) ne sont pas utilisées : pas de clé, pas de compte. Les stocks de pétrole de l'EIA n'apparaissent que si l'agenda de Yahoo les donne.
+Les sources de classe B sont admises depuis le soir du 2 décembre 2026. Aucune clé n'existe encore : aucune n'est lue. Les stocks de pétrole de l'EIA n'apparaissent que si l'agenda de Yahoo les donne.
 
 **Règles pour chaque collecteur.**
 - Il archive le document brut sous son empreinte SHA-256, avec l'heure d'observation, l'heure de publication si elle est connue et l'heure de lecture.
@@ -251,13 +280,15 @@ Les classes B (FRED, EIA, BLS v2, BEA, Census, Webstat) ne sont pas utilisées :
 | Décision | État |
 |---|---|
 | Collecteurs officiels et Yahoo par yfinance | prise le 2 décembre 2026 |
-| Ni clé, ni compte, ni API FRED, SEC ou Reuters | prise le 2 décembre 2026 |
+| Ni clé, ni compte, ni API FRED, SEC ou Reuters | prise le 2 décembre 2026, remplacée le soir même : seul un paiement exclut une source |
+| Abonnement IBKR temps réel : dépense acceptée, accès toujours interdit sans nouvelle autorisation | prise le 2 décembre 2026 |
 | Sites jamais ouverts : stoxx.com, nasdaq.com, live.euronext.com, cmegroup.com | prise le 2 décembre 2026 |
 | Licence de données de marché (indices, secteurs, matières premières, change) | à prendre avant toute publication commerciale |
 | Bank of England, courbes : autorisation avant toute rediffusion, ou désactivation de `boe_gilts` | ouverte |
-| Bank of England, base statistique (robots.txt) ; BLS (robots.txt) : demander confirmation, ou s'abstenir | ouverte ; d'ici là, pas de collecteur |
+| Bank of England, base statistique (robots.txt) : demander confirmation, ou s'abstenir | ouverte ; d'ici là, pas de collecteur |
+| BLS : l'API est prévue pour des programmes (conditions lues), malgré le robots.txt de son hôte | admise ; collecteur à écrire |
 | Banca d'Italia : demander une autorisation écrite pour les BTP | ouverte |
-| FedWatch API (payante, à partir de 25 $ par mois) | ouverte ; ses droits d'affichage et d'usage par une IA sont à vérifier |
+| FedWatch API (à partir de 25 $ par mois) | exclue : payante |
 
 ## 7. Préalables : preuves du 2 décembre 2026
 

@@ -213,7 +213,7 @@ Un système ne s'améliore que s'il se mesure.
 
 ## 12. Ce que le système ne fait pas
 
-- Il n'utilise ni API FRED, SEC ou Reuters, ni clé, ni compte. Il ne contourne aucun paywall et n'ouvre ni stoxx.com, ni nasdaq.com, ni live.euronext.com, ni cmegroup.com.
+- Il n'utilise aucune source payante. Il ne contourne aucun paywall et n'ouvre ni stoxx.com, ni nasdaq.com, ni live.euronext.com, ni cmegroup.com.
 - Il ne se connecte pas au compte IBKR, ne passe aucun ordre et ne transforme pas automatiquement un signal en ordre.
 - Il ne recommande ni achat ni vente.
 - Il n'invente ni probabilité, ni consensus, ni chiffre.

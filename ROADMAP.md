@@ -33,7 +33,7 @@ Vue courte. Le détail par phase, les décisions ouvertes et les blocages sont d
 
 ## Hors périmètre
 
-- API FRED, SEC ou Reuters ; clés, comptes, abonnements de données
+- Sources payantes : abonnement, clé ou palier payant, licence à acheter (seule dépense acceptée : IBKR, dont l'accès reste interdit sans nouvelle autorisation)
 - Contournement de paywall ; extraction automatique de sites qui l'interdisent (stoxx.com, nasdaq.com, live.euronext.com, cmegroup.com)
 - Connexion à IBKR ou à un autre courtier ; passage d'ordres
 - Recommandation d'achat ou de vente dans la newsletter

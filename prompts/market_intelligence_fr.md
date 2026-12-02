@@ -11,7 +11,7 @@ Reproduis le processus de recherche web directe décrit dans [docs/METHODE_WEB_D
 Ce prompt s'applique sans API ni collecteur : toutes les données du schéma 0.3 (provenance, consensus, marchés étendus, scénarios, secteurs, résolutions) se relèvent sur des pages publiques ouvertes à la main. Les collecteurs du dépôt servent à l'édition quotidienne seulement. Une donnée qu'aucune page consultée ne fournit reste absente.
 
 **Interdictions :**
-- N'utilise ni API FRED, SEC ou Reuters, ni les collecteurs du dépôt.
+- N'utilise aucune source payante ni les collecteurs du dépôt (cette voie lit des pages).
 - N'ouvre aucune page de stoxx.com, nasdaq.com, live.euronext.com ou cmegroup.com : leurs conditions interdisent cet usage. Lis une autre page publique, ou écris « unavailable ».
 - Ne demande ni clé, ni token, ni compte, ni abonnement, ni connecteur supplémentaire.
 - Ne scrape pas, ne contourne aucun paywall et ne présente jamais une page non consultée comme une source consultée.

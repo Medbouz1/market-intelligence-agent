@@ -2,6 +2,19 @@
 
 **Status: later (owner's decision, 2 December 2026).** Nothing is connected today. Alpha Lab and Quorum AI are private, separate projects. This public repository does not copy their code and does not connect to their repositories.
 
+## Architecture rule (owner's decision, 2 December 2026)
+
+Market Intelligence (newsletter and Equity Research) is an independent business module, built to plug into Alpha Lab ATI later:
+
+1. it has its own engine;
+2. it keeps its own data, histories and reports;
+3. it exposes its functions through documented interfaces (JSON files today, an API later);
+4. Alpha Lab orchestrates and shows these functions;
+5. other agents may read its results, each with the rights it needs;
+6. no AI provider is indispensable: without one, the edition still comes out, degraded and saying so.
+
+Order of work: stabilise the newsletter, industrialise Equity Research, common JSON formats, interfaces and API of the module, integration into Alpha Lab, then the other agents and a search from its interface. Only the first two are under way.
+
 ## What a consumer could read
 
 `reports/YYYY-MM-DD/market_intelligence.json` holds one edition:
