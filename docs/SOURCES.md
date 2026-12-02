@@ -1,15 +1,16 @@
-# Sources et provenance
+# Sources : où trouver quoi
 
-Le catalogue canonique des fournisseurs, URLs, catégories, priorités, fréquences, fuseaux, méthodes de vérification, statuts et règles de fraîcheur se trouve dans le [registre permanent des sources](../SOURCES_REGISTRY.md).
+| Question | Document |
+|---|---|
+| Quelle source pour quelle donnée, avec quelle priorité ? | [SOURCES_REGISTRY.md](../SOURCES_REGISTRY.md), catalogue et règles |
+| Un programme a-t-il le droit de la lire ? Quel est l'état du collecteur ? | [DATA_SOURCES.md](DATA_SOURCES.md) |
+| Comment la collecte fonctionne-t-elle ? | [COLLECTE_AUTOMATISEE.md](COLLECTE_AUTOMATISEE.md) |
+| Que fait le collecteur Yahoo, et avec quelles limites ? | [YAHOO_FINANCE.md](YAHOO_FINANCE.md) |
+| Comment lire une source à la main ? | [METHODE_WEB_DU_VENDREDI.md](METHODE_WEB_DU_VENDREDI.md) |
 
-Cette page est conservée comme entrée documentaire et résumé de politique :
-
-- privilégier l'organisme qui produit la statistique ou administre l'indice ;
-- utiliser un flux de marché sous licence lorsque le temps réel ou la redistribution l'exige ;
-- recouper les faits d'actualité avec les publications primaires ;
-- attribuer chaque chiffre à une source, une période d'observation, un horodatage, un fuseau et un statut ;
-- distinguer faits, interprétations attribuées et hypothèses ;
-- ne jamais combler une donnée manquante avec un rapport ou une valeur antérieure ;
-- vérifier droits, délais, révisions et disponibilité avant toute intégration.
-
-Le [guide de collecte automatisée](COLLECTE_AUTOMATISEE.md) décrit les limites actuelles : le code v0.1 valide un snapshot fourni, mais ne collecte pas automatiquement ces sources. Les portails et exemples documentés ne signifient ni connexion active ni licence de redistribution.
+Principes communs :
+- préférer l'organisme qui produit la statistique ou administre l'indice ;
+- donner à chaque chiffre une source, une heure d'observation, un fuseau et un statut ;
+- séparer faits, propos attribués, prévisions et hypothèses ;
+- ne jamais combler une donnée manquante par une valeur antérieure ;
+- un document public n'est ni une licence de redistribution, ni du temps réel.

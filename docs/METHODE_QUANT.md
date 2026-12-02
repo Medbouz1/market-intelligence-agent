@@ -34,6 +34,7 @@ Les chiffres décrivent des mesures passées. Ils ne prévoient rien et ne recom
   - `dist_high_52w`, `dist_low_52w` : écart au plus haut et au plus bas des clôtures de 52 semaines.
   - `streak` : nombre signé de séances **achevées** de même sens ; minorant si l'historique est tronqué (note).
 - **Références.** `horizons.py` (tolérance de 7 jours, séries quotidiennes). `refs` donne chaque date.
+- **Dernière séance (`session`).** Quand l'observation affichée est un cours du matin (au comptant, contrat à terme), la ligne donne aussi la dernière séance achevée de sa série : date, clôture, variation depuis la séance d'avant, dans l'unité de l'instrument, et date de référence. Vide pour une clôture, un fixing ou un taux, et avec moins de deux clôtures.
 - **Données.** Série de même type et même échéance, sinon historique local et observations du bundle. Sans rien de son type : la ligne est celle de la série seule, et la note le dit.
 - **Limites.** Clôtures, pas extrêmes de séance. Dividendes exclus. Un future est suivi sur **son** contrat : sa performance n'est pas celle d'un investissement reconduit. Contrôle d'unité : observation à plus de 25 %, 100 pb ou 40 points de la dernière clôture, refusée.
 - **Ce que cela ne dit pas.** Ni tendance future, ni performance en euros.

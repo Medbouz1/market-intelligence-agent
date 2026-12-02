@@ -1,5 +1,7 @@
 # Veille Market Intelligence plus claire et plus visuelle — conception
 
+> **Document historique** (conception d'une étape passée). État actuel : [ARCHITECTURE.md](../../ARCHITECTURE.md).
+
 - Date : 1er décembre 2026
 - Statut : brouillon, à approuver par l'utilisateur
 - Référence visuelle validée par l'utilisateur : la maquette du 1er décembre (4 pages, données réelles de l'édition du jour), produite hors dépôt.
