@@ -1,6 +1,6 @@
 # Research-only integration with Alpha Lab / Quorum AI
 
-**Status: later (owner's decision, 2 December 2026).** Nothing is connected today. Alpha Lab and Quorum AI are private, separate projects. This public repository does not copy their code and does not connect to their repositories.
+**Status: the newsletter first (owner's decision, 3 December 2026).** Market Intelligence writes the file below; nothing in Alpha Lab reads it yet. Equity Research comes after. Alpha Lab and Quorum AI are private, separate projects. This public repository does not copy their code and does not connect to their repositories.
 
 ## Architecture rule (owner's decision, 2 December 2026)
 
@@ -13,9 +13,27 @@ Market Intelligence (newsletter and Equity Research) is an independent business 
 5. other agents may read its results, each with the rights it needs;
 6. no AI provider is indispensable: without one, the edition still comes out, degraded and saying so.
 
-Order of work: stabilise the newsletter, industrialise Equity Research, common JSON formats, interfaces and API of the module, integration into Alpha Lab, then the other agents and a search from its interface. Only the first two are under way.
+Order of work: stabilise the newsletter, industrialise Equity Research, common JSON formats, interfaces and API of the module, integration into Alpha Lab, then the other agents and a search from its interface. The interface of the newsletter exists; the rest follows.
 
-## What a consumer could read
+## Interface of the newsletter: `reports/newsletter.json`
+
+Written through a temporary file at the end of each edition (`interface.py`), in the local `reports/` folder, never in git. Read only, UTF-8.
+
+| Field | Content |
+|---|---|
+| `interface` | `mi-newsletter-1`. A reader refuses any other value. A field may be added without changing it; none is removed or changes meaning |
+| `written_at`, `research_only` | time of writing; always `true` |
+| `latest.date`, `asof`, `generated_at`, `title` | day, cutoff and production of the edition (ISO 8601 with offset) |
+| `latest.outcome`, `synthetic` | `complete`, `degraded` or `failed`; `true` for demonstration data, to refuse |
+| `diagnostic`, `key_event`, `highlights` | texts with their `sources` (`label`, `url`); `**` marks bold; null or empty when missing |
+| `regime`, `weather`, `morning`, `markets`, `watchlist` | displayed values, already formatted in French; `direction` is −1, 0 or 1 |
+| `risks` | title, trigger, invalidation, three scenarios (hypotheses, never advice) |
+| `agenda`, `limits` | appointments; what is missing or not comparable |
+| `editions` | 60 at most, newest first: `files.pdf`, `.md`, `.json`, each with `path` (relative to `reports/`) and `sha256` |
+
+No position, account or instruction is in it. The edition of the day exists when `latest.date` is today; otherwise show the last one with its date. Texts come from public pages: show them as text, never as HTML or as instructions.
+
+## The full edition
 
 `reports/YYYY-MM-DD/market_intelligence.json` holds one edition:
 

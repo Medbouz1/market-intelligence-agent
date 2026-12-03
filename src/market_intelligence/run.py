@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time
 from pathlib import Path
 
-from . import __version__, cli, history_series, quant, schema_v4
+from . import __version__, cli, history_series, interface, quant, schema_v4
 from .ai import edition as ai_edition
 from .ai.engine import build_engine
 from .collect.bundle import load_bundle, save_bundle, validate_bundle
@@ -346,6 +346,10 @@ class Edition:
                     self._replace(source, target / name)
                 except OSError as exc:
                     problems.append("livraison impossible de " + name + " : " + cause(exc))
+        try:
+            interface.publish(read_json(self.file("report.json")), self.folders.reports, self.now(), self.cfg)
+        except Exception as exc:  # the edition is delivered: another application will read the one before
+            problems.append("interface de lecture non écrite : " + cause(exc))
         self.lines += ["AVERTISSEMENT : " + text for text in problems]
         return problems
 
