@@ -1,11 +1,11 @@
 # Définition de la tâche. Une consigne modifiée demande une nouvelle version : le hash du contenu le vérifie
 # (python tools : ai/taskdefs.py calcule content_hash ; tests/test_ai_tasks.py compare).
-version = "6"
+version = "7"
 stage = "research"
 needs = ["web"]
 effort = "high"
 max_output_tokens = 32000
-content_sha256 = "d4ba2da82ac8dc18c340a2f9fe986285458f76db9438f2bd1a50145e2f9185cf"
+content_sha256 = "105e7cff3b4a83aee635aa17dd8b90861c120b904aa8e3b9bb015f7a8fde3cf0"
 instruction = """
 Édition du {{edition_date}}. Données arrêtées à {{cutoff}}. Budget : {{page_budget}} pages au plus. Sites exclus : {{forbidden_sites}}.
 

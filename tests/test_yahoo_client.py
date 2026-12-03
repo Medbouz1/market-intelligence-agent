@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from market_intelligence.provenance import LOG_STATUSES
 from market_intelligence.yahoo import client as module
-from market_intelligence.yahoo.client import YahooClient, YahooError
+from market_intelligence.yahoo.client import Bar, YahooClient, YahooError, _with_last_close
 from test_yahoo_fakes import NOW
 
 NEW_YORK = ZoneInfo("America/New_York")
@@ -124,6 +124,16 @@ class TestHistory(unittest.TestCase):
                          ("USD", "Fictif 500", "Indice Fictif 500", "America/New_York", "FIC"))
         self.assertEqual(quote.market_time, datetime(2030, 1, 9, 16, 5, tzinfo=NEW_YORK))
         self.assertEqual(quote.retrieved_at, NOW)
+
+    def test_the_empty_close_of_a_share_takes_the_last_price_of_that_day(self):
+        bars = (Bar(DAY - timedelta(days=1), 1.0, 1.0, 1.0, 1.0), Bar(DAY, None, None, None, None))
+        meta = {"instrumentType": "EQUITY", "regularMarketPrice": 395.45}
+        closed = DAY.replace(hour=16)
+        self.assertEqual([(b.close, b.volume) for b in _with_last_close(bars, meta, closed)], [(1.0, None), (395.45, None)])
+        for other, at in ((meta, closed + timedelta(days=1)), (meta, None), (meta | {"instrumentType": "FUTURE"}, closed),
+                          (meta | {"regularMarketPrice": None}, closed)):
+            self.assertIs(_with_last_close(bars, other, at), bars)
+        self.assertEqual(_with_last_close(bars[:1], meta, closed), bars[:1])        # a known close is never replaced
 
     def test_missing_figures_are_none(self):
         bar = client(Library({"^F": price_frame()})).history("^F").bars[1]

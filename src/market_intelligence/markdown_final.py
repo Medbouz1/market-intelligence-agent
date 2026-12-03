@@ -157,7 +157,7 @@ def _breadth(out, v):
     out.h("### Largeur de marché")
     out.table(("Indice", "Hausses / baisses", "> MM 50", "> MM 200", "Hauts / bas 52 s.", "Équipondéré", "Médiane",
                "Valeurs"), [
-        (r["index"], r["counts"], r["ma50"], r["ma200"], r["extremes"], r["equal"]["text"], r["median"]["text"],
+        (_dotted(r["index"], r["asof"]), r["counts"], r["ma50"], r["ma200"], r["extremes"], r["equal"]["text"], r["median"]["text"],
          r["coverage"])
         for r in v["breadth"]])
     _note(out, "> MM 50, > MM 200 : part des valeurs au-dessus de la moyenne mobile. Valeurs : suivies / membres.",

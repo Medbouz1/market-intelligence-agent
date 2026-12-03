@@ -144,14 +144,15 @@ class QuantBlocks:
         for n, r in enumerate(self.v["breadth"], 1):
             cells, commands = self.heat_cells([r["equal"], r["median"]], n, 6)
             extra += commands
-            rows.append([self.P("<b>%s</b>" % self.esc(r["index"]), "tcell"), self.num(r["counts"]),
+            name = "<b>%s</b>" % self.esc(r["index"]) + (" " + self.font(self.esc(r["asof"]), MUTED, size=6.4) if r["asof"] else "")
+            rows.append([self.P(name, "tcell"), self.num(r["counts"]),
                          SplitBar(r["shares"], 20.5 * mm) if r["shares"] else "", self.num(r["ma50"]),
                          self.num(r["ma200"]),
                          self.num(r["extremes"])] + cells + [self.num(r["coverage"])])
         head = ("Indice", "Hausses / baisses", "", "> MM 50", "> MM 200", "Hauts / bas 52" + NB + "s.", "Équip.",
                 "Médiane", "Valeurs")
         return self.titled("Largeur de marché", [self.table(
-            head, rows, (25, 28, 24, 17, 19, 21, 15, 16, 17), (1, 3, 4, 5, 6, 7, 8), extra,
+            head, rows, (33, 26, 24, 16, 18, 20, 14, 15, 16), (1, 3, 4, 5, 6, 7, 8), extra,
             notes=(BREADTH_NOTE, self.v["block_notes"]["breadth"]))])
 
     def movers(self):

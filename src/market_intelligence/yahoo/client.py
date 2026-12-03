@@ -11,7 +11,7 @@ import math
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from ..fmt import PARIS
@@ -133,6 +133,18 @@ def _bars(frame):
     if not bars:
         raise YahooError("aucune ligne", "not_found")
     return tuple(bars)
+
+
+def _with_last_close(bars, meta, market_time):
+    """Bars whose last one, left empty by Yahoo overnight (shares and funds of Europe), takes the last price of the day.
+
+    Only a share or a fund, and only when that price was traded on the day of the bar. The volume stays empty: the one of
+    the quote is sometimes wrong."""
+    last, price = bars[-1], _number(meta.get("regularMarketPrice"))
+    if last.close is not None or not price or market_time is None or meta.get("instrumentType") not in ("EQUITY", "ETF") \
+            or market_time.astimezone(last.start.tzinfo).date() != last.start.date():
+        return bars
+    return bars[:-1] + (replace(last, close=price, adj_close=price),)
 
 
 def _pick(index, row, columns):
@@ -272,9 +284,12 @@ class YahooClient:
             frame = handle.history(period=period, interval=interval, prepost=prepost, auto_adjust=False, actions=False,
                                    timeout=self._settings["timeout_s"])
             bars, meta = _bars(frame), handle.history_metadata or {}
+            market_time = _moment(meta.get("regularMarketTime"))
+            if interval == "1d":
+                bars = _with_last_close(bars, meta, market_time)
             return Quote(ticker, bars, _text(meta.get("currency")), _text(meta.get("shortName")),
                          _text(meta.get("longName")), _text(meta.get("exchangeTimezoneName")),
-                         _text(meta.get("exchangeName")), _moment(meta.get("regularMarketTime")), self._now())
+                         _text(meta.get("exchangeName")), market_time, self._now())
         return self._do("history " + interval, ticker, call, lambda quote: len(quote.bars))
 
     def info(self, ticker):
