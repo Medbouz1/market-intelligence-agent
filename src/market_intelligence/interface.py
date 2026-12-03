@@ -1,0 +1,68 @@
+"""What another application may read of the newsletter: one small file, ``newsletter.json``, beside the delivered editions.
+
+Texts are those of the report, already formatted. Nothing in it is a position, an account or an instruction, and a reader
+never has to know the schema of the snapshots (docs/ALPHA_LAB_INTEGRATION.md, contract of the fields).
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+
+from .runstate import read_json, write_json
+from .view import build_view
+
+VERSION = "mi-newsletter-1"
+FILE = "newsletter.json"
+KEPT = 60                                   # editions listed, newest first
+_TILE = ("code", "label", "value_text", "unit", "change_text", "direction", "status_text", "observed_text", "data_class", "confidence")
+_SCENARIO = ("key", "label", "hypothesis", "triggers", "impacts", "invalidation", "probability_text")
+_AGENDA = ("date", "day", "hour", "title", "detail", "consensus", "previous", "key")
+
+
+def _links(block):
+    return [{"label": link["org"], "url": link["url"]} for link in (block or {}).get("links") or () if link.get("url")]
+
+
+def _text(block, *names):
+    return None if not block else {name: block.get(name) for name in names} | {"sources": _links(block)}
+
+
+def _risk(item):
+    return {"title": item["title"], "trigger": item["trigger"], "invalidation": item["invalidation"],
+            "scenarios": [{name: one.get(name) for name in _SCENARIO} for one in item.get("scenarios") or ()]}
+
+
+def latest(report, cfg=None):
+    """Content of the latest edition, from the same display model as the PDF."""
+    v = build_view(report, cfg)
+    regime = v.get("regime") or {}
+    return {
+        "date": report["edition"]["date"], "asof": report["edition"]["asof"], "generated_at": report["generated_at"],
+        "title": v["title_date"], "outcome": report["edition"]["production"]["mode"], "synthetic": report["synthetic"],
+        "diagnostic": _text(v.get("diagnostic"), "text"),
+        "regime": {"label": regime["label"], "rule": regime["rule"], "note": regime["note"]} if regime else None,
+        "weather": [{k: w[k] for k in ("name", "direction", "main")} for w in v.get("weather") or ()],
+        "markets": [{k: tile.get(k) for k in _TILE} | {"sources": _links({"links": [tile["source"]] if tile.get("source") else []})}
+                    for tile in v.get("tiles") or ()],
+        "morning": [{k: m[k] for k in ("name", "direction", "main", "detail")} for m in v.get("morning") or ()],
+        "key_event": _text(v.get("key_event"), "title", "when", "why", "watch"),
+        "watchlist": [{k: w[k] for k in ("name", "direction", "move", "reason")} for w in v.get("watchlist") or ()],
+        "highlights": [_text(item, "theme", "text", "category") for item in v.get("summary") or ()],
+        "risks": [_risk(item) for item in v.get("scenarios") or ()],
+        "agenda": [{k: row.get(k) for k in _AGENDA} for row in v.get("agenda_rows") or ()],
+        "limits": list(v.get("limits") or ())}
+
+
+def _files(folder):
+    return {path.suffix[1:]: {"path": folder.name + "/" + path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+            for path in (folder / ("market_intelligence" + suffix) for suffix in (".pdf", ".md", ".json")) if path.is_file()}
+
+
+def publish(report, reports, now, cfg=None):
+    """Write the file. An older edition made again never replaces the latest one; its line of the list is refreshed."""
+    folders = sorted((p for p in reports.iterdir() if p.is_dir() and re.fullmatch(r"\d{4}-\d{2}-\d{2}", p.name)), reverse=True)
+    path, content = reports / FILE, latest(report, cfg)
+    if path.is_file() and (old := read_json(path)).get("interface") == VERSION and old["latest"]["date"] > content["date"]:
+        content = old["latest"]
+    write_json(path, {"interface": VERSION, "written_at": now.isoformat(timespec="seconds"), "research_only": True, "latest": content,
+                      "editions": [{"date": p.name, "files": _files(p)} for p in folders[:KEPT]]})

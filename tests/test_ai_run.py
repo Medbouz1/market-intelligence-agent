@@ -1,5 +1,6 @@
 """The whole edition with a session, through ``run``: orders, waiting, answers, one repair, final check, files. The
 collection and the normalisation are replaced by the fictitious data; everything after them is the real code."""
+import hashlib
 import json
 import unittest
 from datetime import date, time
@@ -9,7 +10,7 @@ from unittest import mock
 from test_ai_session import BUNDLE, SESSION
 from test_ai_support import BUNDLE_ID, Clock, TempCase, config, demo_snapshot, load, needs_jsonschema
 
-from market_intelligence import learning, run
+from market_intelligence import interface, learning, run
 from market_intelligence.engine import build_report, validate
 from market_intelligence.markdown import render_markdown
 
@@ -86,12 +87,33 @@ class SessionRunTest(TempCase):
                       "opportunities", "watchlist"):
             self.assertTrue(snapshot[block], block)
 
+    def check_interface(self):
+        """What another application reads: complete, hashed, with no word that could be taken for an account or an order."""
+        path = self.folders.reports / interface.FILE
+        text = path.read_text(encoding="utf-8")
+        found = json.loads(text)
+        self.assertEqual((found["interface"], found["research_only"]), (interface.VERSION, True))
+        self.assertEqual(found["latest"]["date"], "2026-12-01")
+        self.assertEqual(found["latest"]["outcome"], "degraded")
+        self.assertTrue(found["latest"]["diagnostic"]["text"])
+        self.assertEqual([len(r["scenarios"]) for r in found["latest"]["risks"]], [3, 3, 3])
+        for name in ("portfolio", "orders", "account", "opportunities"):
+            self.assertNotIn('"' + name, text)
+        for entry in found["editions"][0]["files"].values():
+            data = (self.folders.reports / entry["path"]).read_bytes()
+            self.assertEqual(hashlib.sha256(data).hexdigest(), entry["sha256"])
+        report = json.loads((self.run_dir / "report.json").read_text(encoding="utf-8"))
+        report["edition"]["date"] = "2026-11-02"                               # an older edition made again
+        interface.publish(report, self.folders.reports, self.clock(), self.cfg)
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["latest"]["date"], "2026-12-01")
+
     def test_the_files_are_delivered_and_a_second_run_does_nothing(self):
         self.finish()
         text = (self.folders.reports / "2026-12-01" / (run.REPORT + ".md")).read_text(encoding="utf-8")
         self.assertIn("Société A (fictive)", text)
         for word in ("{{", "niveaux_reserves", "MK1", "acheter"):
             self.assertNotIn(word, text)
+        self.check_interface()
         (self.folders.reports / "2026-12-01" / (run.REPORT + ".md")).unlink()
         self.assertIn("rien à refaire", self.run_edition()[1])
         self.assertTrue((self.folders.reports / "2026-12-01" / (run.REPORT + ".md")).is_file())      # delivered again
