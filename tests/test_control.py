@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import sys
 import tempfile
 import threading
 import unittest
@@ -124,6 +125,20 @@ class JobTests(Base):
         self.assertIn("étude Equity Research de NVDA", prompt)
         self.assertIn("-m market_intelligence.equity.run --ticker NVDA --config deploy/cloud.toml", prompt)
         self.assertNotIn("--no-wait", calls[2][0])
+
+    def test_a_study_redone_the_same_day_forces_a_new_run_once(self):
+        task = control.request(self.root, "era", {"ticker": "LLY", "force": True, "confirmed": True}, FRIDAY)
+        done, calls = self.carry(task, [10, 0, 0])
+        self.assertEqual(["--force" in command for command, _ in calls], [True, False, False])
+        self.assertNotIn("--force", calls[1][1])                       # the session resumes the new run
+
+    def test_the_local_settings_of_this_computer_reach_the_commands(self):
+        (control.folder(self.root) / "local.json").write_text(json.dumps(
+            {"env": {"MI_EQUITY_DELIVER_DIR": "G:/Drive/ERA", "PATH": "ignored"}}), encoding="utf-8")
+        out = self.root / "out.txt"
+        code = control.step([sys.executable, "-c", "import os; print(os.environ['MI_EQUITY_DELIVER_DIR'], "
+                             "os.environ['PATH'] != 'ignored')"], self.root, out)
+        self.assertEqual((code, out.read_text(encoding="utf-8").strip()), (0, "G:/Drive/ERA True"))
 
     def test_a_failed_session_still_ends_the_study_and_says_so(self):
         task = control.request(self.root, "era", {"ticker": "NVDA", "confirmed": True}, FRIDAY)

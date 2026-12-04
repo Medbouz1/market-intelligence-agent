@@ -114,6 +114,15 @@ class StudyCase(unittest.TestCase):
 
 
 class RunTests(StudyCase):
+    def test_a_finished_study_is_also_delivered_with_its_ticker_and_date(self):
+        drive = self.dir / "drive"
+        folders = run.folders_of(CFG, self.dir, {"MI_EQUITY_DELIVER_DIR": str(drive)})
+        run.Study("TEST", NOW, CFG, folders, now=lambda: NOW, client=client(), fetcher=broken, use_ai=False).run()
+        names = ["Equity_Research_TEST_" + NOW.date().isoformat() + s for s in (".md", ".pdf")]
+        self.assertEqual(sorted(p.name for p in drive.iterdir()), names)
+        self.assertEqual((drive / names[1]).read_bytes(), (self.out / "TEST.pdf").read_bytes())
+        self.assertIsNone(run.folders_of(CFG, self.dir).deliver)
+
     def test_the_study_is_complete_recorded_once_and_not_done_twice(self):
         outcome, _ = self.run_study(use_ai=False)
         self.assertEqual(outcome, "degraded")                                  # no text was written

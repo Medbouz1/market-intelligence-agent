@@ -23,7 +23,7 @@ market-intelligence-equity --score                                       # résu
 | `--force` | nouvelle exécution, l'ancienne est gardée |
 | `--root`, `--config` | dossier des données, configuration ajoutée à celle par défaut |
 
-Sortie : `equity/<TITRE>/<date>/` (un `.gitignore` y est écrit) ; `equity/studies.json` liste les études pour une autre application
+Sortie : `equity/<TITRE>/<date>/` (un `.gitignore` y est écrit), et une copie du PDF et du texte dans `MI_EQUITY_DELIVER_DIR` s'il est fixé (`Equity_Research_<TITRE>_<date>`) ; `equity/studies.json` liste les études pour une autre application
 ([ALPHA_LAB_INTEGRATION.md](ALPHA_LAB_INTEGRATION.md)). Codes de sortie : 0 terminée (complète ou dégradée), 1 échec,
 2 arguments, 3 autre exécution en cours, 10 réponse de la session attendue. La commande relancée reprend où elle s'est arrêtée.
 

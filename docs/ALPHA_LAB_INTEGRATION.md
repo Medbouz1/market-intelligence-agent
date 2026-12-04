@@ -66,14 +66,15 @@ only. Each request carries `Authorization: Bearer <token>`, the token being the 
 | `GET /v1/instruments?q=` | up to 8 shares for a typed name, ticker or ISIN, the exact ticker first: `symbol`, `name`, `exchange`, `sector`, `last_rating` of the ledger. Yahoo's public search, completed by its equity lookup (a common word, an ISIN); ETFs, futures and over-the-counter lines are left out; answers kept 10 minutes. An ISIN with a wrong check digit: 400 |
 | `GET /v1/instruments/<symbol>` | preview: name, exchange, currency, price, market value, sector, `coverage` (`full`, or `partial` with the `missing` figures a study needs first), last ratings |
 | `GET /v1/newsletter`, `/v1/studies` | the two files above, unchanged; 404 while absent |
-| `POST /v1/era` | `{"ticker", "peers" (5 at most), "confirmed": true}`: a study, 202 with the job; 400 without the confirmation, 429 over the cap of the day |
+| `POST /v1/era` | `{"ticker", "peers" (5 at most), "force" (true: redo a study already made today), "confirmed": true}`: a study, 202 with the job; 400 without the confirmation, 429 over the cap of the day |
 | `POST /v1/ask` | `{"question" (3 to 1000 characters), "confirmed": true}`: a question answered from the files of Market Intelligence only, with their dates |
 | `GET /v1/jobs`, `/v1/jobs/<id>`, `POST /v1/jobs/<id>/cancel` | jobs, newest first: `state` (`requested`, `running`, `done`, `failed`, `cancelled`), times, `exit_code`, `note`, `answer` for a question. Only a job not yet started can be cancelled |
 
 Rules of the jobs. One at a time; none starts between 7:30 and 8:45 on weekdays, while the newsletter is written: it waits.
 A job is carried out by the Claude Code command line, logged in to the owner's subscription (no API key), in its restricted mode (no user settings) with no MCP
 server, web search for a study only (pages read in full text by `python -m market_intelligence.read`, with the time of reading), and file writing limited to the studies folder (`equity/`). A study whose session fails
-still ends, without its texts, and its note says so. The scheduled newsletter runs with `--auto`: switched off, it stops
+still ends, without its texts, and its note says so. A finished study is also copied to `MI_EQUITY_DELIVER_DIR` when set, named `Equity_Research_<TICKER>_<date>`; the service
+reads this computer's `MI_` variables in `control/local.json` (`{"env": {...}}`), never in git. The scheduled newsletter runs with `--auto`: switched off, it stops
 at once with code 4.
 
 ## The full edition
