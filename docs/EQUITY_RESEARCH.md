@@ -23,7 +23,8 @@ market-intelligence-equity --score                                       # résu
 | `--force` | nouvelle exécution, l'ancienne est gardée |
 | `--root`, `--config` | dossier des données, configuration ajoutée à celle par défaut |
 
-Sortie : `equity/<TITRE>/<date>/` (un `.gitignore` y est écrit). Codes de sortie : 0 terminée (complète ou dégradée), 1 échec,
+Sortie : `equity/<TITRE>/<date>/` (un `.gitignore` y est écrit) ; `equity/studies.json` liste les études pour une autre application
+([ALPHA_LAB_INTEGRATION.md](ALPHA_LAB_INTEGRATION.md)). Codes de sortie : 0 terminée (complète ou dégradée), 1 échec,
 2 arguments, 3 autre exécution en cours, 10 réponse de la session attendue. La commande relancée reprend où elle s'est arrêtée.
 
 Étapes : collecte, analyse, recherche, rédaction, rendu, registre. La note est calculée à l'étape « analyse », avant tout

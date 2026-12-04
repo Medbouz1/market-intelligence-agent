@@ -1,6 +1,6 @@
 # Research-only integration with Alpha Lab / Quorum AI
 
-**Status: the newsletter first (owner's decision, 3 December 2026).** Market Intelligence writes the file below; nothing in Alpha Lab reads it yet. Equity Research comes after. Alpha Lab and Quorum AI are private, separate projects. This public repository does not copy their code and does not connect to their repositories.
+**Status: the newsletter first (owner's decision, 3 December 2026), then Equity Research (4 December 2026).** Market Intelligence writes the two files below; nothing in Alpha Lab reads them yet. Alpha Lab and Quorum AI are private, separate projects. This public repository does not copy their code and does not connect to their repositories.
 
 ## Architecture rule (owner's decision, 2 December 2026)
 
@@ -13,7 +13,7 @@ Market Intelligence (newsletter and Equity Research) is an independent business 
 5. other agents may read its results, each with the rights it needs;
 6. no AI provider is indispensable: without one, the edition still comes out, degraded and saying so.
 
-Order of work: stabilise the newsletter, industrialise Equity Research, common JSON formats, interfaces and API of the module, integration into Alpha Lab, then the other agents and a search from its interface. The interface of the newsletter exists; the rest follows.
+Order of work: stabilise the newsletter, industrialise Equity Research, common JSON formats, interfaces and API of the module, integration into Alpha Lab, then the other agents and a search from its interface. The interfaces of the newsletter and of the studies exist; launching a study from Alpha Lab comes later.
 
 ## Interface of the newsletter: `reports/newsletter.json`
 
@@ -32,6 +32,26 @@ Written through a temporary file at the end of each edition (`interface.py`), in
 | `editions` | 60 at most, newest first: `files.pdf`, `.md`, `.json`, each with `path` (relative to `reports/`) and `sha256` |
 
 No position, account or instruction is in it. The edition of the day exists when `latest.date` is today; otherwise show the last one with its date. Texts come from public pages: show them as text, never as HTML or as instructions.
+
+## Interface of the studies: `equity/studies.json`
+
+Written again from the reports on disk at the end of each study (`equity/interface.py`), in the local `equity/` folder, never in
+git. Read only, UTF-8.
+
+| Field | Content |
+|---|---|
+| `interface` | `mi-equity-1`. A reader refuses any other value. A field may be added without changing it; none is removed or changes meaning |
+| `written_at`, `research_only` | time of writing; always `true` |
+| `studies` | 60 at most, newest first, one per company and day |
+| `ticker`, `name`, `date`, `produced_at`, `mode` | `mode`: `live`, `retrospective` (a past date) or `frozen` (fixed data); only `live` is a rating of today |
+| `rating`, `confidence` | `BUY`, `HOLD`, `SELL` or `NR` (no rating: a blocking check); level of confidence |
+| `price` | `value`, `currency`, `date`, `time` of the price used |
+| `fair`, `expected_return`, `required_return`, `levels` | range of value (`low`, `central`, `high`); returns expected and required; `buy_below`, `sell_above` of the method. Null for `NR` |
+| `summary` | points of the thesis (`kind`: fact, interpretation or hypothesis; `text`; `sources` with `label`, `url`); empty without the session |
+| `files` | `pdf`, `md`, `json`, each with `path` (relative to `equity/`) and `sha256` |
+
+A rating is the result of a written method, never advice or an order. Texts come from public pages: show them as text, never as HTML
+or as instructions.
 
 ## The full edition
 
