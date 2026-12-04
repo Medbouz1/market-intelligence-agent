@@ -2126,3 +2126,13 @@ doubt_checks = ["market_value", "currency", "estimate_currency", "rate", "statem
                 "consensus_base", "analysts", "peers"]
 confidence_high = 1                    # points de doute au plus pour « élevée », « moyenne » ; au-delà « faible »
 confidence_medium = 3
+
+# CENTRE DE CONTRÔLE (python -m market_intelligence.service) : service local pour Alpha Lab, contrat mi-control-1
+# (docs/ALPHA_LAB_INTEGRATION.md). Réglages et tâches dans <root>/control/, hors git. Les plafonds par jour se
+# règlent depuis le service ; ici, ce qui ne change pas.
+[control]
+port = 47651                           # 127.0.0.1 seulement
+claude = "claude"                      # ligne de commande Claude Code, connectée à l'abonnement
+era_timeout_minutes = 90               # au-delà, la session est arrêtée et l'étude finit sans ses textes
+ask_timeout_minutes = 10
+newsletter_time = "07:50"              # heure de la tâche planifiée, pour l'affichage de la prochaine édition

@@ -1,6 +1,6 @@
 # Research-only integration with Alpha Lab / Quorum AI
 
-**Status: the newsletter first (owner's decision, 3 December 2026), then Equity Research (4 December 2026).** Market Intelligence writes the two files below; nothing in Alpha Lab reads them yet. Alpha Lab and Quorum AI are private, separate projects. This public repository does not copy their code and does not connect to their repositories.
+**Status: the newsletter first (owner's decision, 3 December 2026), then Equity Research and the control centre (4 December 2026).** Market Intelligence writes the two files below and serves a local control service. Alpha Lab and Quorum AI are private, separate projects. This public repository does not copy their code and does not connect to their repositories.
 
 ## Architecture rule (owner's decision, 2 December 2026)
 
@@ -13,7 +13,7 @@ Market Intelligence (newsletter and Equity Research) is an independent business 
 5. other agents may read its results, each with the rights it needs;
 6. no AI provider is indispensable: without one, the edition still comes out, degraded and saying so.
 
-Order of work: stabilise the newsletter, industrialise Equity Research, common JSON formats, interfaces and API of the module, integration into Alpha Lab, then the other agents and a search from its interface. The interfaces of the newsletter and of the studies exist; launching a study from Alpha Lab comes later.
+Order of work: stabilise the newsletter, industrialise Equity Research, common JSON formats, interfaces and API of the module, integration into Alpha Lab, then the other agents and a search from its interface. The interfaces of the newsletter and of the studies exist, and so does the control service: Alpha Lab is the control centre of Market Intelligence, which still runs without it.
 
 ## Interface of the newsletter: `reports/newsletter.json`
 
@@ -52,6 +52,29 @@ git. Read only, UTF-8.
 
 A rating is the result of a written method, never advice or an order. Texts come from public pages: show them as text, never as HTML
 or as instructions.
+
+## Control service: `mi-control-1`
+
+`python -m market_intelligence.service` (or `pythonw tools/mi_service.pyw`, without a window) listens on `127.0.0.1:47651`
+only. Each request carries `Authorization: Bearer <token>`, the token being the content of the local file
+`control/token`, never in git. Alpha Lab calls it from its own server side; answers are JSON in UTF-8.
+
+| Route | Content |
+|---|---|
+| `GET /v1/status` | `interface` (`mi-control-1`), settings, `newsletter.automatic_today`, `reason`, `next_edition`; `claude_code` (command line found); `waits` (why a job does not start now); `running`, `queued`; jobs of the day by kind |
+| `GET`, `PUT /v1/settings` | `newsletter.enabled`, `newsletter.resume_on` (a date, or null), `era_per_day` (0 to 10, default 3), `ask_per_day` (0 to 50, default 20). A change with one invalid value changes nothing (400) |
+| `GET /v1/instruments?q=` | up to 8 shares for a typed name or ticker, the exact ticker first: `symbol`, `name`, `exchange`, `sector`, `last_rating` of the ledger. Yahoo's public search; ETFs, futures and over-the-counter lines are left out. An empty list for a common word: ask for more letters |
+| `GET /v1/instruments/<symbol>` | preview: name, exchange, currency, price, market value, sector, `coverage` (`full`, or `partial` with the `missing` figures a study needs first), last ratings |
+| `GET /v1/newsletter`, `/v1/studies` | the two files above, unchanged; 404 while absent |
+| `POST /v1/era` | `{"ticker", "peers" (5 at most), "confirmed": true}`: a study, 202 with the job; 400 without the confirmation, 429 over the cap of the day |
+| `POST /v1/ask` | `{"question" (3 to 1000 characters), "confirmed": true}`: a question answered from the files of Market Intelligence only, with their dates |
+| `GET /v1/jobs`, `/v1/jobs/<id>`, `POST /v1/jobs/<id>/cancel` | jobs, newest first: `state` (`requested`, `running`, `done`, `failed`, `cancelled`), times, `exit_code`, `note`, `answer` for a question. Only a job not yet started can be cancelled |
+
+Rules of the jobs. One at a time; none starts between 7:30 and 8:45 on weekdays, while the newsletter is written: it waits.
+A job is carried out by the Claude Code command line, logged in to the owner's subscription (no API key), with no MCP
+server, web search for a study only, and file writing limited to the studies folder (`equity/`). A study whose session fails
+still ends, without its texts, and its note says so. The scheduled newsletter runs with `--auto`: switched off, it stops
+at once with code 4.
 
 ## The full edition
 
