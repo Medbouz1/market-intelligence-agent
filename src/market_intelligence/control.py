@@ -263,7 +263,10 @@ def work(root, conf, now, stop, run=step, which=shutil.which, pause=20):
             save(root, task | {"state": "failed", "note": "interrompue : le service s'est arrêté",
                                "finished_at": now().isoformat(timespec="seconds")})
     while not stop.is_set():
-        task = next_job(root, now())
+        try:
+            task = next_job(root, now())
+        except (OSError, ValueError, KeyError):       # a job file being written or damaged: the next turn reads it again
+            task = None
         if task:
             carry_out(root, task, conf, now, run, which)
         else:
