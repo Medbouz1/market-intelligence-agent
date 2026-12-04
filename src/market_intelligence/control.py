@@ -73,7 +73,8 @@ def update(root, change, now):
                 raise ValueError("newsletter.enabled : true ou false")
             if value.get("resume_on") is not None:
                 try:
-                    date.fromisoformat(value["resume_on"])
+                    if date.fromisoformat(value["resume_on"]).isoformat() != value["resume_on"]:
+                        raise ValueError                   # one form only: newsletter_on compares the text
                 except (TypeError, ValueError):
                     raise ValueError("newsletter.resume_on : date AAAA-MM-JJ ou null") from None
             new["newsletter"] = new["newsletter"] | value
@@ -149,12 +150,17 @@ def request(root, kind, body, now):
             raise ValueError("question de 3 à 1000 caractères attendue")
         what = {"question": question}
     cap = settings(root)[kind + "_per_day"]
-    if sum(1 for j in found if j["kind"] == kind and j["requested_at"][:10] == now.date().isoformat()
-           and j["state"] != "cancelled") >= cap:                  # a cancelled job used nothing
+    if used(found, kind, now.date()) >= cap:
         raise Capped("plafond du jour atteint : " + str(cap) + (" étude(s)" if kind == "era" else " question(s)"))
     return save(root, {"id": now.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(3), "kind": kind} | what
                 | {"state": "requested", "requested_at": now.isoformat(timespec="seconds"), "started_at": None,
                    "finished_at": None, "exit_code": None, "note": None})
+
+
+def used(found, kind, day):
+    """Jobs of ``kind`` that count against the cap of ``day``: a cancelled job used nothing."""
+    return sum(1 for j in found if j["kind"] == kind and j["requested_at"][:10] == day.isoformat()
+               and j["state"] != "cancelled")
 
 
 def cancel(root, ident, now):

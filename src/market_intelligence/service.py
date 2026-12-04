@@ -50,7 +50,6 @@ class Api:
         now, found = self.now(), control.jobs(self.root)
         on, why = control.newsletter_on(self.root, now.date())
         upcoming = control.next_edition(self.root, now, time.fromisoformat(self.conf["newsletter_time"]))
-        today = now.date().isoformat()
         return {"interface": control.VERSION, "written_at": now.isoformat(timespec="seconds"), "research_only": True,
                 "settings": control.settings(self.root),
                 "newsletter": {"automatic_today": on, "reason": why,
@@ -58,8 +57,7 @@ class Api:
                 "claude_code": bool(self.which(self.conf["claude"])), "waits": control.waits(self.root, now),
                 "running": [j for j in found if j["state"] == "running"],
                 "queued": [j for j in found if j["state"] == "requested"],
-                "today": {kind: sum(1 for j in found if j["kind"] == kind and j["requested_at"][:10] == today)
-                          for kind in ("era", "ask")}}
+                "today": {kind: control.used(found, kind, now.date()) for kind in ("era", "ask")}}
 
     def route(self, method, parts, query, body):
         now = self.now()
