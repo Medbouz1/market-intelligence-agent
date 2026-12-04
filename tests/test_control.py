@@ -116,10 +116,10 @@ class JobTests(Base):
         done, calls = self.carry(task, [10, 0, 0])
         self.assertEqual((done["state"], done["exit_code"], done["note"]), ("done", 0, "étude terminée"))
         session, prompt = calls[1]
-        self.assertIn("--strict-mcp-config", session)
+        self.assertTrue({"--restricted", "--strict-mcp-config", "dontAsk"} <= set(session))
         rules = [part for part in session if part.startswith("Bash(")]
         self.assertEqual(len(rules), 1)
-        self.assertTrue(rules[0].endswith(" -B -m market_intelligence.equity.run:*)"))
+        self.assertTrue(rules[0].endswith(" -B -m market_intelligence.equity.run *)"))
         self.assertIn("étude Equity Research de NVDA", prompt)
         self.assertIn("-m market_intelligence.equity.run --ticker NVDA --config deploy/cloud.toml", prompt)
         self.assertNotIn("--no-wait", calls[2][0])
@@ -140,7 +140,7 @@ class JobTests(Base):
         done, calls = self.carry(task, [0])
         self.assertEqual((done["state"], done["answer"][:8]), ("done", "Réponse "))
         command, prompt = calls[0]
-        self.assertEqual(command[command.index("--allowedTools") + 1:], ["Read", "Glob", "Grep"])
+        self.assertEqual(command[command.index("--tools") + 1:], ["Read,Glob,Grep", "--allowedTools", "Read", "Glob", "Grep"])
         self.assertTrue(prompt.rstrip().endswith("Quel régime ?"))
 
 

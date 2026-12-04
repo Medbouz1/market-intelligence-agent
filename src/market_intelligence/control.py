@@ -26,8 +26,9 @@ TICKER = re.compile(r"[A-Z0-9][A-Z0-9.\-=^]{0,14}")
 OPEN = ("requested", "running")
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 DEPLOY = Path(__file__).resolve().parents[2] / "deploy"
-TOOLS = {"era": ["Read", "Glob", "Grep", "WebSearch", "WebFetch", "Write(equity/**)", "Edit(equity/**)"],
-         "ask": ["Read", "Glob", "Grep"]}
+TOOLS = {"era": ("Bash,Read,Write,Edit,Glob,Grep,WebSearch,WebFetch",
+                 ["Read", "Glob", "Grep", "WebSearch", "WebFetch", "Write(equity/**)", "Edit(equity/**)"]),
+         "ask": ("Read,Glob,Grep", ["Read", "Glob", "Grep"])}     # tools of the session, then those allowed
 
 
 class Capped(ValueError):
@@ -207,7 +208,9 @@ def _claude(conf, kind, which, extra=()):
     found = which(conf["claude"])
     if not found:
         raise RuntimeError("Claude Code introuvable : installer la ligne de commande et s'y connecter")
-    return [found, "-p", "--output-format", "text", "--strict-mcp-config", "--allowedTools", *TOOLS[kind], *extra]
+    tools, allowed = TOOLS[kind]
+    return [found, "-p", "--output-format", "text", "--restricted", "--strict-mcp-config", "--permission-mode",
+            "dontAsk", "--tools", tools, "--allowedTools", *allowed, *extra]
 
 
 def _era(root, task, conf, run, which, log):
@@ -222,7 +225,7 @@ def _era(root, task, conf, run, which, log):
             shown = str(python)
         prompt = (DEPLOY / "claude_era.md").read_text(encoding="utf-8").replace("{ticker}", task["ticker"]) \
             .replace("{command}", " ".join([shown, *args]))
-        rule = "Bash(" + shown + " -B -m market_intelligence.equity.run:*)"
+        rule = "Bash(" + shown + " -B -m market_intelligence.equity.run *)"
         session = run(_claude(conf, "era", which, [rule]), root, log, prompt, conf["era_timeout_minutes"] * 60)
         if session:
             notes.append("la session Claude a échoué (code " + str(session) + ")")

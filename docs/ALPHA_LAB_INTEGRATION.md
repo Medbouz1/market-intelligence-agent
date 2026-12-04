@@ -71,7 +71,7 @@ only. Each request carries `Authorization: Bearer <token>`, the token being the 
 | `GET /v1/jobs`, `/v1/jobs/<id>`, `POST /v1/jobs/<id>/cancel` | jobs, newest first: `state` (`requested`, `running`, `done`, `failed`, `cancelled`), times, `exit_code`, `note`, `answer` for a question. Only a job not yet started can be cancelled |
 
 Rules of the jobs. One at a time; none starts between 7:30 and 8:45 on weekdays, while the newsletter is written: it waits.
-A job is carried out by the Claude Code command line, logged in to the owner's subscription (no API key), with no MCP
+A job is carried out by the Claude Code command line, logged in to the owner's subscription (no API key), in its restricted mode (no user settings) with no MCP
 server, web search for a study only, and file writing limited to the studies folder (`equity/`). A study whose session fails
 still ends, without its texts, and its note says so. The scheduled newsletter runs with `--auto`: switched off, it stops
 at once with code 4.
