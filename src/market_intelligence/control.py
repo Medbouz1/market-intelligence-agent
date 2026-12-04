@@ -224,9 +224,9 @@ def _era(root, task, conf, run, which, log):
         except ValueError:                             # another drive
             shown = str(python)
         prompt = (DEPLOY / "claude_era.md").read_text(encoding="utf-8").replace("{ticker}", task["ticker"]) \
-            .replace("{command}", " ".join([shown, *args]))
-        rule = "Bash(" + shown + " -B -m market_intelligence.equity.run *)"
-        session = run(_claude(conf, "era", which, [rule]), root, log, prompt, conf["era_timeout_minutes"] * 60)
+            .replace("{command}", " ".join([shown, *args])).replace("{reader}", shown + " -B -m market_intelligence.read")
+        rules = ["Bash(" + shown + " -B -m market_intelligence." + module + " *)" for module in ("equity.run", "read")]
+        session = run(_claude(conf, "era", which, rules), root, log, prompt, conf["era_timeout_minutes"] * 60)
         if session:
             notes.append("la session Claude a échoué (code " + str(session) + ")")
         code = run([python, *args], root, log)

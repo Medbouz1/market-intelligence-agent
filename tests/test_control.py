@@ -118,8 +118,9 @@ class JobTests(Base):
         session, prompt = calls[1]
         self.assertTrue({"--restricted", "--strict-mcp-config", "dontAsk"} <= set(session))
         rules = [part for part in session if part.startswith("Bash(")]
-        self.assertEqual(len(rules), 1)
-        self.assertTrue(rules[0].endswith(" -B -m market_intelligence.equity.run *)"))
+        self.assertEqual([r.split(" -B ")[1] for r in rules], ["-m market_intelligence.equity.run *)",
+                                                               "-m market_intelligence.read *)"])
+        self.assertIn(" -B -m market_intelligence.read <adresse https>", prompt)
         self.assertIn("étude Equity Research de NVDA", prompt)
         self.assertIn("-m market_intelligence.equity.run --ticker NVDA --config deploy/cloud.toml", prompt)
         self.assertNotIn("--no-wait", calls[2][0])

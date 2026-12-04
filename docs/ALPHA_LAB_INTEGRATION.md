@@ -72,7 +72,7 @@ only. Each request carries `Authorization: Bearer <token>`, the token being the 
 
 Rules of the jobs. One at a time; none starts between 7:30 and 8:45 on weekdays, while the newsletter is written: it waits.
 A job is carried out by the Claude Code command line, logged in to the owner's subscription (no API key), in its restricted mode (no user settings) with no MCP
-server, web search for a study only, and file writing limited to the studies folder (`equity/`). A study whose session fails
+server, web search for a study only (pages read in full text by `python -m market_intelligence.read`, with the time of reading), and file writing limited to the studies folder (`equity/`). A study whose session fails
 still ends, without its texts, and its note says so. The scheduled newsletter runs with `--auto`: switched off, it stops
 at once with code 4.
 
