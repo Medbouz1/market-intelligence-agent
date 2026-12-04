@@ -20,8 +20,12 @@ class ReadTests(unittest.TestCase):
         self.assertTrue(text.startswith("Lu le 2030-01-11T18:00:00+00:00 (UTC), statut 200, text/html"))
         self.assertIn("Résultats\nChiffre d'affaires : 19,3 Md$", text)
         self.assertNotIn("x()", text)
-        long = read("https://example.com/a", get=page(("a" * (LIMIT + 10)).encode(), "text/plain"))[1]
-        self.assertIn("coupé à", long)
+        filing = page(("a" * LIMIT + "b" * 10).encode(), "text/plain")
+        first, second = (read("https://example.com/a", get=filing, part=n)[1] for n in (1, 2))
+        self.assertIn("partie 1 sur 2", first)
+        self.assertTrue(first.endswith("Suite : --part 2"))
+        self.assertTrue(second.endswith("partie 2 sur 2 :\n\nbbbbbbbbbb"))
+        self.assertEqual(read("https://example.com/a", get=filing, part=3)[0], 1)
 
     def test_a_refused_or_binary_page_is_said_unread(self):
         def refused(url, allowed_hosts):
