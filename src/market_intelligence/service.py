@@ -36,9 +36,10 @@ def _now():
 class Api:
     """The routes, apart from HTTP: (status code, JSON body)."""
 
-    def __init__(self, root, cfg, now=_now, search=catalogue._search, info=catalogue._info, which=None):
+    def __init__(self, root, cfg, now=_now, search=catalogue._search, lookup=catalogue._lookup, info=catalogue._info,
+                 which=None):
         self.root, self.cfg, self.conf, self.now = Path(root), cfg, cfg["control"], now
-        self.search, self.info, self.which = search, info, which or shutil.which
+        self.search, self.lookup, self.info, self.which = search, lookup, info, which or shutil.which
         self.files = {"newsletter": folders_from(cfg, root, os.environ).reports / "newsletter.json",
                       "studies": folders_of(cfg, root).runs / "studies.json"}
 
@@ -71,7 +72,8 @@ class Api:
                 return 200, control.update(self.root, body, now)
             case ("GET", ["v1", "instruments"]):
                 text = query.get("q", [""])[0]
-                return 200, {"query": text, "results": catalogue.suggest(text, self._ledger(), self.search)}
+                return 200, {"query": text, "results": catalogue.suggest(text, self._ledger(), self.search,
+                                                                                self.lookup)}
             case ("GET", ["v1", "instruments", symbol]) if control.TICKER.fullmatch(symbol.upper()):
                 return 200, catalogue.preview(symbol.upper(), self._ledger(), self.info)
             case ("GET", ["v1", ("newsletter" | "studies") as name]):

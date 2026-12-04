@@ -146,11 +146,26 @@ class JobTests(Base):
 
 class CatalogueTests(unittest.TestCase):
     def test_suggestions_are_shares_the_exact_ticker_first_with_their_last_rating(self):
-        found = catalogue.suggest("Air", RATED, search=lambda text: QUOTES)
+        found = catalogue.suggest("Air", RATED, search=lambda text: QUOTES, lookup=lambda text: ())
         self.assertEqual([s["symbol"] for s in found], ["AIR", "AIR.PA"])
         self.assertEqual(found[1]["last_rating"], {"rating": "HOLD", "date": "2030-01-02"})
         self.assertEqual((found[1]["name"], found[1]["exchange"]), ("Airbus SE", "Paris"))
         self.assertEqual(catalogue.suggest("  ", RATED, search=lambda text: QUOTES), [])
+
+    def test_the_lookup_completes_a_search_crowded_by_funds_and_an_isin_is_checked(self):
+        funds = ({"symbol": "VTI", "quoteType": "ETF"}, {"symbol": "STM=F", "quoteType": "FUTURE"})
+        shares = ({"symbol": "TTE", "quoteType": "EQUITY", "exchange": "NYQ", "exchDisp": "NYSE",
+                   "shortname": "TotalEnergies SE"}, {"symbol": "VTI", "quoteType": "EQUITY"})
+        asked = []
+        found = catalogue.suggest("total", [], search=lambda text: funds,
+                                  lookup=lambda text: asked.append(text) or shares)
+        self.assertEqual([(s["symbol"], s["exchange"]) for s in found], [("TTE", "NYSE"), ("VTI", "")])
+        self.assertTrue(catalogue.valid_isin("FR0000120271") and catalogue.valid_isin("US88160R1014"))
+        self.assertFalse(catalogue.valid_isin("US88160R1015"))
+        catalogue.suggest("fr0000120271", [], search=lambda text: asked.append(text) or (), lookup=lambda text: ())
+        self.assertEqual(asked, ["total", "FR0000120271"])
+        with self.assertRaisesRegex(ValueError, "ISIN invalide"):
+            catalogue.suggest("US88160R1015", [], search=lambda text: (), lookup=lambda text: ())
 
     def test_the_preview_says_which_figures_yahoo_lacks(self):
         info = {"quoteType": "EQUITY", "longName": "Airbus SE", "currency": "EUR", "regularMarketPrice": 151.2,
@@ -166,7 +181,7 @@ class ServiceTests(Base):
     def setUp(self):
         super().setUp()
         api = service.Api(self.root, load_config(), now=lambda: FRIDAY, search=lambda text: QUOTES,
-                          info=lambda symbol: {}, which=lambda name: None)
+                          lookup=lambda text: (), info=lambda symbol: {}, which=lambda name: None)
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler(api, control.token(self.root)))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.key = (self.root / "control" / "token").read_text(encoding="utf-8")
@@ -194,6 +209,7 @@ class ServiceTests(Base):
         self.assertEqual([s["symbol"] for s in self.call("GET", "/v1/instruments?q=air")[1]["results"]],
                          ["AIR", "AIR.PA"])
         self.assertEqual(self.call("GET", "/v1/instruments/NOPE")[0], 404)
+        self.assertEqual(self.call("GET", "/v1/instruments?q=US88160R1015")[0], 400)
         self.assertEqual(self.call("PUT", "/v1/settings", {"era_per_day": 99})[0], 400)
         code, saved = self.call("PUT", "/v1/settings", {"newsletter": {"enabled": False}})
         self.assertEqual((code, saved["newsletter"]["enabled"]), (200, False))

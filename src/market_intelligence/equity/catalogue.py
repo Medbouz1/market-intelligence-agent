@@ -1,22 +1,56 @@
-"""Companies a study may cover, found as one types a name or the start of a ticker: Yahoo's search, shares only.
+"""Companies a study may cover, found as one types a name, the start of a ticker or an ISIN: shares only.
 
-Personal use of Yahoo's public search, as for the prices (docs/YAHOO_FINANCE.md). Each suggestion says the last rating
-of the ledger, if any; the preview says whether Yahoo has the figures a study needs first.
+Personal use of Yahoo's public search, as for the prices (docs/YAHOO_FINANCE.md). The search ranks by relevance; its
+equity lookup completes it when funds crowd a common word (« total ») and finds a share from its ISIN. Each suggestion
+says the last rating of the ledger, if any; the preview says whether Yahoo has the figures a study needs first.
 """
 from __future__ import annotations
 
-from functools import lru_cache
+import re
+import time
 
 from . import ledger
 
 OTC = {"PNK", "OQX", "OQB", "OEM", "OTC", "OBB"}                 # over-the-counter codes of Yahoo
 NEEDED = ("totalRevenue", "ebitda", "freeCashflow", "sharesOutstanding", "beta", "sector")
+ISIN = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
+PLACES = {"NYQ": "NYSE", "NMS": "NASDAQ", "NGM": "NASDAQ", "NCM": "NASDAQ", "ASE": "NYSE American", "PAR": "Paris",
+          "AMS": "Amsterdam", "BRU": "Bruxelles", "LIS": "Lisbonne", "GER": "XETRA", "FRA": "Francfort",
+          "LSE": "Londres", "MIL": "Milan", "MCE": "Madrid", "EBS": "Zurich", "VIE": "Vienne", "STO": "Stockholm",
+          "CPH": "Copenhague", "HEL": "Helsinki", "OSL": "Oslo", "TOR": "Toronto", "TYO": "Tokyo", "HKG": "Hong Kong"}
 
 
-@lru_cache(maxsize=512)
+def kept(seconds):
+    """Answers kept ``seconds`` per text: typing the same letters again asks Yahoo nothing."""
+    def wrap(read):
+        found = {}
+
+        def cached(text):
+            now = time.monotonic()
+            if text not in found or now - found[text][0] >= seconds:
+                if len(found) >= 512:
+                    found.clear()
+                found[text] = (now, read(text))
+            return found[text][1]
+        return cached
+    return wrap
+
+
+@kept(600)
 def _search(text):
     import yfinance as yf
     return tuple(yf.Search(text, max_results=20, news_count=0).quotes)
+
+
+@kept(600)
+def _lookup(text):
+    import yfinance as yf
+    frame = yf.Lookup(text).get_stock(count=20)
+    if frame is None or frame.empty:
+        return ()
+    return tuple({"symbol": symbol, "quoteType": "EQUITY", "exchange": row.get("exchange"),
+                  "exchDisp": PLACES.get(row.get("exchange")), "shortname": row.get("shortName"),
+                  "sectorDisp": row.get("industryName")} for symbol, row in frame.iterrows())
 
 
 def _info(symbol):
@@ -24,20 +58,40 @@ def _info(symbol):
     return yf.Ticker(symbol).info or {}
 
 
-def suggest(query, entries, search=_search, limit=8):
-    """Up to ``limit`` shares for a typed text, the exact ticker first, then in Yahoo's order."""
+def valid_isin(text):
+    """True when the check digit of a 12-character ISIN is right (Luhn on the letters as numbers)."""
+    if not ISIN.fullmatch(text):
+        return False
+    digits = "".join(str(int(c, 36)) for c in text)
+    total = 0
+    for i, d in enumerate(reversed(digits)):
+        n = int(d) * (2 if i % 2 else 1)
+        total += n // 10 + n % 10
+    return total % 10 == 0
+
+
+def suggest(query, entries, search=_search, lookup=_lookup, limit=8):
+    """Up to ``limit`` shares, the exact ticker first, then the search, then the lookup; ValueError for a wrong ISIN."""
     text = str(query).strip()
     if not 1 <= len(text) <= 40:
         return []
-    last, out = ledger.latest(entries), []
-    for quote in search(text.lower()):
-        symbol, place = quote.get("symbol"), quote.get("exchDisp") or quote.get("exchange") or ""
-        if not symbol or quote.get("quoteType") != "EQUITY" or quote.get("exchange") in OTC or "OTC" in place:
-            continue
-        rated = last.get(symbol)
-        out.append({"symbol": symbol, "name": quote.get("longname") or quote.get("shortname") or symbol,
-                    "exchange": place, "sector": quote.get("sectorDisp") or quote.get("sector"),
-                    "last_rating": {"rating": rated["rating"], "date": rated["price_date"]} if rated else None})
+    isin = ISIN.fullmatch(text.upper())
+    if isin and not valid_isin(text.upper()):
+        raise ValueError("ISIN invalide : sa clé de contrôle est fausse")
+    last, out, seen = ledger.latest(entries), [], set()
+    for source in (search, lookup):
+        for quote in source(text.upper() if isin else text.lower()):
+            symbol, place = quote.get("symbol"), quote.get("exchDisp") or quote.get("exchange") or ""
+            if not symbol or symbol in seen or quote.get("quoteType") != "EQUITY" or quote.get("exchange") in OTC \
+                    or "OTC" in place:
+                continue
+            seen.add(symbol)
+            rated = last.get(symbol)
+            out.append({"symbol": symbol, "name": quote.get("longname") or quote.get("shortname") or symbol,
+                        "exchange": place, "sector": quote.get("sectorDisp") or quote.get("sector"),
+                        "last_rating": {"rating": rated["rating"], "date": rated["price_date"]} if rated else None})
+        if len(out) >= limit:
+            break
     out.sort(key=lambda s: s["symbol"] != text.upper())
     return out[:limit]
 

@@ -63,7 +63,7 @@ only. Each request carries `Authorization: Bearer <token>`, the token being the 
 |---|---|
 | `GET /v1/status` | `interface` (`mi-control-1`), settings, `newsletter.automatic_today`, `reason`, `next_edition`; `claude_code` (command line found); `waits` (why a job does not start now); `running`, `queued`; jobs of the day by kind |
 | `GET`, `PUT /v1/settings` | `newsletter.enabled`, `newsletter.resume_on` (a date, or null), `era_per_day` (0 to 10, default 3), `ask_per_day` (0 to 50, default 20). A change with one invalid value changes nothing (400) |
-| `GET /v1/instruments?q=` | up to 8 shares for a typed name or ticker, the exact ticker first: `symbol`, `name`, `exchange`, `sector`, `last_rating` of the ledger. Yahoo's public search; ETFs, futures and over-the-counter lines are left out. An empty list for a common word: ask for more letters |
+| `GET /v1/instruments?q=` | up to 8 shares for a typed name, ticker or ISIN, the exact ticker first: `symbol`, `name`, `exchange`, `sector`, `last_rating` of the ledger. Yahoo's public search, completed by its equity lookup (a common word, an ISIN); ETFs, futures and over-the-counter lines are left out; answers kept 10 minutes. An ISIN with a wrong check digit: 400 |
 | `GET /v1/instruments/<symbol>` | preview: name, exchange, currency, price, market value, sector, `coverage` (`full`, or `partial` with the `missing` figures a study needs first), last ratings |
 | `GET /v1/newsletter`, `/v1/studies` | the two files above, unchanged; 404 while absent |
 | `POST /v1/era` | `{"ticker", "peers" (5 at most), "confirmed": true}`: a study, 202 with the job; 400 without the confirmation, 429 over the cap of the day |
