@@ -29,3 +29,6 @@ ai_calls/
 
 # Études d’actions (notes, rapports) : données locales, jamais publiées
 /equity/
+
+# Centre de contrôle : réglages, jeton et tâches du service local
+/control/

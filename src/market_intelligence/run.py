@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time
 from pathlib import Path
 
-from . import __version__, cli, history_series, interface, quant, schema_v4
+from . import __version__, cli, control, history_series, interface, quant, schema_v4
 from .ai import edition as ai_edition
 from .ai.engine import build_engine
 from .collect.bundle import load_bundle, save_bundle, validate_bundle
@@ -33,7 +33,7 @@ from .runstate import (DONE, FAILED, OK, PARTIAL, SKIPPED, WAITING, EditionLock,
 
 REPORT = cli.REPORT
 DEFAULT_DIRS = {"runs": "runs", "raw": "raw", "reports": "reports", "ai_calls": "ai_calls", "deliver": ""}
-EXIT = {"complete": 0, "degraded": 0, "failed": 1, "locked": 3, "waiting": 10}
+EXIT = {"complete": 0, "degraded": 0, "failed": 1, "locked": 3, "off": 4, "waiting": 10}
 
 
 def cause(exc):
@@ -456,6 +456,8 @@ def _parser():
     parser.add_argument("--no-ai", action="store_true", help="aucun appel d'IA : édition dégradée")
     parser.add_argument("--no-wait", action="store_true",
                         help="n'attend plus la session : les textes sans réponse manquent à l'édition")
+    parser.add_argument("--auto", action="store_true",
+                        help="exécution planifiée : rien si la newsletter automatique est désactivée (control/)")
     parser.add_argument("--config", type=Path)
     parser.add_argument("--root", type=Path, default=Path.cwd(),
                         help="dossier des données (défaut : dossier courant)")
@@ -463,8 +465,8 @@ def _parser():
 
 
 def main(argv=None):
-    """0 edition finished (complete or degraded), 1 failed, 2 bad arguments, 3 another run in progress, 10 waiting for
-    the session."""
+    """0 edition finished (complete or degraded), 1 failed, 2 bad arguments, 3 another run in progress, 4 automatic
+    edition switched off, 10 waiting for the session."""
     args = _parser().parse_args(argv)
     try:
         return _main(args, load_config(args.config))
@@ -480,6 +482,10 @@ def _main(args, cfg):
     def now():
         return datetime.now(PARIS)
     day = args.date or now().date()
+    on, why = control.newsletter_on(args.root, day) if args.auto else (True, None)
+    if not on:
+        cli._say(["ÉDITION NON LANCÉE : " + why + "."])
+        return EXIT["off"]
     if edition_asof(day, args.cutoff) > now():
         cli._say(["ERREUR : l'heure d'arrêt de l'édition n'est pas encore passée."])
         return 2

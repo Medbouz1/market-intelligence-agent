@@ -1,0 +1,227 @@
+"""Centre de contrôle : réglages, interrupteur de la newsletter, tâches et service local (contrat mi-control-1)."""
+import contextlib
+import io
+import json
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from datetime import datetime, time
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+from market_intelligence import control, service
+from market_intelligence import run as newsletter
+from market_intelligence.config import load_config
+from market_intelligence.equity import catalogue
+from market_intelligence.fmt import PARIS
+
+FRIDAY = datetime(2030, 1, 11, 19, 0, tzinfo=PARIS)
+MONDAY = datetime(2030, 1, 14, 8, 0, tzinfo=PARIS)
+CONF = load_config()["control"]
+QUOTES = ({"symbol": "EADSY", "quoteType": "EQUITY", "exchange": "PNK", "exchDisp": "OTC Markets"},
+          {"symbol": "AIRB", "quoteType": "ETF", "exchDisp": "NYSEArca", "shortname": "Air ETF"},
+          {"symbol": "AIR.PA", "quoteType": "EQUITY", "exchange": "PAR", "exchDisp": "Paris", "longname": "Airbus SE",
+           "sectorDisp": "Industrials"},
+          {"symbol": "AIR", "quoteType": "EQUITY", "exchange": "NYQ", "exchDisp": "NYSE", "shortname": "AAR Corp."})
+RATED = [{"ticker": "AIR.PA", "rating": "HOLD", "price_date": "2030-01-02", "confidence": "moyenne", "price": 150.0,
+          "fair_central": 160.0}]
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self._dir = tempfile.TemporaryDirectory()
+        self.root = Path(self._dir.name)
+
+    def tearDown(self):
+        self._dir.cleanup()
+
+
+class SettingsTests(Base):
+    def test_settings_change_only_when_every_value_is_valid(self):
+        self.assertEqual(control.settings(self.root), control.SETTINGS)
+        for bad in ({"era_per_day": 11}, {"era_per_day": True}, {"newsletter": {"enabled": "non"}}, {"other": 1},
+                    {"newsletter": {"resume_on": "demain"}}, {"newsletter": {"hour": "07:00"}}, ["era_per_day"]):
+            with self.assertRaises(ValueError):
+                control.update(self.root, bad, FRIDAY)
+        self.assertEqual(control.settings(self.root), control.SETTINGS)
+        control.update(self.root, {"newsletter": {"enabled": False, "resume_on": "2030-01-21"}, "era_per_day": 1},
+                       FRIDAY)
+        self.assertEqual(control.settings(self.root)["era_per_day"], 1)
+        self.assertEqual(control.newsletter_on(self.root, MONDAY.date()),
+                         (False, "newsletter automatique désactivée, reprise le 2030-01-21"))
+        self.assertEqual(control.newsletter_on(self.root, datetime(2030, 1, 21).date()), (True, None))
+        self.assertEqual(control.next_edition(self.root, FRIDAY, time(7, 50)), datetime(2030, 1, 21, 7, 50, tzinfo=PARIS))
+        self.assertEqual((self.root / "control" / ".gitignore").read_text(encoding="utf-8"), "*\n")
+
+    def test_the_scheduled_newsletter_does_nothing_when_switched_off(self):
+        control.update(self.root, {"newsletter": {"enabled": False}}, FRIDAY)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = newsletter.main(["--auto", "--root", str(self.root)])
+        self.assertEqual(code, 4)
+        self.assertIn("ÉDITION NON LANCÉE : newsletter automatique désactivée.", out.getvalue())
+        self.assertFalse((self.root / "runs").exists())
+
+
+class JobTests(Base):
+    def test_a_job_needs_a_confirmation_a_valid_request_and_room_in_the_day(self):
+        for body in ({"ticker": "NVDA"}, {"ticker": "NV DA", "confirmed": True},
+                     {"ticker": "NVDA", "peers": ["A"] * 6, "confirmed": True}):
+            with self.assertRaises(ValueError):
+                control.request(self.root, "era", body, FRIDAY)
+        with self.assertRaises(ValueError):
+            control.request(self.root, "ask", {"question": "ok", "confirmed": True}, FRIDAY)
+        first = control.request(self.root, "era", {"ticker": " nvda ", "peers": ["amd"], "confirmed": True}, FRIDAY)
+        self.assertEqual((first["ticker"], first["peers"], first["state"]), ("NVDA", ["AMD"], "requested"))
+        with self.assertRaisesRegex(ValueError, "déjà demandée"):
+            control.request(self.root, "era", {"ticker": "NVDA", "confirmed": True}, FRIDAY)
+        control.update(self.root, {"era_per_day": 1}, FRIDAY)
+        with self.assertRaises(control.Capped):
+            control.request(self.root, "era", {"ticker": "MC.PA", "confirmed": True}, FRIDAY)
+        self.assertEqual(control.cancel(self.root, first["id"], FRIDAY)["state"], "cancelled")
+        with self.assertRaises(ValueError):
+            control.cancel(self.root, first["id"], FRIDAY)
+        with self.assertRaises(LookupError):
+            control.job(self.root, "../token")
+
+    def test_one_job_at_a_time_never_in_the_window_of_the_newsletter(self):
+        self.assertEqual([control.in_window(m) for m in (MONDAY, MONDAY.replace(hour=8, minute=45),
+                                                         MONDAY.replace(day=12))], [True, False, False])
+        task = control.request(self.root, "era", {"ticker": "NVDA", "confirmed": True}, FRIDAY)
+        self.assertIsNone(control.next_job(self.root, MONDAY))
+        self.assertIn("fenêtre", control.waits(self.root, MONDAY))
+        self.assertEqual(control.next_job(self.root, MONDAY.replace(hour=9))["id"], task["id"])
+        control.save(self.root, task | {"state": "running"})
+        control.request(self.root, "ask", {"question": "Quel régime ?", "confirmed": True}, FRIDAY)
+        self.assertIsNone(control.next_job(self.root, MONDAY.replace(hour=9)))
+        stop = threading.Event()
+        stop.set()
+        control.work(self.root, CONF, lambda: FRIDAY, stop)
+        self.assertEqual(control.job(self.root, task["id"])["state"], "failed")
+
+    def carry(self, task, codes, which=lambda name: "claude"):
+        calls = []
+
+        def run(command, root, out, stdin=None, timeout=None):
+            calls.append((command, stdin))
+            if "-p" in command and task["kind"] == "ask":
+                Path(out).write_text("Réponse : régime neutre (reports/newsletter.json, 2030-01-11).", encoding="utf-8")
+            return codes.pop(0)
+        return control.carry_out(self.root, task, CONF, lambda: FRIDAY, run, which), calls
+
+    def test_a_study_waiting_for_its_texts_gets_one_claude_session(self):
+        task = control.request(self.root, "era", {"ticker": "NVDA", "confirmed": True}, FRIDAY)
+        done, calls = self.carry(task, [10, 0, 0])
+        self.assertEqual((done["state"], done["exit_code"], done["note"]), ("done", 0, "étude terminée"))
+        session, prompt = calls[1]
+        self.assertTrue({"--restricted", "--strict-mcp-config", "dontAsk"} <= set(session))
+        rules = [part for part in session if part.startswith("Bash(")]
+        self.assertEqual(len(rules), 1)
+        self.assertTrue(rules[0].endswith(" -B -m market_intelligence.equity.run *)"))
+        self.assertIn("étude Equity Research de NVDA", prompt)
+        self.assertIn("-m market_intelligence.equity.run --ticker NVDA --config deploy/cloud.toml", prompt)
+        self.assertNotIn("--no-wait", calls[2][0])
+
+    def test_a_failed_session_still_ends_the_study_and_says_so(self):
+        task = control.request(self.root, "era", {"ticker": "NVDA", "confirmed": True}, FRIDAY)
+        done, calls = self.carry(task, [10, 1, 10, 0])
+        self.assertEqual(done["state"], "done")
+        self.assertEqual(done["note"], "étude terminée; la session Claude a échoué (code 1); textes manquants")
+        self.assertIn("--no-wait", calls[3][0])
+        other = control.request(self.root, "era", {"ticker": "AMD", "confirmed": True}, FRIDAY)
+        failed, _ = self.carry(other, [10], which=lambda name: None)
+        self.assertEqual(failed["state"], "failed")
+        self.assertIn("Claude Code introuvable", failed["note"])
+
+    def test_a_question_is_answered_from_the_files_only(self):
+        task = control.request(self.root, "ask", {"question": "Quel régime ?", "confirmed": True}, FRIDAY)
+        done, calls = self.carry(task, [0])
+        self.assertEqual((done["state"], done["answer"][:8]), ("done", "Réponse "))
+        command, prompt = calls[0]
+        self.assertEqual(command[command.index("--tools") + 1:], ["Read,Glob,Grep", "--allowedTools", "Read", "Glob", "Grep"])
+        self.assertTrue(prompt.rstrip().endswith("Quel régime ?"))
+
+
+class CatalogueTests(unittest.TestCase):
+    def test_suggestions_are_shares_the_exact_ticker_first_with_their_last_rating(self):
+        found = catalogue.suggest("Air", RATED, search=lambda text: QUOTES, lookup=lambda text: ())
+        self.assertEqual([s["symbol"] for s in found], ["AIR", "AIR.PA"])
+        self.assertEqual(found[1]["last_rating"], {"rating": "HOLD", "date": "2030-01-02"})
+        self.assertEqual((found[1]["name"], found[1]["exchange"]), ("Airbus SE", "Paris"))
+        self.assertEqual(catalogue.suggest("  ", RATED, search=lambda text: QUOTES), [])
+
+    def test_the_lookup_completes_a_search_crowded_by_funds_and_an_isin_is_checked(self):
+        funds = ({"symbol": "VTI", "quoteType": "ETF"}, {"symbol": "STM=F", "quoteType": "FUTURE"})
+        shares = ({"symbol": "TTE", "quoteType": "EQUITY", "exchange": "NYQ", "exchDisp": "NYSE",
+                   "shortname": "TotalEnergies SE"}, {"symbol": "VTI", "quoteType": "EQUITY"})
+        asked = []
+        found = catalogue.suggest("total", [], search=lambda text: funds,
+                                  lookup=lambda text: asked.append(text) or shares)
+        self.assertEqual([(s["symbol"], s["exchange"]) for s in found], [("TTE", "NYSE"), ("VTI", "")])
+        self.assertTrue(catalogue.valid_isin("FR0000120271") and catalogue.valid_isin("US88160R1014"))
+        self.assertFalse(catalogue.valid_isin("US88160R1015"))
+        catalogue.suggest("fr0000120271", [], search=lambda text: asked.append(text) or (), lookup=lambda text: ())
+        self.assertEqual(asked, ["total", "FR0000120271"])
+        with self.assertRaisesRegex(ValueError, "ISIN invalide"):
+            catalogue.suggest("US88160R1015", [], search=lambda text: (), lookup=lambda text: ())
+
+    def test_the_preview_says_which_figures_yahoo_lacks(self):
+        info = {"quoteType": "EQUITY", "longName": "Airbus SE", "currency": "EUR", "regularMarketPrice": 151.2,
+                "sector": "Industrials", "totalRevenue": 1, "ebitda": 1, "sharesOutstanding": 1, "beta": 1.1}
+        seen = catalogue.preview("AIR.PA", RATED, info=lambda symbol: info)
+        self.assertEqual((seen["coverage"], seen["missing"], seen["ratings"][0]["rating"]),
+                         ("partial", ["freeCashflow"], "HOLD"))
+        with self.assertRaises(LookupError):
+            catalogue.preview("NOPE", RATED, info=lambda symbol: {})
+
+
+class ServiceTests(Base):
+    def setUp(self):
+        super().setUp()
+        api = service.Api(self.root, load_config(), now=lambda: FRIDAY, search=lambda text: QUOTES,
+                          lookup=lambda text: (), info=lambda symbol: {}, which=lambda name: None)
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler(api, control.token(self.root)))
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.key = (self.root / "control" / "token").read_text(encoding="utf-8")
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        super().tearDown()
+
+    def call(self, method, path, body=None, key=None):
+        data = None if body is None else (body if isinstance(body, bytes) else json.dumps(body).encode())
+        req = urllib.request.Request("http://127.0.0.1:%d%s" % (self.server.server_port, path), data=data,
+                                     method=method, headers={"Authorization": "Bearer " + (key or self.key)})
+        try:
+            with urllib.request.urlopen(req) as res:
+                return res.status, json.loads(res.read())
+        except urllib.error.HTTPError as exc:
+            return exc.code, json.loads(exc.read())
+
+    def test_alpha_lab_commands_mi_through_the_local_service(self):
+        self.assertEqual(self.call("GET", "/v1/status", key="faux")[0], 401)
+        code, status = self.call("GET", "/v1/status")
+        self.assertEqual((code, status["interface"], status["claude_code"], status["newsletter"]["next_edition"]),
+                         (200, "mi-control-1", False, "2030-01-14T07:50+01:00"))
+        self.assertEqual([s["symbol"] for s in self.call("GET", "/v1/instruments?q=air")[1]["results"]],
+                         ["AIR", "AIR.PA"])
+        self.assertEqual(self.call("GET", "/v1/instruments/NOPE")[0], 404)
+        self.assertEqual(self.call("GET", "/v1/instruments?q=US88160R1015")[0], 400)
+        self.assertEqual(self.call("PUT", "/v1/settings", {"era_per_day": 99})[0], 400)
+        code, saved = self.call("PUT", "/v1/settings", {"newsletter": {"enabled": False}})
+        self.assertEqual((code, saved["newsletter"]["enabled"]), (200, False))
+        self.assertEqual(self.call("POST", "/v1/era", {"ticker": "NVDA"})[0], 400)
+        code, task = self.call("POST", "/v1/era", {"ticker": "NVDA", "confirmed": True})
+        self.assertEqual((code, task["state"], task["waits"]), (202, "requested", None))
+        self.assertEqual(self.call("GET", "/v1/jobs/" + task["id"])[1]["ticker"], "NVDA")
+        self.assertEqual(self.call("GET", "/v1/jobs")[1]["jobs"][0]["id"], task["id"])
+        self.assertEqual(self.call("GET", "/v1/newsletter")[0], 404)
+        self.assertEqual(self.call("POST", "/v1/era", b"{")[0], 400)
+        self.assertEqual(self.call("GET", "/v1/orders")[0], 404)
+
+
+if __name__ == "__main__":
+    unittest.main()
