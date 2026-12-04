@@ -149,7 +149,8 @@ def request(root, kind, body, now):
             raise ValueError("question de 3 à 1000 caractères attendue")
         what = {"question": question}
     cap = settings(root)[kind + "_per_day"]
-    if sum(1 for j in found if j["kind"] == kind and j["requested_at"][:10] == now.date().isoformat()) >= cap:
+    if sum(1 for j in found if j["kind"] == kind and j["requested_at"][:10] == now.date().isoformat()
+           and j["state"] != "cancelled") >= cap:                  # a cancelled job used nothing
         raise Capped("plafond du jour atteint : " + str(cap) + (" étude(s)" if kind == "era" else " question(s)"))
     return save(root, {"id": now.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(3), "kind": kind} | what
                 | {"state": "requested", "requested_at": now.isoformat(timespec="seconds"), "started_at": None,

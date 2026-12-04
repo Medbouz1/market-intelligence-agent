@@ -19,6 +19,13 @@ def clock(at=T0):
     return lambda: at
 
 
+class StrictTests(unittest.TestCase):
+    def test_nan_and_infinities_become_null_at_any_depth(self):
+        nan, inf = float("nan"), float("inf")
+        self.assertEqual(runstate.strict({"a": nan, "b": [1.5, -inf, {"c": (nan, "x")}], "d": None}),
+                         {"a": None, "b": [1.5, None, {"c": [None, "x"]}], "d": None})
+
+
 class RunStateTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

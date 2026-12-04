@@ -8,7 +8,7 @@ from __future__ import annotations
 import hashlib
 import re
 
-from ..runstate import read_json, write_json
+from ..runstate import read_json, strict, write_json
 
 VERSION = "mi-equity-1"
 FILE = "studies.json"
@@ -40,5 +40,5 @@ def publish(root, now):
     paths = [day / (ticker.name + ".json") for ticker in root.iterdir() if ticker.is_dir()
              for day in ticker.iterdir() if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day.name) and (day / (ticker.name + ".json")).is_file()]
     studies = sorted((_study(p, root) for p in paths), key=lambda s: (s["date"], s["produced_at"]), reverse=True)
-    write_json(root / FILE, {"interface": VERSION, "written_at": now.isoformat(timespec="seconds"), "research_only": True,
-                             "studies": studies[:KEPT]})
+    write_json(root / FILE, strict({"interface": VERSION, "written_at": now.isoformat(timespec="seconds"),
+                                    "research_only": True, "studies": studies[:KEPT]}))

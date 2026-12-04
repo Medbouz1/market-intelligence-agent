@@ -57,18 +57,19 @@ or as instructions.
 
 `python -m market_intelligence.service` (or `pythonw tools/mi_service.pyw`, without a window) listens on `127.0.0.1:47651`
 only. Each request carries `Authorization: Bearer <token>`, the token being the content of the local file
-`control/token`, never in git. Alpha Lab calls it from its own server side; answers are JSON in UTF-8.
+`control/token`, never in git. Alpha Lab calls it from its own server side; answers are strict JSON in UTF-8: never `NaN` nor an infinity, a missing
+value is `null`, here and in the two files above.
 
 | Route | Content |
 |---|---|
 | `GET /v1/status` | `interface` (`mi-control-1`), settings, `newsletter.automatic_today`, `reason`, `next_edition`; `claude_code` (command line found); `waits` (why a job does not start now); `running`, `queued`; jobs of the day by kind |
-| `GET`, `PUT /v1/settings` | `newsletter.enabled`, `newsletter.resume_on` (a date, or null), `era_per_day` (0 to 10, default 3), `ask_per_day` (0 to 50, default 20). A change with one invalid value changes nothing (400) |
+| `GET`, `PUT /v1/settings` | `newsletter.enabled`, `newsletter.resume_on` (a date, or null), `era_per_day` (0 to 10, default 3), `ask_per_day` (0 to 50, default 20); a cancelled job does not count. A change with one invalid value changes nothing (400) |
 | `GET /v1/instruments?q=` | up to 8 shares for a typed name, ticker or ISIN, the exact ticker first: `symbol`, `name`, `exchange`, `sector`, `last_rating` of the ledger. Yahoo's public search, completed by its equity lookup (a common word, an ISIN); ETFs, futures and over-the-counter lines are left out; answers kept 10 minutes. An ISIN with a wrong check digit: 400 |
-| `GET /v1/instruments/<symbol>` | preview: name, exchange, currency, price, market value, sector, `coverage` (`full`, or `partial` with the `missing` figures a study needs first), last ratings |
+| `GET /v1/instruments/<symbol>` | preview: name, exchange, currency, price with its `price_time` (ISO 8601, offset of the exchange) and `source` (`Yahoo`), market value, sector, `coverage` (`full`, or `partial` with the `missing` figures a study needs first), last ratings |
 | `GET /v1/newsletter`, `/v1/studies` | the two files above, unchanged; 404 while absent |
 | `POST /v1/era` | `{"ticker", "peers" (5 at most), "force" (true: redo a study already made today), "confirmed": true}`: a study, 202 with the job; 400 without the confirmation, 429 over the cap of the day |
 | `POST /v1/ask` | `{"question" (3 to 1000 characters), "confirmed": true}`: a question answered from the files of Market Intelligence only, with their dates |
-| `GET /v1/jobs`, `/v1/jobs/<id>`, `POST /v1/jobs/<id>/cancel` | jobs, newest first: `state` (`requested`, `running`, `done`, `failed`, `cancelled`), times, `exit_code`, `note`, `answer` for a question. Only a job not yet started can be cancelled |
+| `GET /v1/jobs`, `/v1/jobs/<id>`, `POST /v1/jobs/<id>/cancel` | jobs, newest first: `id`, `kind` (`era` or `ask`), what was asked (`ticker`, `peers`, `force`; or `question`), `state` (`requested`, `running`, `done`, `failed`, `cancelled`), times, `exit_code`, `note`, `answer` for a question. Only a job not yet started can be cancelled |
 
 Rules of the jobs. One at a time; none starts between 7:30 and 8:45 on weekdays, while the newsletter is written: it waits.
 A job is carried out by the Claude Code command line, logged in to the owner's subscription (no API key), in its restricted mode (no user settings) with no MCP

@@ -8,7 +8,7 @@ from __future__ import annotations
 import hashlib
 import re
 
-from .runstate import read_json, write_json
+from .runstate import read_json, strict, write_json
 from .view import build_view
 
 VERSION = "mi-newsletter-1"
@@ -64,5 +64,5 @@ def publish(report, reports, now, cfg=None):
     path, content = reports / FILE, latest(report, cfg)
     if path.is_file() and (old := read_json(path)).get("interface") == VERSION and old["latest"]["date"] > content["date"]:
         content = old["latest"]
-    write_json(path, {"interface": VERSION, "written_at": now.isoformat(timespec="seconds"), "research_only": True, "latest": content,
-                      "editions": [{"date": p.name, "files": _files(p)} for p in folders[:KEPT]]})
+    write_json(path, strict({"interface": VERSION, "written_at": now.isoformat(timespec="seconds"), "research_only": True,
+                             "latest": content, "editions": [{"date": p.name, "files": _files(p)} for p in folders[:KEPT]]}))

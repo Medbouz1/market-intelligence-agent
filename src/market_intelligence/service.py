@@ -24,7 +24,7 @@ from .equity import catalogue, ledger
 from .equity.run import folders_of
 from .fmt import PARIS
 from .run import cause, folders_from
-from .runstate import read_json
+from .runstate import read_json, strict
 
 MAX_BODY = 8192
 
@@ -98,7 +98,7 @@ def handler(api, key):
             pass
 
         def _send(self, code, body):
-            data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+            data = json.dumps(strict(body), ensure_ascii=False, allow_nan=False).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
