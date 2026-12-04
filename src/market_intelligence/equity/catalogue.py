@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import re
 import time
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from . import ledger
 
@@ -36,6 +38,11 @@ def kept(seconds):
     return wrap
 
 
+def _text(value):
+    """A text given by Yahoo, or None: pandas leaves NaN where Yahoo gave nothing."""
+    return value if isinstance(value, str) and value else None
+
+
 @kept(600)
 def _search(text):
     import yfinance as yf
@@ -48,14 +55,25 @@ def _lookup(text):
     frame = yf.Lookup(text).get_stock(count=20)
     if frame is None or frame.empty:
         return ()
-    return tuple({"symbol": symbol, "quoteType": "EQUITY", "exchange": row.get("exchange"),
-                  "exchDisp": PLACES.get(row.get("exchange")), "shortname": row.get("shortName"),
-                  "sectorDisp": row.get("industryName")} for symbol, row in frame.iterrows())
+    return tuple({"symbol": symbol, "quoteType": "EQUITY", "exchange": _text(row.get("exchange")),
+                  "exchDisp": PLACES.get(_text(row.get("exchange"))), "shortname": _text(row.get("shortName")),
+                  "sectorDisp": _text(row.get("industryName"))} for symbol, row in frame.iterrows())
 
 
 def _info(symbol):
     import yfinance as yf
     return yf.Ticker(symbol).info or {}
+
+
+def _moment(epoch, zone):
+    """ISO 8601 time of the price, with the offset of its exchange (UTC when the zone is unknown), or None."""
+    if not isinstance(epoch, (int, float)):
+        return None
+    try:
+        place = ZoneInfo(zone) if zone else timezone.utc
+    except (KeyError, ValueError):
+        place = timezone.utc
+    return datetime.fromtimestamp(epoch, place).isoformat(timespec="seconds")
 
 
 def valid_isin(text):
@@ -81,14 +99,14 @@ def suggest(query, entries, search=_search, lookup=_lookup, limit=8):
     last, out, seen = ledger.latest(entries), [], set()
     for source in (search, lookup):
         for quote in source(text.upper() if isin else text.lower()):
-            symbol, place = quote.get("symbol"), quote.get("exchDisp") or quote.get("exchange") or ""
+            symbol, place = _text(quote.get("symbol")), _text(quote.get("exchDisp")) or _text(quote.get("exchange")) or ""
             if not symbol or symbol in seen or quote.get("quoteType") != "EQUITY" or quote.get("exchange") in OTC \
                     or "OTC" in place:
                 continue
             seen.add(symbol)
             rated = last.get(symbol)
-            out.append({"symbol": symbol, "name": quote.get("longname") or quote.get("shortname") or symbol,
-                        "exchange": place, "sector": quote.get("sectorDisp") or quote.get("sector"),
+            out.append({"symbol": symbol, "name": _text(quote.get("longname")) or _text(quote.get("shortname")) or symbol,
+                        "exchange": place, "sector": _text(quote.get("sectorDisp")) or _text(quote.get("sector")),
                         "last_rating": {"rating": rated["rating"], "date": rated["price_date"]} if rated else None})
         if len(out) >= limit:
             break
@@ -102,7 +120,8 @@ def preview(symbol, entries, info=_info):
     if not data.get("quoteType"):
         raise LookupError(symbol)
     missing = [key for key in NEEDED if data.get(key) in (None, "")]
-    return {"symbol": symbol, "name": data.get("longName") or data.get("shortName") or symbol,
+    return {"source": "Yahoo", "price_time": _moment(data.get("regularMarketTime"), data.get("exchangeTimezoneName")),
+            "symbol": symbol, "name": data.get("longName") or data.get("shortName") or symbol,
             "type": data["quoteType"], "exchange": data.get("fullExchangeName") or data.get("exchange"),
             "currency": data.get("currency"), "price": data.get("regularMarketPrice") or data.get("currentPrice"),
             "market_cap": data.get("marketCap"), "sector": data.get("sector"), "industry": data.get("industry"),

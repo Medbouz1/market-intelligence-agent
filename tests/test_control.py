@@ -84,6 +84,8 @@ class JobTests(Base):
         self.assertEqual(control.cancel(self.root, first["id"], FRIDAY)["state"], "cancelled")
         with self.assertRaises(ValueError):
             control.cancel(self.root, first["id"], FRIDAY)
+        self.assertEqual(control.request(self.root, "era", {"ticker": "MC.PA", "confirmed": True}, FRIDAY)["ticker"],
+                         "MC.PA")                                     # a cancelled job used nothing
         with self.assertRaises(LookupError):
             control.job(self.root, "../token")
 
@@ -187,9 +189,15 @@ class CatalogueTests(unittest.TestCase):
     def test_the_preview_says_which_figures_yahoo_lacks(self):
         info = {"quoteType": "EQUITY", "longName": "Airbus SE", "currency": "EUR", "regularMarketPrice": 151.2,
                 "sector": "Industrials", "totalRevenue": 1, "ebitda": 1, "sharesOutstanding": 1, "beta": 1.1}
-        seen = catalogue.preview("AIR.PA", RATED, info=lambda symbol: info)
+        seen = catalogue.preview("AIR.PA", RATED, info=lambda symbol: info | {
+            "regularMarketTime": 1894379700, "exchangeTimezoneName": "Europe/Paris"})
         self.assertEqual((seen["coverage"], seen["missing"], seen["ratings"][0]["rating"]),
                          ("partial", ["freeCashflow"], "HOLD"))
+        self.assertEqual((seen["source"], seen["price_time"]), ("Yahoo", "2030-01-11T17:35:00+01:00"))
+        unknown = catalogue.preview("AIR.PA", [], info=lambda symbol: info | {"regularMarketTime": 1894379700,
+                                                                           "exchangeTimezoneName": "Mars/Base"})
+        self.assertEqual(unknown["price_time"], "2030-01-11T16:35:00+00:00")
+        self.assertIsNone(catalogue.preview("AIR.PA", [], info=lambda symbol: info)["price_time"])
         with self.assertRaises(LookupError):
             catalogue.preview("NOPE", RATED, info=lambda symbol: {})
 
@@ -197,9 +205,9 @@ class CatalogueTests(unittest.TestCase):
 class ServiceTests(Base):
     def setUp(self):
         super().setUp()
-        api = service.Api(self.root, load_config(), now=lambda: FRIDAY, search=lambda text: QUOTES,
-                          lookup=lambda text: (), info=lambda symbol: {}, which=lambda name: None)
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler(api, control.token(self.root)))
+        self.api = service.Api(self.root, load_config(), now=lambda: FRIDAY, search=lambda text: QUOTES,
+                               lookup=lambda text: (), info=lambda symbol: {}, which=lambda name: None)
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler(self.api, control.token(self.root)))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.key = (self.root / "control" / "token").read_text(encoding="utf-8")
 
@@ -217,6 +225,17 @@ class ServiceTests(Base):
                 return res.status, json.loads(res.read())
         except urllib.error.HTTPError as exc:
             return exc.code, json.loads(exc.read())
+
+    def test_the_service_answers_strict_json_without_nan(self):
+        nan = float("nan")
+        self.api.search = lambda text: ({"symbol": "MCP.XD", "quoteType": "EQUITY", "exchange": "DXE",
+                                         "sectorDisp": nan, "shortname": nan},)
+        req = urllib.request.Request("http://127.0.0.1:%d/v1/instruments?q=lvmh" % self.server.server_port,
+                                     headers={"Authorization": "Bearer " + self.key})
+        with urllib.request.urlopen(req) as res:
+            found = json.loads(res.read(), parse_constant=lambda text: self.fail("pas du JSON strict : " + text))
+        self.assertEqual(found["results"], [{"symbol": "MCP.XD", "name": "MCP.XD", "exchange": "DXE", "sector": None,
+                                             "last_rating": None}])
 
     def test_alpha_lab_commands_mi_through_the_local_service(self):
         self.assertEqual(self.call("GET", "/v1/status", key="faux")[0], 401)
