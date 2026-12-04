@@ -43,7 +43,8 @@ class SettingsTests(Base):
     def test_settings_change_only_when_every_value_is_valid(self):
         self.assertEqual(control.settings(self.root), control.SETTINGS)
         for bad in ({"era_per_day": 11}, {"era_per_day": True}, {"newsletter": {"enabled": "non"}}, {"other": 1},
-                    {"newsletter": {"resume_on": "demain"}}, {"newsletter": {"hour": "07:00"}}, ["era_per_day"]):
+                    {"newsletter": {"resume_on": "demain"}}, {"newsletter": {"resume_on": "20300121"}},
+                    {"newsletter": {"resume_on": "2030-W04-1"}}, {"newsletter": {"hour": "07:00"}}, ["era_per_day"]):
             with self.assertRaises(ValueError):
                 control.update(self.root, bad, FRIDAY)
         self.assertEqual(control.settings(self.root), control.SETTINGS)
@@ -254,6 +255,9 @@ class ServiceTests(Base):
         self.assertEqual((code, task["state"], task["waits"]), (202, "requested", None))
         self.assertEqual(self.call("GET", "/v1/jobs/" + task["id"])[1]["ticker"], "NVDA")
         self.assertEqual(self.call("GET", "/v1/jobs")[1]["jobs"][0]["id"], task["id"])
+        self.assertEqual(self.call("GET", "/v1/status")[1]["today"], {"era": 1, "ask": 0})
+        self.assertEqual(self.call("POST", "/v1/jobs/" + task["id"] + "/cancel")[0], 200)
+        self.assertEqual(self.call("GET", "/v1/status")[1]["today"], {"era": 0, "ask": 0})  # as the cap counts
         self.assertEqual(self.call("GET", "/v1/newsletter")[0], 404)
         self.assertEqual(self.call("POST", "/v1/era", b"{")[0], 400)
         self.assertEqual(self.call("GET", "/v1/orders")[0], 404)

@@ -62,8 +62,8 @@ value is `null`, here and in the two files above.
 
 | Route | Content |
 |---|---|
-| `GET /v1/status` | `interface` (`mi-control-1`), settings, `newsletter.automatic_today`, `reason`, `next_edition`; `claude_code` (command line found); `waits` (why a job does not start now); `running`, `queued`; jobs of the day by kind |
-| `GET`, `PUT /v1/settings` | `newsletter.enabled`, `newsletter.resume_on` (a date, or null), `era_per_day` (0 to 10, default 3), `ask_per_day` (0 to 50, default 20); a cancelled job does not count. A change with one invalid value changes nothing (400) |
+| `GET /v1/status` | `interface` (`mi-control-1`), settings, `newsletter.automatic_today`, `reason`, `next_edition`; `claude_code` (command line found); `waits` (why a job does not start now); `running`, `queued`; `today`: jobs of the day by kind, counted as the cap counts them (a cancelled job does not count) |
+| `GET`, `PUT /v1/settings` | `newsletter.enabled`, `newsletter.resume_on` (a date written `YYYY-MM-DD`, or null; any other form is refused), `era_per_day` (0 to 10, default 3), `ask_per_day` (0 to 50, default 20); a cancelled job does not count. A change with one invalid value changes nothing (400) |
 | `GET /v1/instruments?q=` | up to 8 shares for a typed name, ticker or ISIN, the exact ticker first: `symbol`, `name`, `exchange`, `sector`, `last_rating` of the ledger. Yahoo's public search, completed by its equity lookup (a common word, an ISIN); ETFs, futures and over-the-counter lines are left out; answers kept 10 minutes. An ISIN with a wrong check digit: 400 |
 | `GET /v1/instruments/<symbol>` | preview: name, exchange, currency, price with its `price_time` (ISO 8601, offset of the exchange) and `source` (`Yahoo`), market value, sector, `coverage` (`full`, or `partial` with the `missing` figures a study needs first), last ratings |
 | `GET /v1/newsletter`, `/v1/studies` | the two files above, unchanged; 404 while absent |
