@@ -142,7 +142,7 @@ def request(root, kind, body, now):
             raise ValueError("ticker ou pairs invalides (symboles Yahoo, 5 pairs au plus)")
         if any(j["kind"] == "era" and j["ticker"] == ticker and j["state"] in OPEN for j in found):
             raise ValueError("étude de " + ticker + " déjà demandée")
-        what = {"ticker": ticker, "peers": peers}
+        what = {"ticker": ticker, "peers": peers, "force": body.get("force") is True}
     else:
         question = str(body.get("question", "")).strip()
         if not 3 <= len(question) <= 1000:
@@ -187,7 +187,10 @@ def _python():
 
 def step(command, root, out, stdin=None, timeout=None):
     """Exit code of a command run in ``root``, its output appended to ``out``; TimeoutError kills the whole tree."""
-    env = os.environ | {"PYTHONUTF8": "1", "PYTHONPATH": "src", "ENABLE_CLAUDEAI_MCP_SERVERS": "false"}
+    local = folder(root) / "local.json"                   # this computer only: {"env": {"MI_EQUITY_DELIVER_DIR": ...}}
+    extra = {k: str(v) for k, v in (read_json(local) if local.is_file() else {}).get("env", {}).items()
+             if k.startswith("MI_")}
+    env = os.environ | extra | {"PYTHONUTF8": "1", "PYTHONPATH": "src", "ENABLE_CLAUDEAI_MCP_SERVERS": "false"}
     with open(out, "a", encoding="utf-8") as handle:
         child = subprocess.Popen([str(c) for c in command], cwd=root, env=env, stdout=handle, stderr=subprocess.STDOUT,
                                  stdin=subprocess.DEVNULL if stdin is None else subprocess.PIPE, text=True,
@@ -217,7 +220,7 @@ def _era(root, task, conf, run, which, log):
     python = _python()
     args = ["-B", "-m", "market_intelligence.equity.run", "--ticker", task["ticker"], "--config", "deploy/cloud.toml"]
     args += ["--peers", ",".join(task["peers"])] if task["peers"] else []
-    code, notes = run([python, *args], root, log), []
+    code, notes = run([python, *args, *(["--force"] if task.get("force") else [])], root, log), []
     if code == 10:                                     # the study waits for its research and its texts
         try:
             shown = os.path.relpath(python, root).replace("\\", "/")

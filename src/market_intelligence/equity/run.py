@@ -29,14 +29,14 @@ from .universe import settings
 NAME = "equity"
 
 
-def folders_of(cfg, root):
-    """Folders of ``[equity]``, relative to ``root``."""
-    conf = settings(cfg)
+def folders_of(cfg, root, env=None):
+    """Folders of ``[equity]``, relative to ``root``; MI_EQUITY_DELIVER_DIR sets the delivery folder."""
+    conf, deliver = settings(cfg), (env or {}).get("MI_EQUITY_DELIVER_DIR")
 
     def path(key):
         return Path(root) / conf[key]
     return Folders(path("output_dir"), path("raw_dir"), path("output_dir"), path("ai_calls_dir"), path("history_dir"),
-                   path("ledger_dir"), None)
+                   path("ledger_dir"), Path(deliver) if deliver else None)
 
 
 class Study(Edition):
@@ -133,12 +133,25 @@ class Study(Edition):
         write_json(self.file("record.json"), {"note": note})
         return OK if entry else SKIPPED, note, ["record.json"]
 
+    def _deliver_study(self):
+        """Copy the PDF and the text of a finished study to the delivery folder; a failure is only a warning."""
+        if self.folders.deliver is None:
+            return
+        for suffix in (".pdf", ".md"):
+            name = "Equity_Research_" + self.ticker + "_" + self.asof.date().isoformat() + suffix
+            try:
+                self.folders.deliver.mkdir(parents=True, exist_ok=True)
+                self._replace(self.dir / (self.ticker + suffix), self.folders.deliver / name)
+            except OSError as exc:
+                self.lines.append("AVERTISSEMENT : livraison impossible de " + name + " : " + cause(exc) + ".")
+
     # --- whole study -----------------------------------------------------------------------------------------
 
     def run(self, force=False):
         self.state, resumed = open_run(self.dir, self.name, self.now, force)
         if resumed and self.state.outcome in ("complete", "degraded"):
             self.lines.append("Étude " + self.name + " déjà terminée (" + self.state.folder.name + ") : rien à refaire.")
+            self._deliver_study()                                    # only what a first delivery could not copy
             return self.state.outcome
         ignore = self.folders.runs / ".gitignore"
         if not ignore.is_file():
@@ -155,6 +168,7 @@ class Study(Edition):
         prose, decision = read_json(self.file("prose.json")), read_json(self.file("analysis.json"))["rating"]
         outcome = "degraded" if prose["missing"] or decision["rating"] == rating.NOT_RATED else "complete"
         self.state.finish(outcome)
+        self._deliver_study()
         try:
             interface.publish(self.folders.runs, self.now())
         except Exception as exc:  # the study is done: another application will read the list written before
@@ -198,7 +212,7 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     args, cfg = _parser().parse_args(argv), None
     cfg = load_config(args.config)
-    folders = folders_of(cfg, args.root)
+    folders = folders_of(cfg, args.root, os.environ)
 
     def now():
         return datetime.now(PARIS)
