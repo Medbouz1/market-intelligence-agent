@@ -1,5 +1,6 @@
 """The report, the command, the session exchange, and the frozen NVDA example through the generic path."""
 import contextlib
+import hashlib
 import io
 import json
 import tempfile
@@ -7,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from market_intelligence.collect.fetch import FetchError
-from market_intelligence.equity import disclosures, forecast, ledger, lines, markdown, pdf, run, study
+from market_intelligence.equity import disclosures, forecast, interface, ledger, lines, markdown, pdf, run, study
 from market_intelligence.equity import fundamentals as fu
 from market_intelligence.equity import valuation as va
 from test_ai_session import SESSION
@@ -127,6 +128,22 @@ class RunTests(StudyCase):
         self.assertEqual([(e["ticker"], e["rating"]) for e in entries], [("TEST", report["rating"]["rating"])])
         self.assertEqual(len(self.report()["disclosures"]["history"]), 1)
 
+    def test_another_application_reads_a_short_hashed_list_of_the_studies(self):
+        self.run_study(use_ai=False)
+        path = self.dir / "equity" / interface.FILE
+        text, report = path.read_text(encoding="utf-8"), self.report()
+        found = json.loads(text)
+        self.assertEqual((found["interface"], found["research_only"]), (interface.VERSION, True))
+        one = found["studies"][0]
+        self.assertEqual((one["ticker"], one["date"], one["mode"], one["rating"], one["summary"]),
+                         ("TEST", "2030-01-10", "live", report["rating"]["rating"], []))      # no text: no summary
+        self.assertEqual(one["fair"]["central"], report["valuation"]["fair"]["central"])
+        self.assertEqual(set(one["files"]), {"pdf", "md", "json"})
+        for entry in one["files"].values():
+            self.assertEqual(hashlib.sha256((path.parent / entry["path"]).read_bytes()).hexdigest(), entry["sha256"])
+        for name in ("portfolio", "orders", "account"):
+            self.assertNotIn('"' + name, text)
+
     def test_bad_arguments(self):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(run.main(["--root", str(self.dir)]), 2)
@@ -176,6 +193,9 @@ class SessionTests(StudyCase):
         self.assertEqual(report["rating"], before)
         self.assertEqual({b: len(items) for b, items in report["prose"]["blocks"].items()}, BLOCKS)
         self.assertIn("calculée par le code (c)", (self.out / "TEST.md").read_text(encoding="utf-8"))
+        summary = json.loads((self.dir / "equity" / interface.FILE).read_text(encoding="utf-8"))["studies"][0]["summary"]
+        self.assertEqual(len(summary), BLOCKS["thesis"])
+        self.assertTrue(all(s["url"].startswith("https://") for item in summary for s in item["sources"]))
 
     def test_a_published_split_is_proven_before_it_is_drawn(self):
         self.assertEqual(self.run_study(self.cfg)[0], "waiting")

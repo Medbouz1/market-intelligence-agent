@@ -17,11 +17,11 @@ from ..collect.fetch import fetch
 from ..collect.store import RawStore
 from ..config import load_config
 from ..fmt import PARIS
-from ..run import EXIT, Edition, Folders, Waiting, _day
+from ..run import EXIT, Edition, Folders, Waiting, _day, cause
 from ..runstate import OK, PARTIAL, SKIPPED, EditionLock, EditionLocked, open_run, read_json, write_json
 from ..yahoo.guards import clean
 from . import bundle as bd
-from . import collect, dataset, disclosures, flows, frozen, ledger, markdown, pdf, rating, study
+from . import collect, dataset, disclosures, flows, frozen, interface, ledger, markdown, pdf, rating, study
 from .client import EquityClient
 from .texts import pct, points
 from .universe import settings
@@ -155,6 +155,10 @@ class Study(Edition):
         prose, decision = read_json(self.file("prose.json")), read_json(self.file("analysis.json"))["rating"]
         outcome = "degraded" if prose["missing"] or decision["rating"] == rating.NOT_RATED else "complete"
         self.state.finish(outcome)
+        try:
+            interface.publish(self.folders.runs, self.now())
+        except Exception as exc:  # the study is done: another application will read the list written before
+            self.lines.append("AVERTISSEMENT : interface de lecture non écrite : " + cause(exc) + ".")
         return outcome
 
 
