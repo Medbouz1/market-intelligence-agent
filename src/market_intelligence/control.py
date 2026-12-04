@@ -27,7 +27,7 @@ OPEN = ("requested", "running")
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 DEPLOY = Path(__file__).resolve().parents[2] / "deploy"
 TOOLS = {"era": ("Bash,Read,Write,Edit,Glob,Grep,WebSearch,WebFetch",
-                 ["Read", "Glob", "Grep", "WebSearch", "WebFetch", "Write(equity/**)", "Edit(equity/**)"]),
+                 ["Read", "Glob", "Grep", "WebSearch", "WebFetch", "Edit(equity/**)"]),  # Edit covers every file tool
          "ask": ("Read,Glob,Grep", ["Read", "Glob", "Grep"])}     # tools of the session, then those allowed
 
 
