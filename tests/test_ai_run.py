@@ -13,6 +13,7 @@ from test_ai_support import BUNDLE_ID, Clock, TempCase, config, demo_snapshot, l
 from market_intelligence import interface, learning, run
 from market_intelligence.engine import build_report, validate
 from market_intelligence.markdown import render_markdown
+from market_intelligence.view import PUBLISHED
 
 DAY = date(2026, 12, 1)
 COLLECTED = {"bundle_version": "1", "bundle_id": BUNDLE_ID, "run": {}, "observations": [{"instrument": "UST 10Y"}],
@@ -97,12 +98,25 @@ class SessionRunTest(TempCase):
         self.assertEqual(found["latest"]["outcome"], "degraded")
         self.assertTrue(found["latest"]["diagnostic"]["text"])
         self.assertEqual([len(r["scenarios"]) for r in found["latest"]["risks"]], [3, 3, 3])
+        release = found["latest"]["releases"][0]                  # the published figures of the PDF table
+        self.assertEqual(set(release), {"date", "hour", "label", "zone", "period_text", "unit_text", "importance",
+                                        "actual", "consensus", "previous", "surprise", "surprise_direction", "delta",
+                                        "sources"})
+        self.assertTrue(release["actual"] and release["sources"])
+        self.assertRegex(release["date"] + " " + release["hour"], r"^\d{4}-\d{2}-\d{2} \d{1,2}h\d{2}$")
         for name in ("portfolio", "orders", "account", "opportunities"):
             self.assertNotIn('"' + name, text)
         for entry in found["editions"][0]["files"].values():
             data = (self.folders.reports / entry["path"]).read_bytes()
             self.assertEqual(hashlib.sha256(data).hexdigest(), entry["sha256"])
         report = json.loads((self.run_dir / "report.json").read_text(encoding="utf-8"))
+        urls = {s["id"]: s["url"] for s in report["sources"]}                # each figure with its own sources only
+        published = [r for r in report["analytics"]["releases"] if r["status_label"] == PUBLISHED]
+        own = [{urls[i] for i in r["source_ids"] if i in urls} for r in published]
+        self.assertEqual([{s["url"] for s in r["sources"]} for r in found["latest"]["releases"]], own)
+        for row in published:                       # no reading: the PDF names the sources once, under the table
+            row.update(why=None, higher_means=None, priced_in=None, reaction=None, interpretation=None)
+        self.assertEqual([{s["url"] for s in r["sources"]} for r in interface.latest(report, self.cfg)["releases"]], own)
         report["edition"]["date"] = "2026-11-02"                               # an older edition made again
         interface.publish(report, self.folders.reports, self.clock(), self.cfg)
         self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["latest"]["date"], "2026-12-01")

@@ -27,6 +27,7 @@ Written through a temporary file at the end of each edition (`interface.py`), in
 | `latest.outcome`, `synthetic` | `complete`, `degraded` or `failed`; `true` for demonstration data, to refuse |
 | `diagnostic`, `key_event`, `highlights` | texts with their `sources` (`label`, `url`); `**` marks bold; null or empty when missing |
 | `regime`, `weather`, `morning`, `markets`, `watchlist` | displayed values, already formatted in French; `direction` is −1, 0 or 1 |
+| `releases` | the published figures of the PDF table (statistics out since the previous edition): `date` and `hour` of publication in Paris time, `label`, `zone`, `period_text`, `unit_text`, `importance`, then `actual`, `consensus`, `previous`, `surprise`, `delta` (change from previous) as displayed, `surprise_direction` −1, 0 or 1; null when unknown; each with its own `sources` |
 | `risks` | title, trigger, invalidation, three scenarios (hypotheses, never advice) |
 | `agenda`, `limits` | appointments; what is missing or not comparable |
 | `editions` | 60 at most, newest first: `files.pdf`, `.md`, `.json`, each with `path` (relative to `reports/`) and `sha256` |
