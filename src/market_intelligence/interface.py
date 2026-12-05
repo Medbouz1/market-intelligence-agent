@@ -8,8 +8,9 @@ from __future__ import annotations
 import hashlib
 import re
 
+from .fmt import hour_text, to_paris
 from .runstate import read_json, strict, write_json
-from .view import build_view
+from .view import _links as source_links, build_view
 
 VERSION = "mi-newsletter-1"
 FILE = "newsletter.json"
@@ -17,6 +18,8 @@ KEPT = 60                                   # editions listed, newest first
 _TILE = ("code", "label", "value_text", "unit", "change_text", "direction", "status_text", "observed_text", "data_class", "confidence")
 _SCENARIO = ("key", "label", "hypothesis", "triggers", "impacts", "invalidation", "probability_text")
 _AGENDA = ("date", "day", "hour", "title", "detail", "consensus", "previous", "key")
+_RELEASE = ("label", "zone", "period_text", "unit_text", "importance", "actual", "consensus", "previous", "surprise",
+            "surprise_direction", "delta")
 
 
 def _links(block):
@@ -32,10 +35,19 @@ def _risk(item):
             "scenarios": [{name: one.get(name) for name in _SCENARIO} for one in item.get("scenarios") or ()]}
 
 
+def _release(row, published, sources):
+    """A published figure of the PDF table, at its Paris time, with its own sources (the PDF may name them once)."""
+    dt = to_paris(published["when"])
+    return ({"date": dt.date().isoformat(), "hour": hour_text(dt)} | {k: row.get(k) for k in _RELEASE}
+            | {"sources": _links({"links": source_links(published["source_ids"], sources)})})
+
+
 def latest(report, cfg=None):
     """Content of the latest edition, from the same display model as the PDF."""
     v = build_view(report, cfg)
     regime = v.get("regime") or {}
+    published = {r["id"]: r for r in (report.get("analytics") or {}).get("releases") or ()}
+    sources = {s["id"]: s for s in report["sources"]}
     return {
         "date": report["edition"]["date"], "asof": report["edition"]["asof"], "generated_at": report["generated_at"],
         "title": v["title_date"], "outcome": report["edition"]["production"]["mode"], "synthetic": report["synthetic"],
@@ -48,6 +60,7 @@ def latest(report, cfg=None):
         "key_event": _text(v.get("key_event"), "title", "when", "why", "watch"),
         "watchlist": [{k: w[k] for k in ("name", "direction", "move", "reason")} for w in v.get("watchlist") or ()],
         "highlights": [_text(item, "theme", "text", "category") for item in v.get("summary") or ()],
+        "releases": [_release(row, published[row["id"]], sources) for row in v.get("releases") or ()],
         "risks": [_risk(item) for item in v.get("scenarios") or ()],
         "agenda": [{k: row.get(k) for k in _AGENDA} for row in v.get("agenda_rows") or ()],
         "limits": list(v.get("limits") or ())}
