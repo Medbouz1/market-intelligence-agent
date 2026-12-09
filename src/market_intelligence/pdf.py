@@ -998,6 +998,8 @@ def draw_first_page(c, doc, view, fonts):
     c.setFillColor(NAVY)
     c.rect(0, ph - BANNER, pw, BANNER, stroke=0, fill=1)
     _draw(c, f, MARGIN, ph - 16 * mm, "MARKET INTELLIGENCE", f.bold, 23, colors.white, W - 40 * mm)
+    _draw(c, f, MARGIN + c.stringWidth("MARKET INTELLIGENCE", f.bold, 23) + 4 * mm, ph - 16 * mm, "Newsletter",
+          f.regular, 23, BANNER_TEXT, 50 * mm)
     _draw(c, f, MARGIN, ph - 23 * mm, view["title_date"] + " · heure de Paris", f.regular, 10.5, BANNER_TEXT,
           W - 45 * mm)
     # The timestamps own their line: never shortened, whatever the font or a collection across midnight.
