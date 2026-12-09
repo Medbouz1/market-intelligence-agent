@@ -216,6 +216,7 @@ class TestPdf(Base):
         c = RecordingCanvas()
         draw_first_page(c, doc, view, F)
         self.assertIn("MARKET INTELLIGENCE", c.texts)
+        self.assertIn("Newsletter", c.texts)
         self.assertIn("DONNÉES FICTIVES", c.texts)
         self.assertNotIn("MAQUETTE", c.texts)
         self.assertIn("Recherche web publique · aucune connexion IBKR · aucun ordre", c.texts)
