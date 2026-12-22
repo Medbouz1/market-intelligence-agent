@@ -8,15 +8,17 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
-from datetime import datetime, time
+from datetime import date, datetime, time, timedelta
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 from market_intelligence import control, service
 from market_intelligence import run as newsletter
 from market_intelligence.config import load_config
 from market_intelligence.equity import catalogue
 from market_intelligence.fmt import PARIS
+from market_intelligence.yahoo.client import Bar, Quote, YahooError
 
 FRIDAY = datetime(2030, 1, 11, 19, 0, tzinfo=PARIS)
 MONDAY = datetime(2030, 1, 14, 8, 0, tzinfo=PARIS)
@@ -28,6 +30,13 @@ QUOTES = ({"symbol": "EADSY", "quoteType": "EQUITY", "exchange": "PNK", "exchDis
           {"symbol": "AIR", "quoteType": "EQUITY", "exchange": "NYQ", "exchDisp": "NYSE", "shortname": "AAR Corp."})
 RATED = [{"ticker": "AIR.PA", "rating": "HOLD", "price_date": "2030-01-02", "confidence": "moyenne", "price": 150.0,
           "fair_central": 160.0}]
+
+
+def daily(bars, traded, read):
+    """What Yahoo gives of a Paris share: {day: close}, its last trade and the moment of reading."""
+    return Quote("AIR.PA", tuple(Bar(datetime.combine(day, time(0), PARIS), close, close, close, close)
+                                 for day, close in bars.items()),
+                 timezone="Europe/Paris", market_time=traded, retrieved_at=read)
 
 
 class Base(unittest.TestCase):
@@ -187,6 +196,62 @@ class CatalogueTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ISIN invalide"):
             catalogue.suggest("US88160R1015", [], search=lambda text: (), lookup=lambda text: ())
 
+    def test_funds_join_the_shares_on_request_and_a_ticker_counts_without_its_exchange(self):
+        found = catalogue.suggest("air", RATED, search=lambda text: QUOTES, lookup=lambda text: (),
+                                  kinds=("EQUITY", "ETF"))
+        self.assertEqual([(s["symbol"], s["type"]) for s in found],
+                         [("AIR", "EQUITY"), ("AIR.PA", "EQUITY"), ("AIRB", "ETF")])
+        rows = catalogue._rows(SimpleNamespace(empty=False, iterrows=lambda: [
+            ("CW8.PA", {"quoteType": "etf", "exchange": "PAR", "shortName": "Amundi MSCI World"}),
+            ("MC.PA", {"quoteType": "equity", "exchange": "PAR", "shortName": float("nan")})]))
+        self.assertEqual([(r["symbol"], r["quoteType"], r["exchDisp"]) for r in rows],
+                         [("CW8.PA", "ETF", "Paris"), ("MC.PA", "EQUITY", "Paris")])
+
+    def test_the_preview_gives_the_figures_of_the_day_and_null_for_the_others(self):
+        seen = catalogue.preview("AIR.PA", [], info=lambda symbol: {
+            "quoteType": "EQUITY", "regularMarketPreviousClose": 207.25, "dayHigh": 210.1, "dayLow": 206.95,
+            "volume": 177863, "fiftyTwoWeekHigh": 221.3, "trailingPE": "Infinity"})
+        self.assertEqual({key: seen[key] for key in catalogue.FIGURES},
+                         {"previous_close": 207.25, "day_high": 210.1, "day_low": 206.95, "volume": 177863,
+                          "year_high": 221.3, "year_low": None, "pe": None})
+
+    def test_a_history_keeps_the_last_finished_session_of_each_day_week_and_month(self):
+        bars = {date(2029, 12, 28): 0.0123456789, date(2029, 12, 31): 101.0, date(2030, 1, 2): 0.0,
+                date(2030, 1, 4): 1234567.8, date(2030, 1, 7): None, date(2030, 1, 10): 104.0, date(2030, 1, 11): 105.0}
+        noon = datetime(2030, 1, 11, 12, 0, tzinfo=PARIS)
+        read = lambda symbol: daily(bars, noon - timedelta(minutes=15), noon)
+        day = lambda y, m, d: (date(y, m, d) - date(1970, 1, 1)).days
+        found = catalogue.history("AIR.PA", load_config(), daily=read)
+        self.assertEqual((found["symbol"], found["source"]), ("AIR.PA", "Yahoo"))
+        self.assertEqual(found["quotidien"], {
+            "d": [day(2029, 12, 28), day(2029, 12, 31), day(2030, 1, 4), day(2030, 1, 10)],
+            "c": [0.0123457, 101.0, 1234570.0, 104.0]})                              # the session of the 11th is open
+        self.assertEqual(found["hebdo"], {"d": [day(2029, 12, 28), day(2030, 1, 4), day(2030, 1, 10)],
+                                          "c": [0.0123457, 1234570.0, 104.0]})
+        self.assertEqual(found["mensuel"], {"d": [day(2029, 12, 31), day(2030, 1, 10)], "c": [101.0, 104.0]})
+        evening = datetime(2030, 1, 11, 18, 0, tzinfo=PARIS)
+        closed = catalogue.history("AIR.PA", load_config(),
+                                   daily=lambda symbol: daily(bars, evening - timedelta(minutes=25), evening))
+        self.assertEqual(closed["quotidien"]["c"][-1], 105.0)
+
+    def test_a_long_history_stays_within_the_size_agreed_with_alpha_lab(self):
+        first = date(1900, 1, 1)
+        bars = {first + timedelta(days=n): 1.0 + n for n in range((date(2030, 1, 11) - first).days)}
+        found = catalogue.history("KO", load_config(), daily=lambda symbol: daily(bars, None, FRIDAY))
+        self.assertEqual([len(found[key]["d"]) for key in ("quotidien", "hebdo", "mensuel")], [320, 270, 1300])
+        for key in ("quotidien", "hebdo", "mensuel"):
+            days = found[key]["d"]
+            self.assertTrue(all(a < b for a, b in zip(days, days[1:])))
+            self.assertEqual(days[-1], (date(2030, 1, 10) - date(1970, 1, 1)).days)
+
+    def test_a_history_tells_an_unknown_symbol_from_a_failure_of_yahoo(self):
+        def read(symbol):
+            raise YahooError("aucune ligne", "not_found")
+        with self.assertRaises(LookupError):
+            catalogue.history("NOPE", load_config(), daily=read, info=lambda symbol: {})
+        with self.assertRaises(YahooError):
+            catalogue.history("AIR.PA", load_config(), daily=read, info=lambda symbol: {"quoteType": "EQUITY"})
+
     def test_the_preview_says_which_figures_yahoo_lacks(self):
         info = {"quoteType": "EQUITY", "longName": "Airbus SE", "currency": "EUR", "regularMarketPrice": 151.2,
                 "sector": "Industrials", "totalRevenue": 1, "ebitda": 1, "sharesOutstanding": 1, "beta": 1.1}
@@ -235,8 +300,8 @@ class ServiceTests(Base):
                                      headers={"Authorization": "Bearer " + self.key})
         with urllib.request.urlopen(req) as res:
             found = json.loads(res.read(), parse_constant=lambda text: self.fail("pas du JSON strict : " + text))
-        self.assertEqual(found["results"], [{"symbol": "MCP.XD", "name": "MCP.XD", "exchange": "DXE", "sector": None,
-                                             "last_rating": None}])
+        self.assertEqual(found["results"], [{"symbol": "MCP.XD", "name": "MCP.XD", "type": "EQUITY", "exchange": "DXE",
+                                             "sector": None, "last_rating": None}])
 
     def test_alpha_lab_commands_mi_through_the_local_service(self):
         self.assertEqual(self.call("GET", "/v1/status", key="faux")[0], 401)
@@ -246,6 +311,12 @@ class ServiceTests(Base):
         self.assertEqual([s["symbol"] for s in self.call("GET", "/v1/instruments?q=air")[1]["results"]],
                          ["AIR", "AIR.PA"])
         self.assertEqual(self.call("GET", "/v1/instruments/NOPE")[0], 404)
+        self.api.lookup_all = lambda text: ({"symbol": "CW8.PA", "quoteType": "ETF", "exchange": "PAR"},)
+        self.assertEqual([s["symbol"] for s in self.call("GET", "/v1/instruments?q=air&etf=1")[1]["results"]],
+                         ["AIR", "AIR.PA", "AIRB", "CW8.PA"])
+        self.api.daily = lambda symbol: daily({date(2030, 1, 10): 104.0}, None, FRIDAY)
+        code, curve = self.call("GET", "/v1/instruments/air.pa/history")
+        self.assertEqual((code, curve["symbol"], curve["mensuel"]["c"]), (200, "AIR.PA", [104.0]))
         self.assertEqual(self.call("GET", "/v1/instruments?q=US88160R1015")[0], 400)
         self.assertEqual(self.call("PUT", "/v1/settings", {"era_per_day": 99})[0], 400)
         code, saved = self.call("PUT", "/v1/settings", {"newsletter": {"enabled": False}})
