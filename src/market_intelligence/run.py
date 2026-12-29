@@ -2,7 +2,8 @@
 
 Works without any AI: the edition is then degraded, with its data, its calculations and the list of what is
 missing. In CLOUD mode the AI is a Claude session: the command writes its orders, stops with the outcome
-« waiting » (exit code 10) and is run again once the answers are there.
+« waiting » (exit code 10) and is run again once the answers are there. With an API model (``ai.connect``), the
+command does everything by itself, in one go.
 
 Idempotent: a finished edition is not made again, an interrupted one is resumed, a failed one is tried again
 in a new run folder; nothing is overwritten. No broker connection, no order.
@@ -19,8 +20,8 @@ from datetime import date, datetime, time
 from pathlib import Path
 
 from . import __version__, cli, control, history_series, interface, quant, schema_v4
+from .ai import connect, leads
 from .ai import edition as ai_edition
-from .ai import leads
 from .ai.engine import build_engine
 from .collect.bundle import load_bundle, save_bundle, validate_bundle
 from .collect.fetch import fetch
@@ -510,7 +511,7 @@ def main(argv=None):
     edition switched off, 10 waiting for the session."""
     args = _parser().parse_args(argv)
     try:
-        return _main(args, load_config(args.config))
+        return _main(args, connect.with_choice(load_config(args.config), args.root))
     except EditionLocked as exc:
         cli._say(["ARRÊT : " + str(exc)])
         return EXIT["locked"]
@@ -530,7 +531,7 @@ def _main(args, cfg):
     if edition_asof(day, args.cutoff) > now():
         cli._say(["ERREUR : l'heure d'arrêt de l'édition n'est pas encore passée."])
         return 2
-    outcome, lines, _ = run_edition(day, args.cutoff, cfg, folders_from(cfg, args.root, os.environ), os.environ,
+    outcome, lines, _ = run_edition(day, args.cutoff, cfg, folders_from(cfg, args.root, os.environ), connect.environment(),
                                     now=now, force=args.force, use_ai=not args.no_ai, wait=not args.no_wait)
     cli._say(lines + ["Issue de l'édition : " + {"complete": "complète", "degraded": "dégradée",
                                                  "failed": "échec", "waiting": "en attente de l'IA"}[outcome]])

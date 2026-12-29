@@ -1,0 +1,218 @@
+"""Choice of the AI: one command connects any API model, after one real answer; without a choice, Claude's session."""
+import json
+import unittest
+from dataclasses import replace
+from types import SimpleNamespace
+from unittest import mock
+
+from test_ai_support import NOW, TempCase, config, needs_jsonschema
+
+from market_intelligence import run
+from market_intelligence.ai import connect, providers
+from market_intelligence.ai.engine import build_engine
+from market_intelligence.ai.outputs import read_output
+from market_intelligence.ai.types import AIResult, AuthError, InvalidRequest, Usage
+from market_intelligence.equity import run as equity
+
+KEY = {"GEMINI_API_KEY": "cle-secrete-123"}
+CATALOGUE = {"gemini/gemini-x": {
+    "max_input_tokens": 1_000_000, "max_output_tokens": 65_536, "input_cost_per_token": 1.5e-06,
+    "output_cost_per_token": 7.5e-06, "cache_read_input_token_cost": 7.5e-08, "cache_creation_input_token_cost": None,
+    "input_cost_per_token_above_200k_tokens": 3e-06, "output_cost_per_token_above_200k_tokens": 1.1e-05},
+    "claude-x": {"max_input_tokens": 1_000_000, "max_output_tokens": 128_000, "input_cost_per_token": 2e-06,
+                 "output_cost_per_token": 1e-05}}
+ROUTER = {"data": [{"id": "maker/model:free", "context_length": 200_000, "top_provider": {"max_completion_tokens": None},
+                    "pricing": {"prompt": "0", "completion": "0"}}]}
+
+
+class Server:
+    """A fictitious service: ``accepts`` says which declared capabilities it takes; what it is asked is kept."""
+
+    def __init__(self, accepts=lambda caps: True, obeys=lambda caps: True, error=None):
+        self.accepts, self.obeys, self.error, self.asked = accepts, obeys, error, []
+
+    def create(self, name, table, env, **kw):
+        reason = providers.unusable_reason(name, table, env)
+        return (None, reason) if reason else (SimpleNamespace(run=lambda task, model, *, timeout_s: self.run(
+            name, table, task, model)), None)
+
+    def run(self, name, table, task, model):
+        caps = providers.capabilities_of(name, table, model)
+        self.asked.append((caps.structured_output, caps.json_mode, caps.effort))
+        if self.error:
+            raise self.error
+        if not self.accepts(caps):
+            raise InvalidRequest("400 : unsupported field")
+        keys = task.output_schema["properties"] if self.obeys(caps) else ("reponse",)
+        reading = read_output(json.dumps({key: "Paris est une ville." for key in keys}), task)
+        return AIResult("", name, model, task.name, task.version, reading.status, reading.output, Usage(10, 10), None, 5,
+                        reading.error)
+
+
+@needs_jsonschema
+class ConnectTest(TempCase):
+    def connect(self, *argv, server=None, env=KEY):
+        """(exit code, what is shown, the saved choice)."""
+        said, self.server = [], server or Server()
+
+        def get(url, **kw):
+            return SimpleNamespace(body=json.dumps(ROUTER if "openrouter.ai" in url else CATALOGUE).encode())
+        with mock.patch.object(connect.adapters, "create", self.server.create), mock.patch.dict(providers._SDK, clear=True):
+            code = connect.main([*argv, "--root", str(self.dir)], env=env, get=get, say=said.extend, now=lambda: NOW)
+        path = self.dir / "control" / "ai.json"
+        return code, "\n".join(said), json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+    def test_a_model_of_the_catalogue_is_connected_after_one_answer(self):
+        code, said, saved = self.connect("gemini:gemini-x")
+        self.assertEqual((code, saved["provider"], saved["model"], len(self.server.asked)), (0, "gemini", "gemini-x", 1))
+        caps = providers.capabilities_of("gemini", saved["table"], "gemini-x")
+        self.assertEqual((caps.max_context_tokens, caps.max_output_tokens), (1_000_000, 65_536))
+        prices = caps.prices_usd_per_mtok
+        self.assertEqual((prices.input, prices.output, prices.cache_read, prices.long_threshold, prices.long.output),
+                         (1.5, 7.5, 0.075, 200_000, 11.0))
+        self.assertTrue(caps.structured_output and caps.effort)
+        self.assertTrue(caps.json_mode)                           # what is left when the server refuses one of our schemas
+        self.assertIn("1,50 $", said)
+        self.assertNotIn("cle-secrete-123", said + json.dumps(saved))
+
+    def test_what_the_server_refuses_is_left_out(self):
+        _, _, saved = self.connect("gemini:gemini-x", server=Server(accepts=lambda caps: not caps.effort))
+        self.assertEqual((saved["table"]["capabilities"]["structured_output"], saved["table"]["capabilities"]["effort"]),
+                         (True, False))
+        _, _, saved = self.connect("gemini:gemini-x", server=Server(accepts=lambda caps: not caps.structured_output))
+        self.assertEqual((saved["table"]["capabilities"]["structured_output"], saved["table"]["capabilities"]["json_mode"]),
+                         (False, True))
+
+    def test_a_server_that_ignores_the_schema_receives_it_in_the_prompt(self):
+        _, _, saved = self.connect("gemini:gemini-x", server=Server(obeys=lambda caps: not caps.structured_output))
+        self.assertFalse(saved["table"]["capabilities"]["structured_output"])
+
+    def test_without_its_key_nothing_is_asked_nor_saved(self):
+        code, said, saved = self.connect("gemini:gemini-x", env={})
+        self.assertEqual((code, saved, self.server.asked), (1, None, []))
+        self.assertIn("GEMINI_API_KEY", said)
+
+    def test_a_refused_key_or_model_keeps_the_former_choice(self):
+        self.connect("gemini:gemini-x")
+        for error, words in ((AuthError("401 invalid"), "clé refusée"), (InvalidRequest("404 : no such model"), "404")):
+            code, said, saved = self.connect("anthropic:claude-x", server=Server(error=error), env={"ANTHROPIC_API_KEY": "k" * 9})
+            self.assertEqual((code, saved["provider"], len(self.server.asked)), (1, "gemini", 1))
+            self.assertIn(words, said)
+
+    def test_a_model_unknown_to_the_catalogue_needs_its_limits_and_its_price(self):
+        code, said, saved = self.connect("gemini:tout-neuf")
+        self.assertEqual((code, saved), (1, None))
+        for option in ("--contexte", "--sortie", "--prix"):
+            self.assertIn(option, said)
+        code, _, saved = self.connect("gemini:tout-neuf", "--contexte", "200000", "--sortie", "32000", "--prix", "1", "4")
+        self.assertEqual((code, saved["table"]["capabilities"]["prices"]), (0, {"input": 1.0, "output": 4.0}))
+
+    def test_any_compatible_service_is_connected_by_its_address(self):
+        self.assertEqual(self.connect("maison:m1")[0], 1)
+        given = ("--adresse", "https://ia.example/v1", "--cle", "MAISON_KEY", "--contexte", "128000", "--sortie", "32000",
+                 "--prix", "0", "0")
+        code, _, saved = self.connect("maison:m1", *given, env={"MAISON_KEY": "abcdefgh"})
+        self.assertEqual((code, saved["table"]["base_url"], saved["table"]["api_key_env"], saved["table"]["adapter"]),
+                         (0, "https://ia.example/v1", "MAISON_KEY", "openai_compat"))
+
+    def test_openrouter_has_its_own_catalogue_and_its_free_models(self):
+        code, _, saved = self.connect("openrouter:maker/model:free", env={"OPENROUTER_API_KEY": "abcdefgh"})
+        self.assertEqual((code, saved["model"]), (0, "maker/model:free"))
+        self.assertEqual(saved["table"]["capabilities"]["max_output_tokens"], 200_000)
+
+    def test_a_price_above_the_daily_cap_is_said(self):
+        _, said, _ = self.connect("gemini:gemini-x", "--prix", "15", "75")
+        self.assertIn("--plafond", said)
+        _, said, saved = self.connect("gemini:gemini-x", "--prix", "15", "75", "--plafond", "20")
+        self.assertNotIn("--plafond", said)
+        self.assertEqual(saved["budget"]["day_usd"], 20.0)
+
+    def test_a_small_model_is_told_what_it_leaves_out(self):
+        _, said, _ = self.connect("gemini:gemini-x", "--sortie", "8000")
+        self.assertIn("write_risks", said)
+
+    def test_session_goes_back_to_claude(self):
+        self.connect("gemini:gemini-x")
+        code, said, saved = self.connect("session")
+        self.assertEqual((code, saved), (0, None))
+        self.assertIn("Claude", said)
+
+    def test_without_argument_the_choice_and_the_known_services_are_shown(self):
+        self.connect("gemini:gemini-x")
+        code, said, _ = self.connect()
+        self.assertEqual(code, 0)
+        self.assertIn("gemini:gemini-x", said)
+        self.assertIn("MISTRAL_API_KEY : absente", said)
+        self.assertNotIn("cle-secrete-123", said)
+
+
+class ChoiceTest(TempCase):
+    def save(self):
+        table = config()["ai"]["providers"]["gemini"] | {"capabilities": {
+            "structured_output": True, "json_mode": False, "effort": True, "max_context_tokens": 1_000_000,
+            "max_output_tokens": 65_536, "prices": {"input": 1.0, "output": 2.0}}}
+        (self.dir / "control").mkdir()
+        (self.dir / "control" / "ai.json").write_text(json.dumps({
+            "provider": "gemini", "model": "gemini-x", "table": table, "budget": {"day_usd": 4.0}}), encoding="utf-8")
+
+    def choose(self):
+        self.save()
+        return connect.with_choice(config({"ai": {"enabled": False, "providers": {"session": {"enabled": True}}}}), self.dir)
+
+    def test_without_a_choice_nothing_changes(self):
+        cfg = config()
+        self.assertIs(connect.with_choice(cfg, self.dir), cfg)
+        self.assertEqual(list(self.dir.iterdir()), [])
+
+    def test_the_chosen_model_answers_every_task_and_nobody_waits_for_a_session(self):
+        cfg = self.choose()["ai"]
+        self.assertTrue(cfg["enabled"])
+        self.assertEqual([name for name, table in cfg["providers"].items() if table.get("enabled")], ["gemini"])
+        self.assertEqual({tuple(route["candidates"]) for route in cfg["routes"].values()}, {("gemini:gemini-x",)})
+        self.assertEqual((cfg["budget"]["day_usd"], cfg["budget"]["month_usd"]), (4.0, 40.0))
+        self.assertEqual((cfg["timeout_s"], cfg["max_retries"]), (600, 1))
+
+    def test_the_statistics_still_wait_for_an_evaluation(self):
+        self.assertFalse(self.choose()["ai"]["routes"]["extract_releases"]["allow_unevaluated"])
+
+    @needs_jsonschema
+    def test_the_engine_finds_the_agent_and_the_writing_available(self):
+        cfg = self.choose()
+        with mock.patch("market_intelligence.ai.engine.adapters.create", side_effect=lambda name, table, *a, **kw: (
+                SimpleNamespace(capabilities=lambda model: providers.capabilities_of(name, table, model)), None)
+                if table.get("enabled") else (None, "éteint")):
+            engine = build_engine(cfg, KEY, journal_dir=self.dir / "ai_calls", now=NOW)
+        self.assertEqual([engine.available(task) for task in ("research_press", "plan_research", "read_pages", "write_edition")],
+                         [False, True, True, True])
+
+
+    def test_the_newsletter_and_the_studies_use_the_chosen_model(self):
+        self.save()
+        seen = []
+
+        def edition(day, cutoff, cfg, folders, env, **kw):
+            seen.append((cfg, env))
+            return "complete", [], None
+
+        def study(ticker, asof, cfg, folders, **kw):
+            seen.append((cfg, kw["env"]))
+            return SimpleNamespace(run=lambda force: "complete", lines=[])
+        with mock.patch.object(run, "run_edition", edition), mock.patch.object(equity, "Study", study), \
+                mock.patch.object(connect, "_account_variables", return_value={"GEMINI_API_KEY": "nouvelle"}), \
+                mock.patch("market_intelligence.cli._say"):
+            codes = [run.main(["--root", str(self.dir), "--date", "2026-12-01"]), equity.main(["--root", str(self.dir), "--ticker", "X"])]
+        self.assertEqual(codes, [0, 0])
+        self.assertEqual([(cfg["ai"]["routes"]["write_edition"]["candidates"], env["GEMINI_API_KEY"]) for cfg, env in seen],
+                         [(["gemini:gemini-x"], "nouvelle")] * 2)
+
+
+class EnvironmentTest(unittest.TestCase):
+    def test_a_key_saved_in_the_windows_account_is_found_without_a_restart(self):
+        with mock.patch.object(connect, "_account_variables", return_value={"MISTRAL_API_KEY": "nouvelle", "PATH": "x"}), \
+                mock.patch.dict(connect.os.environ, {"PATH": "y"}, clear=True):
+            env = connect.environment()
+        self.assertEqual((env["MISTRAL_API_KEY"], env["PATH"]), ("nouvelle", "y"))
+
+
+if __name__ == "__main__":
+    unittest.main()

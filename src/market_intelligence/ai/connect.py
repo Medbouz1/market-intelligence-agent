@@ -1,0 +1,278 @@
+"""Which AI answers: the Claude session of the subscription (the default), or any API model, chosen by one command.
+
+    python -m market_intelligence.ai.connect mistral:mistral-large-latest    connects a model of a known service
+    python -m market_intelligence.ai.connect session                         goes back to the Claude session
+    python -m market_intelligence.ai.connect                                 shows the choice and the known services
+
+The key is read in the environment and never written nor shown; the limits and the prices come from a public catalogue,
+or from the options. A model is saved only after it answered one very small question, in the first form of request that
+its server accepts. The choice is ``control/ai.json``, on this computer; ``with_choice`` applies it to the configuration.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from .. import cli, control
+from ..collect.fetch import FetchError, fetch
+from ..config import deep_merge, load_config
+from ..fmt import PARIS, number
+from ..runstate import read_json, write_json
+from . import providers as adapters
+from .costs import MTOK
+from .taskdefs import TASKS, load_task
+from .types import AITask, AuthError, InvalidRequest, ProviderError, RateLimited
+
+FILE = "ai.json"
+TIMEOUT_S = 600                        # an edition is written in one answer of several minutes
+EDITION_TOKENS = (400_000, 65_000)     # prompt and answer tokens of one edition, for the cost shown
+CATALOGUE = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+OPENROUTER = "https://openrouter.ai/api/v1/models"
+# Requests tried in order. A server that ignores a schema fails the first one: its answer has the wrong keys.
+FORMS = [{"structured_output": schema, "json_mode": plain, "effort": effort}
+         for schema, plain in ((True, False), (False, True), (False, False)) for effort in (True, False)]
+QUESTION = AITask(
+    name="connection", version="1", system="Tu réponds en français, dans le format demandé.", context=(),
+    instruction="Présente la ville de Paris.", max_output_tokens=4000, effort="low", data_class="public",
+    output_schema={"type": "object", "additionalProperties": False, "required": ["resume_court", "fleuve_principal"],
+                   "properties": {"resume_court": {"type": "string"}, "fleuve_principal": {"type": "string"}}})
+
+
+class NotConnected(Exception):
+    """The model cannot be used as asked; the message says why, in French."""
+
+
+# --- the choice --------------------------------------------------------------------------------------------------
+
+def _file(root):
+    return Path(root) / control.FOLDER / FILE
+
+
+def chosen(root):
+    """The saved choice, or None: the Claude session."""
+    return read_json(_file(root)) if _file(root).is_file() else None
+
+
+def with_choice(cfg, root):
+    """The configuration where the chosen model answers every task: no session is awaited, a run always ends."""
+    choice = chosen(root)
+    if choice is None:
+        return cfg
+    providers = {name: {"enabled": False} for name in cfg["ai"]["providers"]}
+    routes = {task: {"candidates": [choice["provider"] + ":" + choice["model"]]} for task in cfg["ai"]["routes"]}
+    return deep_merge(cfg, {"ai": {
+        "enabled": True, "timeout_s": TIMEOUT_S, "max_retries": 1, "budget": choice["budget"], "routes": routes,
+        "providers": providers | {choice["provider"]: choice["table"] | {"enabled": True}}}})
+
+
+def _account_variables():
+    """Variables saved in the Windows account; empty elsewhere."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+            values = [winreg.EnumValue(key, n) for n in range(winreg.QueryInfoKey(key)[1])]
+    except (ImportError, OSError):
+        return {}
+    return {name: value for name, value, kind in values if kind == winreg.REG_SZ}
+
+
+def environment():
+    """The variables of this process, completed by those of the Windows account: a key just saved there works at once,
+    even when the program that launched this one was started before."""
+    return _account_variables() | dict(os.environ)
+
+
+# --- limits and prices -------------------------------------------------------------------------------------------
+
+def _prices(entry):
+    """Dollars per million tokens of a catalogue entry, with the second card of the long prompts when it has one."""
+    def price(key):
+        return round(float(entry[key]) * MTOK, 6) if entry.get(key) is not None else None
+    card = {"input": price("input_cost_per_token"), "output": price("output_cost_per_token"),
+            "cache_read": price("cache_read_input_token_cost"), "cache_write": price("cache_creation_input_token_cost")}
+    steps = sorted(int(m[1]) for m in (re.fullmatch(r"input_cost_per_token_above_(\d+)k_tokens", key) for key in entry) if m)
+    if steps:
+        above = "_above_" + str(steps[0]) + "k_tokens"
+        card |= {"long_threshold": steps[0] * 1000, "long_input": price("input_cost_per_token" + above),
+                 "long_output": price("output_cost_per_token" + above) or card["output"],
+                 "long_cache_read": price("cache_read_input_token_cost" + above)}
+    return {key: value for key, value in card.items() if value is not None}
+
+
+def _from_openrouter(entry):
+    cost, top = entry["pricing"], entry.get("top_provider") or {}
+    return {"max_input_tokens": entry["context_length"],
+            "max_output_tokens": top.get("max_completion_tokens") or entry["context_length"],
+            "input_cost_per_token": cost["prompt"], "output_cost_per_token": cost["completion"],
+            "cache_read_input_token_cost": cost.get("input_cache_read"),
+            "cache_creation_input_token_cost": cost.get("input_cache_write")}
+
+
+def published(name, model, get=fetch):
+    """Limits and prices that a public catalogue gives for a model; empty when it is unknown or out of reach."""
+    try:
+        url = OPENROUTER if name == "openrouter" else CATALOGUE
+        data = json.loads(get(url, allowed_hosts=[url.split("/")[2]], max_bytes=40_000_000).body)
+        if name == "openrouter":
+            entry = next((_from_openrouter(item) for item in data["data"] if item["id"] == model), {})
+        else:
+            entry = data.get(name + "/" + model) or data.get(model) or {}
+        prices = _prices(entry)
+    except (FetchError, ValueError, KeyError, TypeError):
+        return {}
+    found = {"max_context_tokens": entry.get("max_input_tokens"), "max_output_tokens": entry.get("max_output_tokens"),
+             "prices": prices if {"input", "output"} <= set(prices) else None}
+    return {key: int(value) if key != "prices" else value for key, value in found.items() if value}
+
+
+# --- connection --------------------------------------------------------------------------------------------------
+
+def _table(cfg, name, args):
+    """Provider table of a known service, or of any compatible service given by its address."""
+    table = dict(cfg["ai"]["providers"].get(name) or {})
+    if not table and not args.adresse:
+        raise NotConnected("service inconnu : " + name + ". Donner son adresse : --adresse https://…/v1 (et --cle "
+                           "VARIABLE s'il demande une clé)")
+    table = table or {"adapter": "openai_compat", "max_tokens_param": "max_tokens", "data_classes": ["public"]}
+    given = {"base_url": args.adresse, "api_key_env": args.cle}
+    return table | {key: value for key, value in given.items() if value} | {"enabled": True}
+
+
+def _limits(name, model, table, args, get):
+    """Declared capabilities: the options first, then the configuration, then the catalogue."""
+    given = {"max_context_tokens": args.contexte, "max_output_tokens": args.sortie,
+             "prices": dict(zip(("input", "output"), args.prix)) if args.prix else None}
+    known = (table.get("capabilities") or {}) | {key: value for key, value in given.items() if value}
+    wanted = {"max_context_tokens": "--contexte JETONS", "max_output_tokens": "--sortie JETONS",
+              "prices": "--prix ENTRÉE SORTIE (dollars par million de jetons ; 0 0 si gratuit)"}
+    if any(key not in known for key in wanted if not (key == "prices" and known.get("free"))):
+        known = published(name, model, get) | known
+    missing = [option for key, option in wanted.items() if key not in known and not (key == "prices" and known.get("free"))]
+    if missing:
+        raise NotConnected("modèle absent du catalogue public. Ajouter ce que publie le fournisseur : " + ", ".join(missing))
+    return known
+
+
+def _answer(name, model, table, env):
+    """(accepted form of request, latency in ms) of the first answer that respects its schema."""
+    last = "aucune réponse conforme"
+    for form in FORMS:
+        tried = table | {"capabilities": table["capabilities"] | form}
+        provider, reason = adapters.create(name, tried, env)
+        if provider is None:
+            raise NotConnected(reason)
+        try:
+            result = provider.run(QUESTION, model, timeout_s=120)
+        except InvalidRequest as exc:
+            last = str(exc)
+            if last.startswith("404"):
+                raise NotConnected("modèle ou adresse inconnus du service : " + last) from exc
+            continue
+        except AuthError as exc:
+            raise NotConnected("clé refusée ou compte sans crédit : " + str(exc)) from exc
+        except RateLimited as exc:
+            raise NotConnected("limite d'utilisation atteinte chez le fournisseur : " + str(exc)) from exc
+        except ProviderError as exc:
+            raise NotConnected("service injoignable : " + str(exc)) from exc
+        if result.status == "ok":
+            return form, result.latency_ms
+        last = result.error or last
+    raise NotConnected("le modèle ne rend pas la réponse demandée : " + last)
+
+
+def _edition_cost(caps):
+    prices = caps.prices_usd_per_mtok
+    return 0.0 if caps.free or prices is None else (EDITION_TOKENS[0] * prices.input + EDITION_TOKENS[1] * prices.output) / MTOK
+
+
+def _summary(name, model, table, caps, budget, latency):
+    prices, cost = caps.prices_usd_per_mtok, budget["expected_edition_usd"]
+    form = "schéma imposé" if caps.structured_output else "format JSON" if caps.json_mode else "consigne écrite"
+    lines = ["BRANCHÉ : " + name + ":" + model + " répond pour la newsletter, les études et les questions.",
+             "Essai : réponse conforme en " + number(latency / 1000, 1) + " s (" + form + (", effort réglé)." if caps.effort else ")."),
+             "Limites : " + number(caps.max_context_tokens, 0) + " jetons de contexte, " + number(caps.max_output_tokens, 0)
+             + " en sortie.",
+             "Prix : gratuit." if caps.free or prices is None or not prices.output else
+             "Prix : " + number(prices.input, 2) + " $ par million de jetons en entrée, " + number(prices.output, 2)
+             + " $ en sortie, soit environ " + number(cost, 2) + " $ par édition."]
+    too_long = [task for task in TASKS if task != "research_press" and load_task(task).max_output_tokens > caps.max_output_tokens]
+    if too_long:
+        lines.append("ATTENTION : la sortie de ce modèle est trop courte pour : " + ", ".join(too_long) + ".")
+    if cost > budget["day_usd"]:
+        lines.append("ATTENTION : une édition coûterait plus que le plafond du jour (" + number(budget["day_usd"], 2)
+                     + " $) et s'arrêterait en route. Le relever avec --plafond DOLLARS.")
+    return lines + ["Retour à la session Claude : python -m market_intelligence.ai.connect session"]
+
+
+def _connect(cfg, args, env, get, now):
+    name, _, model = args.choix.partition(":")
+    if not model:
+        raise NotConnected("attendu : service:modèle, par exemple mistral:mistral-large-latest, ou « session »")
+    table = _table(cfg, name, args)
+    reason = adapters.unusable_reason(name, table, env)
+    if reason:
+        raise NotConnected(reason)
+    table["capabilities"] = _limits(name, model, table, args, get)
+    form, latency = _answer(name, model, table, env)
+    table["capabilities"] |= form | {"json_mode": form["structured_output"] or form["json_mode"]}      # left if a schema is refused
+    caps = adapters.capabilities_of(name, table, model)
+    budget = {"day_usd": args.plafond or cfg["ai"]["budget"]["day_usd"], "expected_edition_usd": round(_edition_cost(caps), 2)}
+    control.folder(args.root)
+    write_json(_file(args.root), {"provider": name, "model": model, "table": table, "budget": budget,
+                                  "checked_at": now().isoformat(timespec="seconds")})
+    return _summary(name, model, table, caps, budget, latency)
+
+
+def _shown(cfg, root, env):
+    choice = chosen(root)
+    lines = ["IA actuelle : " + (choice["provider"] + ":" + choice["model"] + " (branchée le " + choice["checked_at"][:10] + ")"
+                                 if choice else "la session Claude de l'abonnement"), "Services connus :"]
+    for name, table in cfg["ai"]["providers"].items():
+        if table["adapter"] == "session":
+            continue
+        variable = table.get("api_key_env")
+        lines.append("  " + name + " : " + ("clé " + variable + " : " + ("présente" if (env.get(variable) or "").strip() else "absente")
+                                            if variable else "sans clé, " + table["base_url"]))
+    return lines + ["Brancher : python -m market_intelligence.ai.connect service:modèle"]
+
+
+def _parser():
+    parser = argparse.ArgumentParser(description="Choisir l'IA de la newsletter et des études : la session Claude, ou un modèle d'API.")
+    parser.add_argument("choix", nargs="?", help="service:modèle, ou « session » ; sans argument, montre le choix actuel")
+    parser.add_argument("--adresse", metavar="URL", help="adresse d'un service compatible OpenAI qui n'est pas connu")
+    parser.add_argument("--cle", metavar="VARIABLE", help="variable d'environnement qui contient la clé (jamais la clé)")
+    parser.add_argument("--prix", type=float, nargs=2, metavar=("ENTRÉE", "SORTIE"), help="dollars par million de jetons")
+    parser.add_argument("--contexte", type=int, metavar="JETONS", help="taille du contexte du modèle")
+    parser.add_argument("--sortie", type=int, metavar="JETONS", help="sortie maximale du modèle")
+    parser.add_argument("--plafond", type=float, metavar="DOLLARS", help="dépense maximale par jour")
+    parser.add_argument("--config", type=Path)
+    parser.add_argument("--root", type=Path, default=Path.cwd(), help="dossier des données (défaut : dossier courant)")
+    return parser
+
+
+def main(argv=None, *, env=None, get=fetch, say=cli._say, now=lambda: datetime.now(PARIS)):
+    """0 done, 1 not connected: the former choice is kept."""
+    args = _parser().parse_args(argv)
+    cfg, env = load_config(args.config), environment() if env is None else env
+    if args.choix is None:
+        say(_shown(cfg, args.root, env))
+        return 0
+    if args.choix == "session":
+        _file(args.root).unlink(missing_ok=True)
+        say(["BRANCHÉ : la session Claude de l'abonnement recherche et rédige."])
+        return 0
+    try:
+        say(_connect(cfg, args, env, get, now))
+    except (NotConnected, ValueError) as exc:
+        say(["NON BRANCHÉ : " + str(exc) + ".", "Le choix précédent est conservé."])
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

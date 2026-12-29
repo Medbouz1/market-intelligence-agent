@@ -251,7 +251,7 @@ class AnthropicTest(unittest.TestCase):
 @needs_jsonschema
 @unittest.skipUnless(HAS_OPENAI, "SDK openai absent")
 class OpenAICompatTest(unittest.TestCase):
-    def run_with(self, answer, table=None, key=None, status=200, headers=None, the_task=None):
+    def run_with(self, answer, table=None, key=None, status=200, headers=None, the_task=None, refuses=None):
         import httpx2
         import openai
         from market_intelligence.ai.providers.openai_compat import NO_KEY, OpenAICompatProvider
@@ -259,6 +259,8 @@ class OpenAICompatTest(unittest.TestCase):
 
         def handler(request):
             self.requests.append(request)
+            if refuses and refuses in request.content.decode():
+                return httpx2.Response(422, json={"error": {"message": "schema too deep"}})
             return httpx2.Response(status, json=answer, headers=headers or {})
 
         def factory(key_, base_url, timeout_s):
@@ -295,6 +297,16 @@ class OpenAICompatTest(unittest.TestCase):
         self.assertEqual(self.requests[0].headers["authorization"], "Bearer sk-test")
         self.run_with(self.completion(GOOD), table=LOCAL | {"capabilities": LOCAL["capabilities"] | {"json_mode": True}})
         self.assertEqual(json.loads(self.requests[0].content)["response_format"], {"type": "json_object"})
+
+    def test_a_refused_schema_is_sent_again_in_the_prompt(self):
+        caps = LOCAL["capabilities"] | {"structured_output": True}
+        result = self.run_with(self.completion(GOOD), table=LOCAL | {"capabilities": caps | {"json_mode": True}}, refuses="json_schema")
+        self.assertEqual(result.output, {"items": ["un", "deux"]})
+        body = json.loads(self.requests[1].content)
+        self.assertEqual((len(self.requests), body["response_format"]), (2, {"type": "json_object"}))
+        self.assertIn('"minItems": 2', body["messages"][0]["content"])
+        with self.assertRaises(InvalidRequest):                          # no JSON mode declared: nothing else to try
+            self.run_with(self.completion(GOOD), table=LOCAL | {"capabilities": caps}, refuses="json_schema")
 
     def test_truncation_refusal_and_statuses(self):
         self.assertIn("coupée", self.run_with(self.completion('{"items"', "length")).error)

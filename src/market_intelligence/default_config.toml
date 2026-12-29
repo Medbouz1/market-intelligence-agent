@@ -1765,6 +1765,69 @@ base_url = "https://api.openai.com/v1"
 max_tokens_param = "max_completion_tokens"
 data_classes = ["public"]
 
+# Autres services compatibles : l'adresse et le nom de la variable qui contient la clé, relevés le 29 décembre 2026 dans leur
+# documentation officielle. Les limites, les prix et la forme des requêtes sont trouvés au branchement, par un appel d'essai :
+# python -m market_intelligence.ai.connect service:modèle (docs/AI_PROVIDER_INTERFACE.md).
+[ai.providers.gemini]
+adapter = "openai_compat"
+enabled = false
+api_key_env = "GEMINI_API_KEY"
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+max_tokens_param = "max_tokens"
+data_classes = ["public"]
+
+[ai.providers.mistral]
+adapter = "openai_compat"
+enabled = false
+api_key_env = "MISTRAL_API_KEY"
+base_url = "https://api.mistral.ai/v1"
+max_tokens_param = "max_tokens"
+data_classes = ["public"]
+
+[ai.providers.deepseek]
+adapter = "openai_compat"
+enabled = false
+api_key_env = "DEEPSEEK_API_KEY"
+base_url = "https://api.deepseek.com"
+max_tokens_param = "max_tokens"
+data_classes = ["public"]
+
+[ai.providers.xai]
+adapter = "openai_compat"
+enabled = false
+api_key_env = "XAI_API_KEY"
+base_url = "https://api.grok.com/v1"
+data_classes = ["public"]
+
+[ai.providers.groq]
+adapter = "openai_compat"
+enabled = false
+api_key_env = "GROQ_API_KEY"
+base_url = "https://api.groq.com/openai/v1"
+data_classes = ["public"]
+
+[ai.providers.openrouter]
+adapter = "openai_compat"
+enabled = false
+api_key_env = "OPENROUTER_API_KEY"
+base_url = "https://openrouter.ai/api/v1"
+max_tokens_param = "max_tokens"
+data_classes = ["public"]
+
+# Modèle sur cet ordinateur. Le contexte est celui que le serveur accorde (Ollama : OLLAMA_CONTEXT_LENGTH) : une édition en
+# demande environ 90 000 jetons, à régler des deux côtés (--contexte au branchement).
+[ai.providers.ollama]
+adapter = "openai_compat"
+enabled = false
+base_url = "http://localhost:11434/v1/"
+max_tokens_param = "max_tokens"
+data_classes = ["public", "private"]
+
+[ai.providers.ollama.capabilities]
+max_context_tokens = 32768
+max_output_tokens = 16384
+free = true
+
 # Profil local de l'adaptateur compatible OpenAI (Ollama, vLLM, llama.cpp) : sans clé, coût nul.
 [ai.providers.local]
 adapter = "openai_compat"

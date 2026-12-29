@@ -13,6 +13,7 @@ from datetime import datetime, time, timedelta
 from pathlib import Path
 
 from .. import cli
+from ..ai import connect
 from ..collect.fetch import fetch
 from ..collect.store import RawStore
 from ..config import load_config
@@ -211,7 +212,7 @@ def main(argv=None):
     """0 finished, 1 failed, 2 bad arguments, 3 another run in progress, 10 waiting for the session."""
     argv = sys.argv[1:] if argv is None else argv
     args, cfg = _parser().parse_args(argv), None
-    cfg = load_config(args.config)
+    cfg = connect.with_choice(load_config(args.config), args.root)
     folders = folders_of(cfg, args.root, os.environ)
 
     def now():
@@ -228,7 +229,7 @@ def main(argv=None):
     asof = frozen.Folder(args.data).read_at.astimezone(PARIS) if args.data else asof
     again = [a for a in argv if a != "--force"] + ([] if args.asof else ["--asof", asof.date().isoformat()])
     item = Study(ticker, asof, cfg, folders, now=now, data=args.data, use_ai=not args.no_ai, wait=not args.no_wait,
-                 peers=[p.strip() for p in args.peers.split(",")] if args.peers else None, env=os.environ,
+                 peers=[p.strip() for p in args.peers.split(",")] if args.peers else None, env=connect.environment(),
                  resume_command="python -m market_intelligence.equity.run " + " ".join(again))
     try:
         with EditionLock(folders.runs):                 # one study at a time: ledger and raw store are shared
