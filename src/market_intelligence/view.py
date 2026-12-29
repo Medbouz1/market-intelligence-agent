@@ -656,7 +656,7 @@ def _comovements_part(report, analytics, cfg):
 def _readings(report, sources):
     block = report.get("cross_asset") if isinstance(report.get("cross_asset"), dict) else {}
     return [{"kind": r["kind"], "label": READING_LABELS[r["kind"]], "text": _t(r["text"]),
-             "comovement": r.get("comovement"), "alternatives": _texts(r.get("alternatives")),
+             "comovement": r.get("comovement"), "alternatives": [a.rstrip(".") for a in _texts(r.get("alternatives"))],
              "links": _links(r.get("source_ids"), sources)} for r in block.get("readings") or []]
 
 
@@ -740,8 +740,9 @@ def _learning(report, analytics, sources):
     if not ledger:
         return {"provided": False, "message": NO_LEDGER, "resolutions": resolutions}
     hypotheses = (ledger.get("hypotheses") or {}).get("message")
+    settled = {str(r["forecast_id"]).rpartition(":")[0] for r in resolutions}
     return {"provided": True, "message": None, "resolutions": resolutions,
-            "due": [_due(g) for g in ledger.get("due") or []],
+            "due": [_due(g) for g in ledger.get("due") or [] if g["group"] not in settled],
             "score_lines": _score_lines(ledger.get("score") or {}),
             "hypotheses_lines": [hypotheses] if hypotheses else []}
 
