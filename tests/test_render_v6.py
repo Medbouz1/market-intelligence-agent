@@ -359,7 +359,7 @@ class TestFirstRealEdition(unittest.TestCase):
         texts = " ".join(_texts(FinalBuilder(VIEW, F).ideas()))
         markdown = render_markdown(finished(DEMO_V6))
         for text in ("Trading ideas", "États-Unis · séance du 02/12 · 7 valeurs franchissent le seuil", "Société M (fictive)",
-                     "carnet de commandes en recul", "résultats le 03/12", "En cours.", "Bilan.", "aucune nouvelle idée",
+                     "carnet de commandes en recul", "résultats le 03/12", "En cours.", "Bilan, en écart avec la moyenne des valeurs.", "aucune nouvelle idée",
                      "ni conseil ni ordre"):
             self.assertIn(text, texts.replace("\u202f", " ").replace("\xa0", " "))
             self.assertIn(text, markdown.replace("\xa0", " "))

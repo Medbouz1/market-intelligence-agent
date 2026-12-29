@@ -320,6 +320,18 @@ class OpenAICompatTest(unittest.TestCase):
         with self.assertRaises(AuthError):
             self.run_with({"error": {"message": "m", "code": "insufficient_quota"}}, status=429)
 
+    def test_a_text_sent_in_parts_is_joined_without_the_thoughts(self):
+        parts = [{"type": "thinking", "thinking": [{"type": "text", "text": "voyons {"}]}, {"type": "text", "text": GOOD[:9]},
+                 {"type": "text", "text": GOOD[9:]}]
+        self.assertEqual(self.run_with(self.completion(parts)).output, {"items": ["un", "deux"]})
+
+    def test_tokens_not_reported_are_not_free(self):
+        def usage(**counts):
+            return self.run_with(self.completion(GOOD) | {"usage": counts}).usage
+        self.assertIsNone(usage(prompt_tokens=0, completion_tokens=0, total_tokens=0))
+        self.assertIsNone(usage(prompt_tokens=None, completion_tokens=None, total_tokens=None))
+        self.assertEqual(usage(prompt_tokens=100, completion_tokens=20, total_tokens=620).output_tokens, 520)     # thoughts
+
     def test_a_local_profile_needs_no_key_and_accepts_private_data(self):
         provider, reason = providers.create("local", LOCAL, {})
         self.assertIsNone(reason)

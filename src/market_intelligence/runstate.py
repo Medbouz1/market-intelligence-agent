@@ -11,6 +11,7 @@ import hashlib
 import json
 import math
 import os
+import time
 from pathlib import Path
 
 if os.name == "nt":
@@ -137,20 +138,24 @@ else:
 
 
 class EditionLock:
-    """Exclusive lock of a folder, held by the system on an open file: a killed process leaves none."""
+    """Exclusive lock of a folder, held by the system on an open file: a killed process leaves none.
+    ``wait``: until it is free, for a write of a few milliseconds."""
 
-    def __init__(self, folder):
-        self.path, self._handle = Path(folder) / LOCK, None
+    def __init__(self, folder, wait=False):
+        self.path, self.wait, self._handle = Path(folder) / LOCK, wait, None
 
     def __enter__(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._handle = self.path.open("ab")
-        try:
-            _lock(self._handle, True)
-        except OSError:
-            self._handle.close()
-            raise EditionLocked("une exécution est déjà en cours (" + self.path.name + ")") from None
-        return self
+        while True:
+            try:
+                _lock(self._handle, True)
+                return self
+            except OSError:
+                if not self.wait:
+                    self._handle.close()
+                    raise EditionLocked("une exécution est déjà en cours (" + self.path.name + ")") from None
+                time.sleep(0.005)
 
     def __exit__(self, *exc):
         _lock(self._handle, False)

@@ -84,7 +84,7 @@ class OpenAICompatProvider:
         if not response.choices:
             raise ProviderUnavailable("réponse sans contenu", usage=usage)
         choice = response.choices[0]
-        raw = choice.message.content or ""
+        raw = _text(choice.message.content)
         if getattr(choice.message, "refusal", None) or choice.finish_reason == "content_filter":
             raise Refused("refus du modèle (" + str(choice.finish_reason) + ")", usage=usage, raw=raw)
         cut = choice.finish_reason == "length"
@@ -95,15 +95,24 @@ class OpenAICompatProvider:
                         stop_reason=choice.finish_reason, block_errors=reading.block_errors)
 
 
+def _text(content):
+    """Text of a message; some servers send it in parts, with the thoughts of the model apart."""
+    if isinstance(content, list):
+        return "".join(part["text"] for part in content if part.get("type") == "text")
+    return content or ""
+
+
 def _usage(usage):
     """Tokens reported by the server; cached prompt tokens are read at the cache price, the rest in full.
     None when the server reports nothing: the budget then counts the whole estimate."""
-    if usage is None:
+    prompt = getattr(usage, "prompt_tokens", None) or 0
+    # Some servers count the thoughts in the total alone.
+    written = max(getattr(usage, "completion_tokens", None) or 0, (getattr(usage, "total_tokens", None) or 0) - prompt)
+    if not prompt or not written:
         return None
     details = getattr(usage, "prompt_tokens_details", None)
-    cached = min((getattr(details, "cached_tokens", None) or 0) if details else 0, usage.prompt_tokens or 0)
-    return Usage(input_tokens=(usage.prompt_tokens or 0) - cached, output_tokens=usage.completion_tokens or 0,
-                 cache_read_tokens=cached)
+    cached = min((getattr(details, "cached_tokens", None) or 0) if details else 0, prompt)
+    return Usage(input_tokens=prompt - cached, output_tokens=written, cache_read_tokens=cached)
 
 
 def _never_sent(exc):

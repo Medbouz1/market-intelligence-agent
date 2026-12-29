@@ -301,6 +301,10 @@ class Router:
         except ProviderError as exc:
             self._failed(exc, key, caps)
             raise
+        except Exception as exc:                          # an answer of a shape that the adapter does not know
+            failure = ProviderUnavailable("réponse illisible du service (" + type(exc).__name__ + ")", billed_unknown=True)
+            self._failed(failure, key, caps)
+            raise failure from exc
         self._breakers.pop(provider, None)
         self.call_ids.append(key["call_id"])
         reported = result.usage or Usage()

@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 
 from ..fmt import PARIS
+from ..runstate import EditionLock
 
 MAX_TEXT = 400
 _SCRUBBED = "[clé masquée]"
@@ -51,12 +52,12 @@ class CallJournal:
         record = {"type": kind, "at": now.isoformat(timespec="seconds"), "bundle_id": self.bundle_id}
         line = json.dumps(record | self._clean(fields), ensure_ascii=False, sort_keys=True)
         path = self._path(now)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        torn = path.exists() and path.stat().st_size > 0 and not path.read_bytes().endswith(b"\n")
-        with path.open("a", encoding="utf-8", newline="\n") as handle:
-            handle.write(("\n" if torn else "") + line + "\n")
-            handle.flush()
-            os.fsync(handle.fileno())
+        with EditionLock(self.root, wait=True):           # a study and an edition may write at once
+            torn = path.exists() and path.stat().st_size > 0 and not path.read_bytes().endswith(b"\n")
+            with path.open("a", encoding="utf-8", newline="\n") as handle:
+                handle.write(("\n" if torn else "") + line + "\n")
+                handle.flush()
+                os.fsync(handle.fileno())
 
     def _body(self, raw):
         body = self._scrub(raw).encode("utf-8")
@@ -106,8 +107,8 @@ class CallJournal:
         if not path.exists():
             return []
         out = []
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if not line.strip():
+        for number, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
+            if not line.strip(" \r\0"):                      # zeros: what a power cut leaves of a line
                 continue
             try:
                 out.append(json.loads(line))

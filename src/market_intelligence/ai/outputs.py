@@ -36,8 +36,8 @@ def _reject_constant(name):
 
 
 def _json_text(raw):
-    """The JSON object of an answer: code fences and text around the outermost braces set aside."""
-    text = _FENCE.sub("", (raw or "").strip())
+    """The JSON object of an answer: thoughts, code fences and text around the outermost braces set aside."""
+    text = _FENCE.sub("", (raw or "").rpartition("</think>")[2].strip())
     start, end = text.find("{"), text.rfind("}")
     return text[start:end + 1] if 0 <= start < end else text
 

@@ -1,6 +1,8 @@
 import json
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from threading import Barrier
 
 from test_ai_support import PARIS, Clock, TempCase
 
@@ -85,6 +87,25 @@ class CallJournalTest(JournalCase):
             handle.write('{"type": "call", "call_')
         self.call("c2", 0.02)
         self.assertEqual([r["call_id"] for r in self.journal.calls()], ["c1", "c2"])
+
+    def test_a_strange_separator_or_a_power_cut_does_not_stop_the_work(self):
+        self.journal.event("note", text="avant\u2028après\x85fin")
+        with (self.dir / "ai_calls" / "calls-2026-12.jsonl").open("ab") as handle:
+            handle.write(b"\0" * 40)                                     # what an empty battery leaves of a line
+        self.journal.event("note", text="suite")
+        self.assertEqual([r["text"] for r in self.journal.events("note")], ["avant\u2028après\x85fin", "suite"])
+
+    def test_a_study_and_an_edition_that_write_at_once_lose_nothing(self):
+        together = Barrier(6)
+
+        def write(_n):
+            journal = CallJournal(self.dir / "ai_calls", clock=self.clock)
+            together.wait()
+            for _ in range(15):
+                journal.event("note", text="x" * 300)
+        with ThreadPoolExecutor(6) as pool:
+            list(pool.map(write, range(6)))
+        self.assertEqual(len(self.journal.events("note")), 90)
 
     def test_a_damaged_journal_is_an_error_not_a_zero(self):
         self.call("c1", 0.01)
