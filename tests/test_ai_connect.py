@@ -120,12 +120,16 @@ class ConnectTest(TempCase):
         self.assertEqual((code, saved["model"]), (0, "maker/model:free"))
         self.assertEqual(saved["table"]["capabilities"]["max_output_tokens"], 200_000)
 
-    def test_a_price_above_the_daily_cap_is_said(self):
-        _, said, _ = self.connect("gemini:gemini-x", "--prix", "15", "75")
-        self.assertIn("--plafond", said)
+    def test_the_caps_are_shown_and_a_price_above_one_of_them_is_said(self):
+        _, said, saved = self.connect("gemini:gemini-x", "--prix", "2", "10")
+        self.assertIn("2,50 $ par jour et 40,00 $ par mois", said)
+        self.assertNotIn("--plafond", said)
+        self.assertEqual((saved["budget"]["day_usd"], saved["budget"]["month_usd"]), (2.5, 40.0))
+        for price in (("15", "75"), ("3.5", "17")):               # above the cap of the day, then of the month alone
+            self.assertIn("--plafond", self.connect("gemini:gemini-x", "--prix", *price)[1])
         _, said, saved = self.connect("gemini:gemini-x", "--prix", "15", "75", "--plafond", "20")
         self.assertNotIn("--plafond", said)
-        self.assertEqual(saved["budget"]["day_usd"], 20.0)
+        self.assertEqual((saved["budget"]["day_usd"], saved["budget"]["month_usd"]), (20.0, 420.0))
 
     def test_a_small_model_is_told_what_it_leaves_out(self):
         _, said, _ = self.connect("gemini:gemini-x", "--sortie", "8000")

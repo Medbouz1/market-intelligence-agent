@@ -1680,7 +1680,7 @@ day_usd = 2.50
 month_usd = 40.0
 critical_reserve = 0.40      # part du plafond journalier gardée pour les tâches critiques
 month_alert = 0.90           # alerte : part du plafond mensuel
-expected_edition_usd = 1.05  # prévision de la combinaison retenue (A), marge comprise
+expected_edition_usd = 1.05  # coût prévu d'une édition ; ai.connect le recalcule avec les prix du modèle branché
 edition_alert_ratio = 1.2    # alerte : dépense du mois au-dessus de 120 % de la prévision au prorata
 
 [ai.extraction]

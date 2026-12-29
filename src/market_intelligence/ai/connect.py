@@ -30,7 +30,8 @@ from .types import AITask, AuthError, InvalidRequest, ProviderError, RateLimited
 
 FILE = "ai.json"
 TIMEOUT_S = 600                        # an edition is written in one answer of several minutes
-EDITION_TOKENS = (400_000, 65_000)     # prompt and answer tokens of one edition, for the cost shown
+EDITION_TOKENS = (400_000, 50_000)     # prompt and answer tokens of one edition, measured on 29 December 2026: for the cost shown
+MONTH = 21                             # editions of a month
 CATALOGUE = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
 OPENROUTER = "https://openrouter.ai/api/v1/models"
 # Requests tried in order. A server that ignores a schema fails the first one: its answer has the wrong keys.
@@ -209,12 +210,15 @@ def _summary(name, model, table, caps, budget, latency):
              "Prix : gratuit." if caps.free or prices is None or not prices.output else
              "Prix : " + number(prices.input, 2) + " $ par million de jetons en entrée, " + number(prices.output, 2)
              + " $ en sortie, soit environ " + number(cost, 2) + " $ par édition."]
+    if cost:
+        lines.append("Plafonds : " + number(budget["day_usd"], 2) + " $ par jour et " + number(budget["month_usd"], 2)
+                     + " $ par mois, newsletter, études et questions ensemble.")
     too_long = [task for task in TASKS if task != "research_press" and load_task(task).max_output_tokens > caps.max_output_tokens]
     if too_long:
         lines.append("ATTENTION : la sortie de ce modèle est trop courte pour : " + ", ".join(too_long) + ".")
-    if cost > budget["day_usd"]:
-        lines.append("ATTENTION : une édition coûterait plus que le plafond du jour (" + number(budget["day_usd"], 2)
-                     + " $) et s'arrêterait en route. Le relever avec --plafond DOLLARS.")
+    if cost > budget["day_usd"] or MONTH * cost > budget["month_usd"]:
+        lines.append("ATTENTION : une édition par jour ouvré dépasserait un plafond et s'arrêterait en route. "
+                     "Les relever ensemble avec --plafond DOLLARS (par jour).")
     return lines + ["Retour à la session Claude : python -m market_intelligence.ai.connect session"]
 
 
@@ -230,7 +234,9 @@ def _connect(cfg, args, env, get, now):
     form, latency = _answer(name, model, table, env)
     table["capabilities"] |= form | {"json_mode": form["structured_output"] or form["json_mode"]}      # left if a schema is refused
     caps = adapters.capabilities_of(name, table, model)
-    budget = {"day_usd": args.plafond or cfg["ai"]["budget"]["day_usd"], "expected_edition_usd": round(_edition_cost(caps), 2)}
+    usual = cfg["ai"]["budget"]
+    budget = {"day_usd": args.plafond or usual["day_usd"], "month_usd": max(usual["month_usd"], MONTH * (args.plafond or 0)),
+              "expected_edition_usd": round(_edition_cost(caps), 2)}
     control.folder(args.root)
     write_json(_file(args.root), {"provider": name, "model": model, "table": table, "budget": budget,
                                   "checked_at": now().isoformat(timespec="seconds")})
