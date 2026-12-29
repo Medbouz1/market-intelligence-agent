@@ -306,7 +306,7 @@ class SessionTests(StudyCase):
             with only(refused()):
                 outcome, text = self.run_study(backup)
             self.assertEqual(outcome, "waiting", text)
-            self.assertIn("l'IA de secours n'a rien rendu", text)
+            self.assertIn("l'IA de secours n'a rien rendu : 401 clé refusée. Consigne", text)
             self.run_study(self.cfg)                                          # the session comes back to the same order
             self.answer(output)
         self.assertEqual(self.run_study(self.cfg)[0], "complete")

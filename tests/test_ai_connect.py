@@ -5,13 +5,14 @@ from dataclasses import replace
 from types import SimpleNamespace
 from unittest import mock
 
-from test_ai_support import NOW, TempCase, config, needs_jsonschema
+from test_ai_support import NOW, Model, TempCase, config, needs_jsonschema
 
 from market_intelligence import run
 from market_intelligence.ai import connect, providers
 from market_intelligence.ai.engine import build_engine
 from market_intelligence.ai.journal import CallJournal
 from market_intelligence.ai.outputs import read_output
+from market_intelligence.ai.taskdefs import load_task
 from market_intelligence.ai.types import AIResult, AuthError, InvalidRequest, ProviderUnavailable, Usage
 from market_intelligence.equity import run as equity
 
@@ -271,6 +272,18 @@ class ChoiceTest(TempCase):
             engine = build_engine(cfg, KEY, journal_dir=self.dir / "ai_calls", now=NOW)
         self.assertEqual([engine.available(task) for task in ("research_press", "plan_research", "read_pages", "write_edition")],
                          [False, True, True, True])
+
+    @needs_jsonschema
+    def test_the_cause_of_a_silence_is_kept_without_the_key(self):
+        cfg, model = self.choose(), Model({})
+        model.run = mock.Mock(side_effect=InvalidRequest("400 : cle-secrete-123 inconnue"))
+        with mock.patch("market_intelligence.ai.engine.adapters.create",
+                        side_effect=lambda name, table, *a, **kw: (model, None) if table.get("enabled") else (None, "éteint")):
+            engine = build_engine(cfg, KEY, journal_dir=self.dir / "ai_calls", now=NOW)
+        engine.run(load_task("plan_research").build(()))
+        self.assertFalse(engine.answered)
+        self.assertRegex(engine.trouble, "^400 : .+ inconnue$")
+        self.assertNotIn("cle-secrete-123", engine.trouble)
 
     def test_the_newsletter_and_the_studies_use_the_chosen_model(self):
         self.save()

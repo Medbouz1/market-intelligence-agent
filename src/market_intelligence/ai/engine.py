@@ -79,7 +79,8 @@ class AIEngine:
         self.conf = DEFAULTS | (cfg.get("ai") or {})
         self.router, self.journal, self.budget, self.clock = router, journal, budget, clock
         self.exchange_dir = exchange_dir
-        self._budget_alerts, self.answered = [], False                 # answered: at least one task got an answer, good or bad
+        self._budget_alerts = []
+        self.answered, self.trouble = False, "aucun modèle disponible"      # one task got an answer, good or bad; why the last one got none
 
     def available(self, name):
         """True when a candidate of the task's route can be tried."""
@@ -88,7 +89,10 @@ class AIEngine:
     def run(self, task, check=None):
         """``Outcome`` of a task built by its definition."""
         outcome = self.router.run(task, check)
-        self.answered = self.answered or outcome.reason not in (UNAVAILABLE, BUDGET)
+        if outcome.reason not in (UNAVAILABLE, BUDGET):
+            self.answered = True
+        elif outcome.tried:
+            self.trouble = self.journal.scrub(outcome.tried[-1][1])
         if outcome.pending:
             self.journal.event_once("pending", task=task.name, key=outcome.pending)
         self._budget_alerts += self.budget.new_alerts()

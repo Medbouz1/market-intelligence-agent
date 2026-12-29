@@ -12,7 +12,7 @@ Aucun secret dans ce dossier. L'exploitation quotidienne est décrite dans [docs
 ## Aujourd'hui : le mode CLOUD, sur le poste
 
 1. Installer le paquet ([README_FR](../README_FR.md)).
-2. Créer une tâche planifiée dans l'application Claude, les jours ouvrés, peu après 8 h (heure de Paris).
+2. Créer une tâche planifiée dans l'application Claude, les jours ouvrés à 7 h 50 (heure de Paris).
 3. Y copier la consigne de `tache_claude.md`. Remplacer les deux emplacements entre chevrons par les chemins du poste. Ne jamais publier ces chemins.
 
 La session lance la commande, lit les ordres, écrit ses réponses et relance. Elle n'écrit que dans le dossier `answers` de l'exécution.

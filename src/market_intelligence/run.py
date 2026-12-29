@@ -48,10 +48,10 @@ def cause(exc):
 
 
 class Waiting(Exception):
-    """The edition cannot go on: the AI session has orders to answer, or its backup gave nothing."""
+    """The edition cannot go on: the AI session has orders to answer, or its backup gave nothing (``trouble``)."""
 
-    def __init__(self, pending=()):
-        super().__init__("réponses attendues de la session : " + ", ".join(pending) if pending else "l'IA de secours n'a rien rendu")
+    def __init__(self, pending, trouble=None):
+        super().__init__("l'IA de secours n'a rien rendu : " + trouble if trouble else "réponses attendues de la session : " + ", ".join(pending))
 
 
 @dataclass(frozen=True)
@@ -140,8 +140,7 @@ class Edition:
     def expect(self, obtained):
         """A backup that gave nothing (key refused, no credit, service down) does not end the run: the session may still answer."""
         if self._engine and self.cfg["ai"].get("backup") and not obtained:
-            self.lines += self._engine.alerts
-            raise Waiting
+            raise Waiting([], self._engine.trouble)
 
     def set_aside(self, text):
         """Name a file of the past that cannot be read: it is left out, the edition goes on."""

@@ -60,7 +60,7 @@ class CallJournal:
                 os.fsync(handle.fileno())
 
     def _body(self, raw):
-        body = self._scrub(raw).encode("utf-8")
+        body = self.scrub(raw).encode("utf-8")
         return body, hashlib.sha256(body).hexdigest()
 
     def _archive(self, raw):
@@ -73,7 +73,7 @@ class CallJournal:
             path.write_bytes(body)
         return digest
 
-    def _scrub(self, text):
+    def scrub(self, text):
         for secret in self._secrets:
             text = text.replace(secret, _SCRUBBED)
         return text
@@ -84,7 +84,7 @@ class CallJournal:
         if isinstance(value, (list, tuple)):
             return [self._clean(item) for item in value]
         if isinstance(value, str):
-            text = self._scrub(value)
+            text = self.scrub(value)
             return text if len(text) <= MAX_TEXT else text[:MAX_TEXT - 1] + "…"
         return value
 

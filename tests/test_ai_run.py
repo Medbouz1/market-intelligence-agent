@@ -237,8 +237,7 @@ class SessionRunTest(TempCase):
             outcome, text = self.run_edition()
         self.cfg = session
         self.assertEqual(outcome, "waiting", text)
-        self.assertIn("l'IA de secours n'a rien rendu", text)
-        self.assertIn("401 clé refusée", text)
+        self.assertRegex(text, "l'IA de secours n'a rien rendu : (coupé pour cette exécution : )?401 clé refusée. Consigne")
 
     def test_a_backup_that_gives_nothing_leaves_the_edition_to_the_session(self):
         title = {"id": "L1", "title": "Les taux montent", "publisher": "Presse", "published_at": "2026-12-01T07:00:00+01:00",
