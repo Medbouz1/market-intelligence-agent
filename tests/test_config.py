@@ -34,7 +34,11 @@ EXTENDED = {
     "Silver": ("Argent", 2, "$/oz", "%", 0.30, "matieres_premieres", "price"),
     "Natural gas": ("Gaz naturel (Henry Hub)", 3, "$/MMBtu", "%", 0.50, "matieres_premieres", "price"),
     "Copper": ("Cuivre", 3, "$/lb", "%", 0.30, "matieres_premieres", "price"),
+    "TTF": ("Gaz européen (TTF)", 2, "€/MWh", "%", 0.50, "matieres_premieres", "price"),
+    "Aluminium": ("Aluminium", 0, "$/t", "%", 0.30, "matieres_premieres", "price"),
+    "Wheat": ("Blé (Chicago)", 2, "cts/boisseau", "%", 0.30, "matieres_premieres", "price"),
     "VIX": ("VIX", 2, "", "pts", 0.50, "volatilite", "vol"),
+    "MOVE": ("MOVE (volatilité des Treasuries)", 2, "", "pts", 2.0, "volatilite", "vol"),
     "US IG OAS": ("Crédit IG US (écart)", 0, "pb", "pb", 2, "credit", "spread"),
     "US HY OAS": ("Crédit HY US (écart)", 0, "pb", "pb", 5, "credit", "spread"),
 }

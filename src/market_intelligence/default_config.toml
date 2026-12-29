@@ -276,6 +276,39 @@ kind = "price"
 id = "HG"
 freshness_hours = 72
 
+[instruments.extended."TTF"]
+label = "Gaz européen (TTF)"
+decimals = 2
+unit = "€/MWh"
+change_unit = "%"
+threshold = 0.50
+asset_class = "matieres_premieres"
+kind = "price"
+id = "TTF"
+freshness_hours = 72
+
+[instruments.extended."Aluminium"]
+label = "Aluminium"
+decimals = 0
+unit = "$/t"
+change_unit = "%"
+threshold = 0.30
+asset_class = "matieres_premieres"
+kind = "price"
+id = "ALI"
+freshness_hours = 72
+
+[instruments.extended."Wheat"]
+label = "Blé (Chicago)"
+decimals = 2
+unit = "cts/boisseau"
+change_unit = "%"
+threshold = 0.30
+asset_class = "matieres_premieres"
+kind = "price"
+id = "ZW"
+freshness_hours = 72
+
 [instruments.extended."VIX"]
 label = "VIX"
 decimals = 2
@@ -285,6 +318,17 @@ threshold = 0.50
 asset_class = "volatilite"
 kind = "vol"
 id = "VIX"
+freshness_hours = 72
+
+[instruments.extended."MOVE"]
+label = "MOVE (volatilité des Treasuries)"
+decimals = 2
+unit = ""
+change_unit = "pts"
+threshold = 2.0
+asset_class = "volatilite"
+kind = "vol"
+id = "MOVE"
 freshness_hours = 72
 
 [instruments.extended."US IG OAS"]
@@ -471,7 +515,7 @@ required = ["US IG OAS", "US HY OAS"]
 yahoo = [
   "S&P 500", "Nasdaq 100", "CAC 40", "Euro Stoxx 50", "Gold", "Brent", "WTI",
   "Dow Jones", "Russell 2000", "DAX", "Nikkei 225", "Hang Seng", "CSI 300", "Kospi",
-  "DXY", "USD/JPY", "GBP/USD", "Silver", "Natural gas", "Copper", "VIX",
+  "DXY", "USD/JPY", "GBP/USD", "Silver", "Natural gas", "Copper", "TTF", "Aluminium", "Wheat", "VIX", "MOVE",
   "HYG", "LQD", "ES=F", "NQ=F", "RTY=F", "BTC-USD",
 ]
 
@@ -1099,11 +1143,11 @@ instruments = ["EUR/USD", "DXY", "USD/JPY", "GBP/USD"]
 
 [[quant.horizons.groups]]
 name = "Matières premières"
-instruments = ["Gold", "Silver", "Brent", "WTI", "Natural gas", "Copper"]
+instruments = ["Gold", "Silver", "Brent", "WTI", "Natural gas", "TTF", "Copper", "Aluminium", "Wheat"]
 
 [[quant.horizons.groups]]
 name = "Volatilité"
-instruments = ["VIX"]
+instruments = ["VIX", "MOVE"]
 
 [[quant.horizons.groups]]
 name = "Crédit"
@@ -1323,6 +1367,9 @@ crypto = {tz = "UTC", close = "23:59", delay_minutes = 0}
 # la clôture officielle. L'instrument reste « non collecté » tant que l'historique manque.
 "CSI 300" = {ticker = "000300.SS", kind = "index", session = "shanghai", currency = "CNY", name = "^CSI 300 Index$", range = [500, 50000], optional = true}
 "VIX" = {ticker = "^VIX", kind = "index", session = "vix", currency = "USD", name = "^CBOE Volatility Index$", range = [5, 200], max_move = 120}
+# Constaté le 29/12/2026 : Yahoo affiche ici le nom d'un autre titre ; ses clôtures sont bien celles de l'indice ICE BofA
+# MOVE (82,73 le 24/12 dans deux autres sources).
+"MOVE" = {ticker = "^MOVE", kind = "index", session = "us", currency = "USD", name = "MOVE|^Northern Trust iBoxx 5-Year", range = [20, 300], max_move = 60, optional = true}
 "EUR/USD" = {ticker = "EURUSD=X", kind = "fx", session = "fx", currency = "USD", name = "^EUR/USD$", range = [0.5, 2.5]}
 "GBP/USD" = {ticker = "GBPUSD=X", kind = "fx", session = "fx", currency = "USD", name = "^GBP/USD$", range = [0.5, 3]}
 "USD/JPY" = {ticker = "JPY=X", kind = "fx", session = "fx", currency = "JPY", name = "^USD/JPY$", range = [50, 500]}
@@ -1331,6 +1378,9 @@ crypto = {tz = "UTC", close = "23:59", delay_minutes = 0}
 "Silver" = {ticker = "SI=F", kind = "future", session = "globex", currency = "USD", name = "^Silver ", range = [3, 600]}
 "Copper" = {ticker = "HG=F", kind = "future", session = "globex", currency = "USD", name = "^Copper ", range = [0.5, 30], max_move = 15}
 "Natural gas" = {ticker = "NG=F", kind = "future", session = "globex", currency = "USD", name = "^Natural Gas ", range = [0.3, 60], max_move = 40}
+"TTF" = {ticker = "TTF=F", kind = "future", session = "globex", currency = "EUR", name = "^Dutch TTF Natural Gas", range = [3, 500], max_move = 40, optional = true}
+"Aluminium" = {ticker = "ALI=F", kind = "future", session = "globex", currency = "USD", name = "^Aluminum Futures", range = [800, 9000], max_move = 15, optional = true}
+"Wheat" = {ticker = "ZW=F", kind = "future", session = "globex", currency = "USX", name = "Wheat Futures", range = [150, 3000], max_move = 15, optional = true}
 # Brent : contrat « Last Day Financial » du NYMEX (BZ), réglé sur l'indice de l'ICE ; ce n'est pas le contrat de l'ICE.
 "Brent" = {ticker = "BZ=F", kind = "future", session = "globex", currency = "USD", name = "^Brent Crude Oil", range = [5, 500], roll = {root = "BZ", suffix = ".NYM", days = 2}}
 "WTI" = {ticker = "CL=F", kind = "future", session = "globex", currency = "USD", name = "^Crude Oil ", range = [1, 500], roll = {root = "CL", suffix = ".NYM", days = 2}}
