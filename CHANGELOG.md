@@ -26,6 +26,8 @@ Ce journal suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1
 ### Corrigé
 
 - Les anticipations échues les plus anciennes n'étaient plus proposées à la recherche : les trois plus anciennes y sont toujours.
+- Contrôle des chiffres : « $24B », « 25bps », « $1.8 trillion », « Dec. 8-9 », « 2e trimestre » et « FY27 » n'étaient pas lus dans les extraits. Des faits prouvés étaient refusés, dont des hausses de taux de 25 pb.
+- PDF : neuf pages pleines plutôt qu'une dixième presque vide.
 - Point en double après les explications d'une hypothèse ; anticipations comptées « à résoudre » alors que l'édition les résout ; « 1 jours ouvrés ».
 
 ## Non publié : schémas 0.4 à 0.6, moteur autonome (branche feat/moteur-autonome), 2026-12-02

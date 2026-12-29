@@ -48,6 +48,8 @@ Un prix de 2 $ en entrée et 10 $ en sortie donne 1,26 $ par édition. Avec ces 
 | 4 / 20 | 2,60 $ | 55 $ |
 | session Claude, ou modèle local | 0 $ d'API | 0 $ d'API |
 
+Une étude, le même jour et avec le même modèle : de 0,49 $ (Schneider Electric, 134 000 et 23 000 jetons, 2 min 51) à 1,27 $ (Micron, 304 000 et 66 000 jetons, 7 min 30, trois documents de la SEC lus).
+
 - La lecture des pages pèse la moitié : le dossier est renvoyé à chaque groupe de pages. Un fournisseur qui garde le début des requêtes en mémoire coûte moins cher que ce tableau.
 - Le prix ne dit rien de la qualité. Les tableaux et les calculs ne changent pas d'un modèle à l'autre ; les causes trouvées et les textes, si.
 
