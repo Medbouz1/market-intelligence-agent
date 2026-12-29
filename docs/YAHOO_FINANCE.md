@@ -58,7 +58,7 @@ Clés ajoutées : observation `reference` (clôture précédente du même titre 
 
 | Contrôle | Effet |
 |---|---|
-| Nom court ou long, devise, fuseau inattendus (symbole réattribué) | titre rejeté. Le nom attendu de `^MOVE` est celui, erroné, que Yahoo lui donne : s'il change, la valeur est écartée |
+| Nom court ou long, devise, fuseau inattendus (symbole réattribué) | titre rejeté. Le nom attendu de `^MOVE` est celui, erroné, que Yahoo lui donne : s'il change sans contenir « MOVE », la valeur est écartée |
 | Niveau hors de l'intervalle plausible (`range`), clôtures hors de l'intervalle du jour (plus de 10 %) | titre rejeté |
 | Prix nul ou absent, date en double | ligne écartée, note |
 | Variation quotidienne au-delà de `max_move` | gardée, signalée, recoupée avec `cross` |

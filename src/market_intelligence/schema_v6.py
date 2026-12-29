@@ -235,6 +235,7 @@ def _ideas(block, where):
         _figures(group.get("record"), ("since", "until", "cases", "gain", "won_pct", "worst"), path + ".record")
         if group.get("closed") is not None:
             _figures(group["closed"], ("n", "mean", "won_pct", "worst"), path + ".closed")
+            _numbers(group["closed"], ("unmeasured",), path + ".closed")
         for inner, row in _objects(group.get("new"), path + ".new"):
             _texts(row, ("ticker",), inner)
             _figures(row, ("change_1d", "fall", "reference", "before", "invalid"), inner)
@@ -243,7 +244,8 @@ def _ideas(block, where):
         for day, item in _objects(group.get("open"), path + ".open"):
             for inner, row in _objects(item.get("rows"), day + ".rows"):
                 _texts(row, ("ticker",), inner)
-                _figures(row, ("change", "relative"), inner)
+                if row.get("change", 0) is not None:                      # null across a suspicious change
+                    _figures(row, ("change", "relative"), inner)
 
 
 def _volatility(block, where):

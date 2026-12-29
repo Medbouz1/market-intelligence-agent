@@ -93,8 +93,8 @@ Les chiffres décrivent des mesures passées. Ils ne prévoient rien et ne recom
 
 ## 8 bis. Trading ideas (`ideas`)
 
-- **Définition.** Membres d'un univers (États-Unis, Europe) qui ont perdu 10 % ou plus en 5 séances, pour la première fois et le même jour que deux autres au moins ; les cinq au volume relatif le plus faible.
-- **Suivi.** De la clôture qui suit le signal à 20 séances, contre la moyenne des membres. Recalculé à chaque édition sur tout le panneau, donc sans registre à tenir.
+- **Définition.** Membres d'un univers (États-Unis, Europe) qui ont perdu 10 % ou plus en 5 séances, pour la première fois et le même jour que deux autres sociétés au moins ; les cinq au volume relatif le plus faible.
+- **Suivi.** De la clôture qui suit le signal à 20 séances, contre la moyenne des membres. Recalculé à chaque édition sur tout le panneau : une correction des cours ou de la liste des membres modifie aussi le passé.
 - **Échantillon.** 80 % des membres, une place fermée ne comptant pas comme un manque.
 - **Mesure, limites, règles rejetées.** [TRADING_IDEAS.md](TRADING_IDEAS.md).
 - **Ce que cela ne dit pas.** Ce que fera une valeur donnée : à peine plus d'un cas sur deux gagne.

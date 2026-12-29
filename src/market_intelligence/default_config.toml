@@ -1395,7 +1395,7 @@ crypto = {tz = "UTC", close = "23:59", delay_minutes = 0}
 "VIX" = {ticker = "^VIX", kind = "index", session = "vix", currency = "USD", name = "^CBOE Volatility Index$", range = [5, 200], max_move = 120}
 # Constaté le 29/12/2026 : Yahoo affiche ici le nom d'un autre titre ; ses clôtures sont bien celles de l'indice ICE BofA
 # MOVE (82,73 le 24/12 dans deux autres sources).
-"MOVE" = {ticker = "^MOVE", kind = "index", session = "us", currency = "USD", name = "MOVE|^Northern Trust iBoxx 5-Year", range = [20, 300], max_move = 60, optional = true}
+"MOVE" = {ticker = "^MOVE", kind = "index", session = "us", currency = "USD", name = "MOVE|^Northern Trust iBoxx 5-Year", range = [30, 300], max_move = 60, optional = true}
 "EUR/USD" = {ticker = "EURUSD=X", kind = "fx", session = "fx", currency = "USD", name = "^EUR/USD$", range = [0.5, 2.5]}
 "GBP/USD" = {ticker = "GBPUSD=X", kind = "fx", session = "fx", currency = "USD", name = "^GBP/USD$", range = [0.5, 3]}
 "USD/JPY" = {ticker = "JPY=X", kind = "fx", session = "fx", currency = "JPY", name = "^USD/JPY$", range = [50, 500]}

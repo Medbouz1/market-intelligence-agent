@@ -216,20 +216,34 @@ class TestIdeas(unittest.TestCase):
         self.assertEqual(vq.ideas({"ideas": [group]}, lambda ids: [])[0]["lines"][0],
                          "**En cours.** 27/11, suivi à partir de la dernière clôture : Société P (fictive), Société Q (fictive).")
 
+    def test_an_idea_that_cannot_be_measured_is_still_shown(self):
+        group = copy.deepcopy(QUANT["ideas"][0])
+        group["open"] = [group["open"][0]]
+        group["open"][0]["rows"][1] |= {"change": None, "relative": None}
+        self.assertIn("Société Q (fictive) (non mesurée, cours suspect) (écart moyen avec les autres valeurs : ",
+                      vq.ideas({"ideas": [group]}, lambda ids: [])[0]["lines"][0])
+        group["open"][0]["rows"] = group["open"][0]["rows"][1:]
+        self.assertTrue(vq.ideas({"ideas": [group]}, lambda ids: [])[0]["lines"][0].endswith("(non mesurée, cours suspect)."))
+
     def test_only_the_last_days_are_named(self):
         group = copy.deepcopy(QUANT["ideas"][0])
         group["open"] = [dict(group["open"][0], date="2026-11-" + str(day)) for day in range(27, 17, -1)]
         line = vq.ideas({"ideas": [group]}, lambda ids: [])[0]["lines"][0]
         self.assertEqual(line.count("depuis 2 séances"), vq.MAX_IDEA_DAYS)
         self.assertTrue(line.endswith(" ; et 7 jours plus anciens (écart : −0,1 point)."), line)
+        group["open"][-1]["rows"] = [dict(row, invalidated=True) for row in group["open"][-1]["rows"]]
+        line = vq.ideas({"ideas": [group]}, lambda ids: [])[0]["lines"][0]
+        self.assertTrue(line.endswith(" ; et 7 jours plus anciens (écart : −0,1 point), 2 idées invalidées."), line)
 
     def test_the_record_of_the_year_and_of_the_rule(self):
-        self.assertEqual(self.us["lines"][1], "**Bilan.** Depuis le 05/01/2026, 412 idées à terme : +1,1 point en moyenne, 50" + NB
-                         + "% de gagnantes, la pire à −38 points. Sur dix ans (2016-2026, 3" + NB
-                         + "351 cas) : +1,3 point, 52" + NB
-                         + "% de gagnantes, un cas sur vingt perd plus de 17 points.")
-        self.assertEqual(self.eu["lines"], ["**Bilan.** Sur dix ans (2016-2026, 421 cas) : +1,8 point, 56" + NB
-                                            + "% de gagnantes, un cas sur vingt perd plus de 12 points."])
+        self.assertEqual(self.us["lines"][1], "**Bilan, en écart avec la moyenne des valeurs.** Depuis le 05/01/2026, sur les membres "
+                         "actuels, 412 idées à terme : +1,1 point en moyenne, 50" + NB + "% au-dessus, la pire à −38 points. Sur dix ans "
+                         "(2016-2026, 3" + NB + "351 cas) : +1,3 point, 52" + NB + "% au-dessus, un cas sur vingt à −17 points ou moins.")
+        self.assertEqual(self.eu["lines"], ["**Bilan, en écart avec la moyenne des valeurs.** Sur dix ans (2016-2026, 421 cas) : +1,8 point, 56"
+                                            + NB + "% au-dessus, un cas sur vingt à −12 points ou moins."])
+        group = copy.deepcopy(QUANT["ideas"][0])
+        group["closed"]["unmeasured"] = 2
+        self.assertIn("la pire à −38 points, 2 non mesurées (cours suspect). Sur", vq.ideas({"ideas": [group]}, lambda ids: [])[0]["lines"][1])
 
     def test_the_rule_is_written_with_its_settings(self):
         note = vq.ideas_note(QUANT)

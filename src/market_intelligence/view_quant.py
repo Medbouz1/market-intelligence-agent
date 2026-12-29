@@ -416,27 +416,36 @@ def _open_ideas(days):
     parts, words = [], [" (écart moyen avec les autres valeurs : "]           # in full once
 
     def average(chosen):
-        return (words.pop() if words else " (écart : ") + _gap(mean(row["relative"] for day in chosen for row in day["rows"])) + ")"
+        gaps = [row["relative"] for day in chosen for row in day["rows"] if row["relative"] is not None]
+        return (words.pop() if words else " (écart : ") + _gap(mean(gaps)) + ")" if gaps else ""
+
+    def since_then(row):
+        return " " + signed(row["change"], decimals=1) if row["change"] is not None else " (non mesurée, cours suspect)"
     for day in days[:MAX_IDEA_DAYS]:
-        names = [(row.get("name") or row["ticker"]) + (" " + signed(row["change"], decimals=1) if day["sessions"] else "")
+        names = [(row.get("name") or row["ticker"]) + (since_then(row) if day["sessions"] else "")
                  + (" (invalidée)" if row.get("invalidated") else "") for row in day["rows"]]
         since = "depuis " + _many(day["sessions"], "séance") if day["sessions"] else "suivi à partir de la dernière clôture"
         parts.append(day_text(day["date"]) + ", " + since + " : " + ", ".join(names)
                      + (average([day]) if day["sessions"] else ""))
     older = days[MAX_IDEA_DAYS:]
     if older:
-        parts.append("et " + _many(len(older), "jour") + " plus ancien" + "s" * (len(older) > 1) + average(older))
+        gone = sum(bool(row.get("invalidated")) for day in older for row in day["rows"])
+        parts.append("et " + _many(len(older), "jour") + " plus ancien" + "s" * (len(older) > 1) + average(older)
+                     + (", " + _many(gone, "idée") + " invalidée" + "s" * (gone > 1) if gone else ""))
     return ["**En cours.** " + " ; ".join(parts) + "."] if parts else []
 
 
 def _record_of_ideas(group):
-    closed, record, text = group["closed"], group["record"], "**Bilan.** "
+    closed, record, text = group["closed"], group["record"], "**Bilan, en écart avec la moyenne des valeurs.** "
     if closed:
-        text += ("Depuis le " + date.fromisoformat(closed["since"]).strftime("%d/%m/%Y") + ", " + _many(closed["n"], "idée") + " à terme : " + _gap(closed["mean"])
-                 + " en moyenne, " + number(closed["won_pct"], 0) + NB + "% de gagnantes, la pire à " + _gap(closed["worst"], 0) + ". ")
+        lost = closed.get("unmeasured")
+        text += ("Depuis le " + date.fromisoformat(closed["since"]).strftime("%d/%m/%Y") + ", sur les membres actuels, "
+                 + _many(closed["n"], "idée") + " à terme : " + _gap(closed["mean"]) + " en moyenne, " + number(closed["won_pct"], 0)
+                 + NB + "% au-dessus, la pire à " + _gap(closed["worst"], 0)
+                 + (", " + str(lost) + " non mesurée" + "s" * (lost > 1) + " (cours suspect)" if lost else "") + ". ")
     return [text + "Sur dix ans (" + str(record["since"]) + "-" + str(record["until"]) + ", " + _many(record["cases"], "cas") + ") : "
-            + _gap(record["gain"]) + ", " + number(record["won_pct"], 0) + NB + "% de gagnantes, un cas sur vingt perd plus de "
-            + _gap(-record["worst"], 0, sign=False) + "."]
+            + _gap(record["gain"]) + ", " + number(record["won_pct"], 0) + NB + "% au-dessus, un cas sur vingt à "
+            + _gap(record["worst"], 0) + " ou moins."]
 
 
 def ideas(quant, links):

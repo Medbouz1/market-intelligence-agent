@@ -81,6 +81,19 @@ class TestRule(unittest.TestCase):
         slow = {t: steps(*((N - 20 + i, 100.0 - i) for i in range(20))) for t in ("AAA", "BBB", "CCC")}
         self.assertEqual(group_of(FLAT | slow)["crossed"], 0)
 
+    def test_a_member_already_under_the_line_when_first_seen_does_not_count(self):
+        falling = {t: [(d, 100.0 - 3 * min(i, 6)) for i, d in enumerate(DAYS)] for t in ("AAA", "BBB", "CCC")}
+        self.assertEqual(group_of(FLAT | falling)["closed"], None)           # −15 % at the first session that can be read
+
+    def test_two_share_classes_are_one_name(self):
+        out = World(cfg=config())
+        closes = FLAT | fallen(N - 1, "FOX", "FOXA", "IT")
+        out.panel(INDEX, "close", closes)
+        out.panel(INDEX, "volume", volumes(closes, {"FOX": 0.5}))
+        out.members = {INDEX: {"FOX": {"name": "Société F (Class B)"}, "FOXA": {"name": "Société F (Class A)"}, "IT": {"name": "Société I"}}}
+        group = ideas(out.inputs())[0][0]
+        self.assertEqual((group["crossed"], group["new"]), (2, []))
+
     def test_at_most_five_names(self):
         group = group_of(FLAT | fallen(N - 1, *("T" + str(i) for i in range(7))))
         self.assertEqual((len(group["new"]), group["crossed"]), (5, 7))
@@ -136,14 +149,34 @@ class TestFollowUp(unittest.TestCase):
         self.assertEqual((group["closed"]["n"], group["closed"]["since"], group["closed"]["won_pct"]), (2, DAYS[at], 100.0))
         self.assertAlmostEqual(group["closed"]["mean"], 10.0 - 10.0 / 8)     # +10, +10 and -10 % over eight members
 
+    def test_a_suspicious_change_after_the_signal_keeps_the_idea_and_does_not_measure_it(self):
+        closes = FLAT | fallen(N - 5, "AAA", "BBB") | {"CCC": steps((N - 5, 88.0), (N - 2, 44.0))}
+        rows = {row["ticker"]: row for row in group_of(closes)["open"][0]["rows"]}
+        self.assertEqual((rows["CCC"]["change"], rows["CCC"]["relative"], rows["CCC"]["invalidated"]), (None, None, False))
+        self.assertEqual((rows["AAA"]["change"], rows["AAA"]["relative"]), (0.0, 0.0))       # the others are measured without it
+        closes = FLAT | fallen(30, "AAA", "BBB") | {"CCC": steps((30, 88.0), (40, 44.0))}
+        closed = group_of(closes)["closed"]
+        self.assertEqual((closed["n"], closed["unmeasured"]), (2, 1))
+
+    def test_an_old_suspicious_change_leaves_the_later_ideas(self):
+        early = {t: steps((3, 200.0), (30, 176.0)) for t in ("AAA", "BBB", "CCC")}
+        self.assertEqual(group_of(FLAT | early)["closed"]["n"], 3)
+
+    def test_a_member_whose_exchange_was_closed_never_enters_the_follow_up(self):
+        # −8 % the day before; on the closed day the same close is compared with a higher one, and seems to cross the line.
+        slow = {t: steps((N - 7, 104.0), (N - 3, 92.0), (N - 1, 103.0)) for t in ("D1.DE", "D2.DE", "D3.DE")}
+        closes = FLAT | {t: [p for p in points if p[0] != DAYS[N - 2]] for t, points in slow.items()}
+        self.assertEqual(group_of(closes)["open"], [])
+
     def test_without_any_closed_idea_there_is_no_record_of_the_year(self):
         self.assertIsNone(group_of(FLAT)["closed"])
 
 
 class TestMissing(unittest.TestCase):
     def test_a_missing_index_leaves_the_other(self):
-        group = group_of(FLAT | fallen(N - 1, "AAA", "BBB", "CCC"), cfg=config((OTHER, INDEX)))
-        self.assertEqual(len(group["new"]), 3)
+        groups, note = ideas(world(FLAT | fallen(N - 1, "AAA", "BBB", "CCC"), cfg=config((OTHER, INDEX))).inputs())
+        self.assertEqual(len(groups[0]["new"]), 3)
+        self.assertIn(OTHER, note)
 
     def test_no_panel_says_why(self):
         with self.assertRaises(Missing):
