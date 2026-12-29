@@ -11,6 +11,9 @@ from unittest import mock
 from zoneinfo import ZoneInfo
 
 from market_intelligence import schema_v4
+from market_intelligence.ai.engine import build_engine
+from market_intelligence.ai.outputs import read_output
+from market_intelligence.ai.types import AIResult, AuthError, Capabilities, Usage
 from market_intelligence.collect.store import RawStore
 from market_intelligence.config import deep_merge, load_config
 from market_intelligence.engine import SCHEMA_VERSIONS, build_report
@@ -68,6 +71,58 @@ def load(name):
 
 def clone(value):
     return copy.deepcopy(value)
+
+
+class Model:
+    """A fictitious API model, without browser: its answers by task, in order; what it is sent is kept in ``seen``."""
+    name = "fake"
+
+    def __init__(self, answers):
+        self.answers, self.seen = {task: list(items) for task, items in answers.items()}, []
+
+    def capabilities(self, model):
+        return Capabilities(structured_output=True, max_context_tokens=1_000_000, max_output_tokens=64_000, tools=False,
+                            vision=False, batch=False, prices_usd_per_mtok=None, data_classes=frozenset({"public"}), free=True)
+
+    def run(self, task, model, *, timeout_s):
+        self.seen.append(task)
+        output = self.answers[task.name].pop(0) if self.answers.get(task.name) else "rien"
+        raw = output if isinstance(output, str) else json.dumps(output, ensure_ascii=False)
+        reading = read_output(raw, task)
+        return AIResult(call_id="", provider=self.name, model=model, task=task.name, task_version=task.version,
+                        status=reading.status, output=reading.output, usage=Usage(10, 10), cost_usd=None, latency_ms=1,
+                        error=reading.error, raw=raw, block_errors=reading.block_errors)
+
+    def sent(self, name):
+        """Texts of the context parts of each call to a task."""
+        return [[part.text for part in task.context] for task in self.seen if task.name == name]
+
+
+def refused():
+    """A model whose key is refused."""
+    model = Model({})
+    model.run = mock.Mock(side_effect=AuthError("401 clé refusée"))
+    return model
+
+
+def model_config(*names):
+    """Configuration where the provider of ``only(model)`` alone answers the tasks ``names``; no search on Yahoo."""
+    routes = {name: {"candidates": ["fake:m"] if name in names else [], "allow_unevaluated": True} for name in config()["ai"]["routes"]}
+    return config({"yahoo": {"enabled": False},
+                   "ai": {"providers": {"fake": {"adapter": "replay", "enabled": True}}, "routes": routes}})
+
+
+def only(model):
+    """Context where ``model`` is the only provider that can be built."""
+    return mock.patch("market_intelligence.ai.engine.adapters.create",
+                      side_effect=lambda name, *a, **kw: (model, None) if name == "fake" else (None, "absent"))
+
+
+def model_engine(model, folder, clock, *names):
+    """(configuration, engine) where ``model`` alone answers the tasks ``names``."""
+    cfg = model_config(*names)
+    with only(model):
+        return cfg, build_engine(cfg, {}, journal_dir=folder / "ai_calls", now=clock, sleep=clock.sleep)
 
 
 # --- fictitious edition ---------------------------------------------------------------------

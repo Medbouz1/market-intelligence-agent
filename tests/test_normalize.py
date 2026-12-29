@@ -381,6 +381,10 @@ class TestStaleness(unittest.TestCase):
         entry = s["edition"]["collection"]["log"][-1]
         self.assertEqual((entry["status"], entry["url"]), ("stale", "https://example.org/boe"))
 
+    def test_a_limit_of_one_day_is_written_in_the_singular(self):
+        cfg = deep_merge(CFG, {"instruments": {"staleness": {"instrument": {"Gilt 10Y": 1}}}})
+        self.assertIn("plus de 1 jour ouvré avant l'édition", market(run(cfg=cfg), "Gilt 10Y")["notes"])
+
     def test_limit_counts_business_days(self):
         data = bundle()
         for o in data["observations"]:

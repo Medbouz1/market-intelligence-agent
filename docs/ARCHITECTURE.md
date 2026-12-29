@@ -85,12 +85,13 @@ Paquet `src/market_intelligence/`.
 | `quant/`, `horizons.py`, `curves.py` | bloc calculé `quant` |
 | `provenance.py`, `macro.py`, `crossasset.py`, `technicals.py`, `scenarios.py`, `sectors.py`, `portfolio_intel.py`, `learning.py` | analyses et leurs contrôles |
 | `engine.py`, `schema_v2.py`, `schema_v3.py`, `schema_v4.py` (0.4 et 0.5), `schema_v6.py` | validation par version, rapport des données, rapport final |
-| `ai/` | couche IA : tâches, ordres de session, fournisseurs, contrôle de preuve, journal, budget |
+| `ai/` | couche IA : tâches, ordres de session, fournisseurs, agent de recherche, contrôle de preuve, journal, budget |
+| `control.py`, `service.py`, `alerts.py`, `interface.py` | service local pour AlphaLab, alertes, fichier `newsletter.json` |
 | `view*.py`, `markdown*.py`, `pdf*.py`, `fmt.py`, `fonts.py` | modèle de présentation commun, texte, PDF |
 | `config.py`, `default_config.toml` | configuration |
 | `cli.py` | ancienne voie : un snapshot en entrée, trois rapports en sortie |
 
-Seuls `collect/fetch.py`, `yahoo/client.py` (par yfinance), `yahoo/wikipedia.py` et les deux adaptateurs d'API (éteints) ouvrent une connexion.
+Seuls `collect/fetch.py` (collecteurs, pages de la recherche, dépôts de la SEC), `yahoo/client.py` (par yfinance), `yahoo/wikipedia.py`, les deux adaptateurs d'API (éteints tant qu'ils ne sont pas branchés) et `alerts.ping` (si `MI_PING_URL` est donnée) ouvrent une connexion.
 
 ## 5. Issue d'une édition
 
@@ -131,7 +132,7 @@ Des fichiers locaux, hors git. Le détail des dossiers est dans [OPERATIONS.md](
 | CLOUD | session Claude de l'abonnement, par fichiers ; aucune clé, aucun coût d'API | en place |
 | sans IA | aucune : édition dégradée avec données et calculs | en place (`--no-ai`) |
 | HYBRIDE | modèles locaux pour l'extraction, session pour le reste | plus tard |
-| API payante | adaptateurs `anthropic` et `openai_compat` | dans le code, éteints ; aucun appel payant n'a été fait |
+| API | tout modèle d'API, en secours de la session ou seul ([AI_PROVIDER_INTERFACE.md](AI_PROVIDER_INTERFACE.md) §4) | essayé sur des éditions d'essai ; aucune clé réelle à ce jour |
 
 ## 9. La méthode éditoriale est gardée
 

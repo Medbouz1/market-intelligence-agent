@@ -21,6 +21,7 @@ VERSION = "mi-control-1"
 FOLDER = "control"
 SETTINGS = {"newsletter": {"enabled": True, "resume_on": None}, "era_per_day": 3, "ask_per_day": 20}
 CAPS = {"era_per_day": 10, "ask_per_day": 50}                 # the most a setting may say
+EDITION_TIMEOUT = 3600                                        # seconds; the slowest model tried took 13 minutes
 WINDOW = (time(7, 30), time(8, 45))                            # weekdays: the newsletter is being written
 TICKER = re.compile(r"[A-Z0-9][A-Z0-9.\-=^]{0,14}")
 OPEN = ("requested", "running")
@@ -195,8 +196,11 @@ def _python():
 def step(command, root, out, stdin=None, timeout=None):
     """Exit code of a command run in ``root``, its output appended to ``out``; TimeoutError kills the whole tree."""
     local = folder(root) / "local.json"                   # this computer only: {"env": {"MI_EQUITY_DELIVER_DIR": ...}}
-    extra = {k: str(v) for k, v in (read_json(local) if local.is_file() else {}).get("env", {}).items()
-             if k.startswith("MI_")}
+    try:
+        extra = {k: str(v) for k, v in (read_json(local) if local.is_file() else {}).get("env", {}).items()
+                 if k.startswith("MI_")}
+    except (ValueError, AttributeError) as exc:           # typed by hand: a Windows path with single backslashes
+        raise ValueError("control/local.json illisible (" + str(exc) + ")") from None
     env = os.environ | extra | {"PYTHONUTF8": "1", "PYTHONPATH": "src", "ENABLE_CLAUDEAI_MCP_SERVERS": "false"}
     with open(out, "a", encoding="utf-8") as handle:
         child = subprocess.Popen([str(c) for c in command], cwd=root, env=env, stdout=handle, stderr=subprocess.STDOUT,
@@ -223,6 +227,15 @@ def _claude(conf, kind, which, extra=()):
             "dontAsk", "--tools", tools, "--allowedTools", *allowed, *extra]
 
 
+def _backup(root):
+    """(the connected model that takes over from the session, or None; why it cannot, in French, or None)."""
+    from .ai.connect import state
+    model = state(root, True)["backup"]                # a main model never lets a run wait for the session
+    if model and not model["usable"]:
+        return None, "IA de secours inutilisable : " + model["reason"]
+    return model, None
+
+
 def _era(root, task, conf, run, which, log):
     python = _python()
     args = ["-B", "-m", "market_intelligence.equity.run", "--ticker", task["ticker"], "--config", "deploy/cloud.toml"]
@@ -237,24 +250,57 @@ def _era(root, task, conf, run, which, log):
             .replace("{command}", " ".join([shown, *args])).replace("{python}", shown)
         rules = ["Bash(" + shown + " -B -m market_intelligence." + module + " *)"
                  for module in ("equity.run", "read", "ai.check_answer")] + ["Bash(date *)"]
-        session = run(_claude(conf, "era", which, rules), root, log, prompt, conf["era_timeout_minutes"] * 60)
-        if session:
-            notes.append("la session Claude a échoué (code " + str(session) + ")")
+        backup, problem = _backup(root)
+        try:
+            session = run(_claude(conf, "era", which, rules), root, log, prompt, conf["era_timeout_minutes"] * 60)
+            if session:
+                notes.append("la session Claude a échoué (code " + str(session) + ")")
+        except (RuntimeError, OSError) as exc:         # no Claude here, or too long
+            if not backup:
+                raise
+            notes.append(str(exc))
         code = run([python, *args], root, log)
+        if code == 10 and backup:
+            notes.append("textes demandés à l'IA de secours")
+            code = run([python, *args, "--backup"], root, log)
         if code == 10:
+            notes += [problem] if problem else []
             notes.append("textes manquants")
             code = run([python, *args, "--no-wait"], root, log)
     done = {0: "étude terminée", 1: "échec de l'étude", 2: "arguments refusés", 3: "une autre étude est en cours"}
     return code, "; ".join([done.get(code, "code " + str(code))] + notes), {}
 
 
+def edition(root, conf, day, run=step):
+    """(exit code of the edition of ``day`` without a session, whether the backup was called): it first goes on with what a
+    session already answered, and a main model writes it all at once."""
+    command = [_python(), "-B", "-m", "market_intelligence.run", "--config", "deploy/cloud.toml", "--date", day.isoformat(),
+               "--cutoff", conf["newsletter_time"], "--auto"]
+    log = folder(root) / "newsletter.log"
+    code = run(command, root, log, timeout=EDITION_TIMEOUT)
+    return (run([*command, "--backup"], root, log, timeout=EDITION_TIMEOUT), True) if code == 10 else (code, False)
+
+
 def _ask(root, task, conf, run, which, log):
-    answer = log.with_suffix(".answer.md")
-    prompt = (DEPLOY / "claude_ask.md").read_text(encoding="utf-8").replace("{question}", task["question"])
-    code = run(_claude(conf, "ask", which), root, answer, prompt, conf["ask_timeout_minutes"] * 60)
-    text = answer.read_text(encoding="utf-8").strip()[:20000] if answer.is_file() else ""
-    return code, "réponse écrite" if code == 0 else "la session Claude a échoué (code " + str(code) + ")", {
-        "answer": text if code == 0 else None}
+    from .ai.connect import chosen
+    answer, choice, (backup, problem) = log.with_suffix(".answer.md"), chosen(root), _backup(root)
+    model, notes, code = [_python(), "-B", "-m", "market_intelligence.ai.ask"], [], None
+    turns = [("le modèle branché", model)] if choice and choice["main"] else [("la session Claude", None)]
+    turns += [("l'IA de secours", [*model, "--backup"])] if backup else []
+    for who, command in turns:
+        answer.unlink(missing_ok=True)
+        order = task["question"] if command else (DEPLOY / "claude_ask.md").read_text(encoding="utf-8").replace("{question}", task["question"])
+        try:
+            code = run(command or _claude(conf, "ask", which), root, answer, order, conf["ask_timeout_minutes"] * 60)
+        except (RuntimeError, OSError) as exc:         # no Claude here, or too long
+            code = None
+            notes.append("échec : " + str(exc))
+            continue
+        text = answer.read_text(encoding="utf-8").strip()[:20000] if answer.is_file() else ""
+        if code == 0:
+            return 0, "réponse écrite" + (" par l'IA de secours" if "--backup" in (command or ()) else ""), {"answer": text}
+        notes.append(who + " a échoué (code " + str(code) + ")" + (" : " + text[-300:] if text else ""))
+    return code, "; ".join(notes + ([problem] if problem else [])), {"answer": None}
 
 
 def carry_out(root, task, conf, now, run=step, which=shutil.which):

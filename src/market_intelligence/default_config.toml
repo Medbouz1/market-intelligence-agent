@@ -276,6 +276,39 @@ kind = "price"
 id = "HG"
 freshness_hours = 72
 
+[instruments.extended."TTF"]
+label = "Gaz européen (TTF)"
+decimals = 2
+unit = "€/MWh"
+change_unit = "%"
+threshold = 0.50
+asset_class = "matieres_premieres"
+kind = "price"
+id = "TTF"
+freshness_hours = 72
+
+[instruments.extended."Aluminium"]
+label = "Aluminium"
+decimals = 0
+unit = "$/t"
+change_unit = "%"
+threshold = 0.30
+asset_class = "matieres_premieres"
+kind = "price"
+id = "ALI"
+freshness_hours = 72
+
+[instruments.extended."Wheat"]
+label = "Blé (Chicago)"
+decimals = 2
+unit = "cts/bu"
+change_unit = "%"
+threshold = 0.30
+asset_class = "matieres_premieres"
+kind = "price"
+id = "ZW"
+freshness_hours = 72
+
 [instruments.extended."VIX"]
 label = "VIX"
 decimals = 2
@@ -285,6 +318,17 @@ threshold = 0.50
 asset_class = "volatilite"
 kind = "vol"
 id = "VIX"
+freshness_hours = 72
+
+[instruments.extended."MOVE"]
+label = "MOVE (volatilité des Treasuries)"
+decimals = 2
+unit = ""
+change_unit = "pts"
+threshold = 2.0
+asset_class = "volatilite"
+kind = "vol"
+id = "MOVE"
 freshness_hours = 72
 
 [instruments.extended."US IG OAS"]
@@ -471,7 +515,7 @@ required = ["US IG OAS", "US HY OAS"]
 yahoo = [
   "S&P 500", "Nasdaq 100", "CAC 40", "Euro Stoxx 50", "Gold", "Brent", "WTI",
   "Dow Jones", "Russell 2000", "DAX", "Nikkei 225", "Hang Seng", "CSI 300", "Kospi",
-  "DXY", "USD/JPY", "GBP/USD", "Silver", "Natural gas", "Copper", "VIX",
+  "DXY", "USD/JPY", "GBP/USD", "Silver", "Natural gas", "Copper", "TTF", "Aluminium", "Wheat", "VIX", "MOVE",
   "HYG", "LQD", "ES=F", "NQ=F", "RTY=F", "BTC-USD",
 ]
 
@@ -872,6 +916,77 @@ url = "https://www.ecb.europa.eu/rss/press.html"
 lang = "en"
 max_age_days = 7
 
+# Presse en accès libre : titres, heures et adresses seulement. Un titre est une piste pour la recherche, jamais un fait.
+[collect.collectors.cnbc]
+enabled = true
+module = "rss"
+source_id = "CNBC"
+title = "CNBC - Titres (flux RSS)"
+publisher = "CNBC"
+origin = "CNBC"
+kind = "press"
+ext = "xml"
+allowed_hosts = ["www.cnbc.com"]
+url = "https://www.cnbc.com/id/100003114/device/rss/rss.html"
+lang = "en"
+max_age_days = 4
+
+[collect.collectors.investinglive]
+enabled = true
+module = "rss"
+source_id = "INVESTINGLIVE"
+title = "InvestingLive - Titres (flux RSS)"
+publisher = "InvestingLive"
+origin = "InvestingLive"
+kind = "press"
+ext = "xml"
+allowed_hosts = ["investinglive.com"]
+url = "https://investinglive.com/feed/"
+lang = "en"
+max_age_days = 4
+
+[collect.collectors.figaro]
+enabled = true
+module = "rss"
+source_id = "FIGARO"
+title = "Le Figaro - Flash éco (flux RSS)"
+publisher = "Le Figaro"
+origin = "Le Figaro"
+kind = "press"
+ext = "xml"
+allowed_hosts = ["www.lefigaro.fr"]
+url = "https://www.lefigaro.fr/rss/figaro_flash-eco.xml"
+lang = "fr"
+max_age_days = 4
+
+[collect.collectors.globenewswire]
+enabled = true
+module = "rss"
+source_id = "GLOBENEWSWIRE"
+title = "GlobeNewswire - Communiqués de sociétés françaises (flux RSS)"
+publisher = "GlobeNewswire"
+origin = "GlobeNewswire"
+kind = "press"
+ext = "xml"
+allowed_hosts = ["www.globenewswire.com"]
+url = "https://www.globenewswire.com/RssFeed/country/France/feedTitle/GlobeNewswire%20-%20News%20from%20France"
+lang = "fr"
+max_age_days = 4
+
+[collect.collectors.guardian]
+enabled = true
+module = "rss"
+source_id = "GUARDIAN"
+title = "The Guardian - Business (flux RSS)"
+publisher = "The Guardian"
+origin = "The Guardian"
+kind = "press"
+ext = "xml"
+allowed_hosts = ["www.theguardian.com"]
+url = "https://www.theguardian.com/uk/business/rss"
+lang = "en"
+max_age_days = 4
+
 # Eurostat : calendrier des euro-indicateurs (dates sans heure). Réutilisation permise, source citée.
 [collect.collectors.eurostat_calendar]
 enabled = true
@@ -1028,11 +1143,11 @@ instruments = ["EUR/USD", "DXY", "USD/JPY", "GBP/USD"]
 
 [[quant.horizons.groups]]
 name = "Matières premières"
-instruments = ["Gold", "Silver", "Brent", "WTI", "Natural gas", "Copper"]
+instruments = ["Gold", "Silver", "Brent", "WTI", "Natural gas", "TTF", "Copper", "Aluminium", "Wheat"]
 
 [[quant.horizons.groups]]
 name = "Volatilité"
-instruments = ["VIX"]
+instruments = ["VIX", "MOVE"]
 
 [[quant.horizons.groups]]
 name = "Crédit"
@@ -1133,6 +1248,32 @@ min_avg_volume = 10000
 min_avg_turnover = 5000000
 volume_window = 20
 min_volume_points = 15
+
+# Trading ideas : des membres d'un indice qui ont beaucoup baissé ensemble (docs/TRADING_IDEAS.md). Un titre compte le
+# premier jour où il a perdu fall_pct % ou plus en fall_sessions séances, et seulement si min_names titres de l'univers
+# franchissent ce seuil le même jour ; sont montrés les top au volume relatif le plus faible. Suivi sur horizon séances ;
+# niveau d'invalidation à invalid_pct % sous le dernier cours. ``record`` : mesure de cette règle exacte, relevée le
+# 29/12/2026 (gain moyen en points contre la moyenne des membres, part des cas gagnants, un cas sur vingt fait pire
+# que worst ; sans frais ni dividendes). À mesurer de nouveau si un seuil change.
+[quant.ideas]
+fall_sessions = 5
+fall_pct = 10
+min_names = 3
+top = 5
+horizon = 20
+invalid_pct = 10
+
+[[quant.ideas.universes]]
+name = "États-Unis"
+indices = ["S&P 500"]
+currency = "$"
+record = {since = 2016, until = 2026, cases = 3351, gain = 1.3, won_pct = 52, worst = -17}
+
+[[quant.ideas.universes]]
+name = "Europe"
+indices = ["Euro Stoxx 50", "CAC 40"]
+currency = "€"
+record = {since = 2016, until = 2026, cases = 421, gain = 1.8, won_pct = 56, worst = -12}
 
 # Volatilité : indices du Cboe, centile sur un an (minimum de clôtures), volatilité réalisée 20 et 60 séances
 # (en % : le bloc n'a pas d'unité, un taux serait en points de base).
@@ -1252,6 +1393,9 @@ crypto = {tz = "UTC", close = "23:59", delay_minutes = 0}
 # la clôture officielle. L'instrument reste « non collecté » tant que l'historique manque.
 "CSI 300" = {ticker = "000300.SS", kind = "index", session = "shanghai", currency = "CNY", name = "^CSI 300 Index$", range = [500, 50000], optional = true}
 "VIX" = {ticker = "^VIX", kind = "index", session = "vix", currency = "USD", name = "^CBOE Volatility Index$", range = [5, 200], max_move = 120}
+# Constaté le 29/12/2026 : Yahoo affiche ici le nom d'un autre titre ; ses clôtures sont bien celles de l'indice ICE BofA
+# MOVE (82,73 le 24/12 dans deux autres sources).
+"MOVE" = {ticker = "^MOVE", kind = "index", session = "us", currency = "USD", name = "MOVE|^Northern Trust iBoxx 5-Year", range = [30, 300], max_move = 60, optional = true}
 "EUR/USD" = {ticker = "EURUSD=X", kind = "fx", session = "fx", currency = "USD", name = "^EUR/USD$", range = [0.5, 2.5]}
 "GBP/USD" = {ticker = "GBPUSD=X", kind = "fx", session = "fx", currency = "USD", name = "^GBP/USD$", range = [0.5, 3]}
 "USD/JPY" = {ticker = "JPY=X", kind = "fx", session = "fx", currency = "JPY", name = "^USD/JPY$", range = [50, 500]}
@@ -1260,6 +1404,9 @@ crypto = {tz = "UTC", close = "23:59", delay_minutes = 0}
 "Silver" = {ticker = "SI=F", kind = "future", session = "globex", currency = "USD", name = "^Silver ", range = [3, 600]}
 "Copper" = {ticker = "HG=F", kind = "future", session = "globex", currency = "USD", name = "^Copper ", range = [0.5, 30], max_move = 15}
 "Natural gas" = {ticker = "NG=F", kind = "future", session = "globex", currency = "USD", name = "^Natural Gas ", range = [0.3, 60], max_move = 40}
+"TTF" = {ticker = "TTF=F", kind = "future", session = "globex", currency = "EUR", name = "^Dutch TTF Natural Gas", range = [3, 500], max_move = 40, optional = true}
+"Aluminium" = {ticker = "ALI=F", kind = "future", session = "globex", currency = "USD", name = "^Aluminum Futures", range = [800, 9000], max_move = 15, optional = true}
+"Wheat" = {ticker = "ZW=F", kind = "future", session = "globex", currency = "USX", name = "Wheat Futures", range = [150, 3000], max_move = 15, optional = true}
 # Brent : contrat « Last Day Financial » du NYMEX (BZ), réglé sur l'indice de l'ICE ; ce n'est pas le contrat de l'ICE.
 "Brent" = {ticker = "BZ=F", kind = "future", session = "globex", currency = "USD", name = "^Brent Crude Oil", range = [5, 500], roll = {root = "BZ", suffix = ".NYM", days = 2}}
 "WTI" = {ticker = "CL=F", kind = "future", session = "globex", currency = "USD", name = "^Crude Oil ", range = [1, 500], roll = {root = "CL", suffix = ".NYM", days = 2}}
@@ -1533,7 +1680,7 @@ day_usd = 2.50
 month_usd = 40.0
 critical_reserve = 0.40      # part du plafond journalier gardée pour les tâches critiques
 month_alert = 0.90           # alerte : part du plafond mensuel
-expected_edition_usd = 1.05  # prévision de la combinaison retenue (A), marge comprise
+expected_edition_usd = 1.05  # coût prévu d'une édition ; ai.connect le recalcule avec les prix du modèle branché
 edition_alert_ratio = 1.2    # alerte : dépense du mois au-dessus de 120 % de la prévision au prorata
 
 [ai.extraction]
@@ -1618,6 +1765,69 @@ base_url = "https://api.openai.com/v1"
 max_tokens_param = "max_completion_tokens"
 data_classes = ["public"]
 
+# Autres services compatibles : l'adresse et le nom de la variable qui contient la clé, relevés le 29 décembre 2026 dans leur
+# documentation officielle. Les limites, les prix et la forme des requêtes sont trouvés au branchement, par un appel d'essai :
+# python -m market_intelligence.ai.connect service:modèle (docs/AI_PROVIDER_INTERFACE.md).
+[ai.providers.gemini]
+adapter = "openai_compat"
+enabled = false
+api_key_env = "GEMINI_API_KEY"
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+max_tokens_param = "max_tokens"
+data_classes = ["public"]
+
+[ai.providers.mistral]
+adapter = "openai_compat"
+enabled = false
+api_key_env = "MISTRAL_API_KEY"
+base_url = "https://api.mistral.ai/v1"
+max_tokens_param = "max_tokens"
+data_classes = ["public"]
+
+[ai.providers.deepseek]
+adapter = "openai_compat"
+enabled = false
+api_key_env = "DEEPSEEK_API_KEY"
+base_url = "https://api.deepseek.com"
+max_tokens_param = "max_tokens"
+data_classes = ["public"]
+
+[ai.providers.xai]
+adapter = "openai_compat"
+enabled = false
+api_key_env = "XAI_API_KEY"
+base_url = "https://api.grok.com/v1"
+data_classes = ["public"]
+
+[ai.providers.groq]
+adapter = "openai_compat"
+enabled = false
+api_key_env = "GROQ_API_KEY"
+base_url = "https://api.groq.com/openai/v1"
+data_classes = ["public"]
+
+[ai.providers.openrouter]
+adapter = "openai_compat"
+enabled = false
+api_key_env = "OPENROUTER_API_KEY"
+base_url = "https://openrouter.ai/api/v1"
+max_tokens_param = "max_tokens"
+data_classes = ["public"]
+
+# Modèle sur cet ordinateur. Le contexte est celui que le serveur accorde (Ollama : OLLAMA_CONTEXT_LENGTH) : il en
+# faut environ 120 000 jetons pour une édition, à régler des deux côtés (--contexte au branchement).
+[ai.providers.ollama]
+adapter = "openai_compat"
+enabled = false
+base_url = "http://localhost:11434/v1/"
+max_tokens_param = "max_tokens"
+data_classes = ["public", "private"]
+
+[ai.providers.ollama.capabilities]
+max_context_tokens = 32768
+max_output_tokens = 16384
+free = true
+
 # Profil local de l'adaptateur compatible OpenAI (Ollama, vLLM, llama.cpp) : sans clé, coût nul.
 [ai.providers.local]
 adapter = "openai_compat"
@@ -1644,6 +1854,16 @@ allow_unevaluated = true
 [ai.routes.write_edition]
 candidates = ["session:claude"]
 critical = true
+allow_unevaluated = true
+
+# La même recherche par un modèle sans navigateur : il choisit les pistes et les mots à chercher, le code ouvre les pages
+# et prouve chaque extrait mot pour mot (ai/agent.py). Sert quand research_press n'a pas de session.
+[ai.routes.plan_research]
+candidates = ["anthropic:claude-sonnet-5-5"]
+allow_unevaluated = true
+
+[ai.routes.read_pages]
+candidates = ["anthropic:claude-sonnet-5-5"]
 allow_unevaluated = true
 
 [ai.routes.extract_facts]
@@ -2135,4 +2355,5 @@ port = 47651                           # 127.0.0.1 seulement
 claude = "claude"                      # ligne de commande Claude Code, connectée à l'abonnement
 era_timeout_minutes = 90               # au-delà, la session est arrêtée et l'étude finit sans ses textes
 ask_timeout_minutes = 10
-newsletter_time = "07:50"              # heure de la tâche planifiée, pour l'affichage de la prochaine édition
+newsletter_time = "07:50"              # heure de la tâche planifiée et de son --cutoff : le relais de l'IA branchée se règle dessus
+newsletter_due = "08:30"               # sans édition à cette heure, le service alerte

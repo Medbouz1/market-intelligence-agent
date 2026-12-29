@@ -5,16 +5,21 @@ import io
 import json
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
 from market_intelligence.collect.fetch import FetchError
 from market_intelligence.equity import disclosures, forecast, interface, ledger, lines, markdown, pdf, run, study
 from market_intelligence.equity import fundamentals as fu
 from market_intelligence.equity import valuation as va
+from market_intelligence.provenance import LOG_STATUSES
+from test_ai_pages import Site
 from test_ai_session import SESSION
+from test_ai_support import Model, model_config, needs_jsonschema, only, refused
 from test_ai_support import config as ai_config
-from test_ai_support import needs_jsonschema
 from test_equity_data import NOW, FakeClient
+from test_equity_filings import sec
 from test_equity_rating import full_dataset
 from test_equity_support import company, config, dataset, drift, estimates, sessions, sheet, years
 
@@ -105,8 +110,8 @@ class StudyCase(unittest.TestCase):
         self.dir = Path(folder.name)
         self.out = self.dir / "equity" / "TEST" / "2030-01-10"
 
-    def run_study(self, cfg=CFG, force=False, **kw):
-        item = run.Study("TEST", NOW, cfg, run.folders_of(cfg, self.dir), now=lambda: NOW, client=client(), fetcher=broken, **kw)
+    def run_study(self, cfg=CFG, force=False, fetcher=broken, **kw):
+        item = run.Study("TEST", NOW, cfg, run.folders_of(cfg, self.dir), now=lambda: NOW, client=client(), fetcher=fetcher, **kw)
         return item.run(force), " ".join(item.lines)
 
     def report(self):
@@ -162,6 +167,73 @@ class RunTests(StudyCase):
 BLOCKS = {"thesis": 3, "drivers": 2, "changes": 1, "catalysts": 1, "risks": 2, "mind": 2, "segments": 0}
 
 
+def texts(**changed):
+    def item(n):
+        return {"kind": "fact", "text": "Le cours de la société se lit avec sa fourchette de valeur, calculée par le code ("
+                + "abcde"[n] + ").", "refs": ["QT1"], "alternatives": []}
+    return {block: [item(n) for n in range(count)] for block, count in BLOCKS.items()} | changed
+
+
+@needs_jsonschema
+class AgentTests(StudyCase):
+    cfg = model_config("plan_research", "read_pages", "write_edition")
+    FACT = {"text": "Le chiffre d'affaires vient des produits pour 80 M$ et des services pour 53 M$.", "kind": "fact",
+            "category": "established", "attribution": "", "theme": "Entreprises", "section": "États-Unis", "zone": "États-Unis",
+            "sector": "", "company": "Société Test", "figures": ["80 M$", "53 M$"],
+            "evidence": [{"document": "D1", "extract": "Revenue was $80 million from products and $53 million from services."}]}
+
+    ENOUGH = {"pages": [], "searches": []}
+
+    def study(self, site, *plans):
+        found = {"facts": [self.FACT], "consensus": [], "movers": [], "resolutions": []}
+        written = texts(changes=[{"kind": "fact", "text": "Les produits rapportent 80 M$, les services 53 M$.", "refs": ["F1"],
+                                  "alternatives": []}])
+        self.model = Model({"plan_research": [*plans, self.ENOUGH], "read_pages": [found], "write_equity": [written]})
+        with only(self.model):
+            return self.run_study(self.cfg, fetcher=site)
+
+    def test_a_model_without_browser_reads_the_release_filed_with_the_sec(self):
+        outcome, text = self.study(sec(NOW), {"pages": ["HL1"], "searches": []})
+        self.assertEqual(outcome, "complete", text)
+        source = self.report()["prose"]["sources"][0]
+        self.assertEqual((source["kind"], source["origin"]), ("official", "TEST CORP"))
+        self.assertTrue(source["url"].endswith("/q4pr.htm"))
+        plan = self.model.sent("plan_research")[0][0]
+        for expected in ("Derniers résultats publiés", "exercice clos le 31/12/2029", "q4pr.htm"):
+            self.assertIn(expected, plan)
+        log = json.loads((self.out / "run-01" / "facts.json").read_text(encoding="utf-8"))["log"]
+        self.assertEqual([(entry["url"], entry["status"]) for entry in log], [(source["url"], "ok")])
+
+    def test_a_research_that_was_cut_is_said_in_the_study(self):
+        self.model = Model({"plan_research": [{"pages": ["HL1"], "searches": []}, self.ENOUGH], "write_equity": [texts()]})
+        with only(self.model):
+            outcome, text = self.run_study(self.cfg, fetcher=sec(NOW))
+        self.assertEqual(outcome, "degraded")
+        for shown in (text, (self.out / "TEST.md").read_text(encoding="utf-8")):
+            self.assertIn("echerche incomplète : 1 demande à l'IA sans réponse (sortie invalide)", shown)
+
+    def test_a_model_of_a_middle_size_writes_the_study(self):
+        with mock.patch.object(Model, "capabilities", lambda self, model, usual=Model.capabilities: replace(usual(self, model), max_output_tokens=16_384)):
+            outcome, text = self.study(sec(NOW), {"pages": ["HL1"], "searches": []})
+        self.assertEqual(outcome, "complete", text)
+
+    def test_a_crash_of_the_research_or_of_the_writing_leaves_the_figures(self):
+        for stage in ("research", "write"):
+            with mock.patch("market_intelligence.equity.prose." + stage, side_effect=OverflowError("hors limites")), only(Model({})):
+                outcome, text = self.run_study(self.cfg, fetcher=Site({}), force=True)
+            self.assertEqual(outcome, "degraded", text)
+            state = json.loads((sorted(self.out.glob("run-*"))[-1] / "state.json").read_text(encoding="utf-8"))
+            self.assertIn("hors limites", state["stages"][stage]["note"])
+            self.assertTrue(self.report()["rating"]["rating"])
+
+    def test_filings_out_of_reach_are_noted_and_the_study_goes_on(self):
+        outcome, text = self.study(Site({}), {"pages": [], "searches": []})
+        self.assertEqual(outcome, "degraded")                                  # the fact F1 of the texts is unknown
+        log = json.loads((self.out / "run-01" / "facts.json").read_text(encoding="utf-8"))["log"]
+        self.assertEqual([entry["status"] for entry in log], ["not_found"])
+        self.assertTrue(all(entry["status"] in LOG_STATUSES for entry in log))
+
+
 @needs_jsonschema
 class SessionTests(StudyCase):
     cfg = ai_config(SESSION)
@@ -177,12 +249,6 @@ class SessionTests(StudyCase):
                                     "completed_at": "2030-01-10T18:10:00+01:00", "output": output}), encoding="utf-8")
         return order
 
-    def texts(self, **changed):
-        def item(n):
-            return {"kind": "fact", "text": "Le cours de la société se lit avec sa fourchette de valeur, calculée par le code ("
-                    + "abcde"[n] + ").", "refs": ["QT1"], "alternatives": []}
-        return {block: [item(n) for n in range(count)] for block, count in BLOCKS.items()} | changed
-
     def test_texts_come_through_the_session_and_never_change_the_rating(self):
         self.assertEqual(self.run_study(self.cfg)[0], "waiting")
         order = self.answer({"documents": [], "facts": [], "consensus": [], "movers": [], "resolutions": [], "log": []})
@@ -192,9 +258,9 @@ class SessionTests(StudyCase):
             "La note de la société est BUY, d'après le code de cette étude.",
             "La fourchette de valeur calculée par le code vaut 98 765 euros.",
             "Le cours de la société se lit avec sa fourchette de valeur.")]
-        self.assertEqual(self.answer(self.texts(thesis=wrong))["task"], "write_equity")
+        self.assertEqual(self.answer(texts(thesis=wrong))["task"], "write_equity")
         self.assertEqual(self.run_study(self.cfg)[0], "waiting")                # the refused block is asked again
-        self.assertTrue(self.answer(self.texts())["key"].endswith(".repair1"))
+        self.assertTrue(self.answer(texts())["key"].endswith(".repair1"))
         before = json.loads((self.out / "run-01" / "analysis.json").read_text(encoding="utf-8"))["rating"]
         outcome, text = self.run_study(self.cfg)
         self.assertEqual(outcome, "complete", text)
@@ -223,14 +289,27 @@ class SessionTests(StudyCase):
 
         def split(*texts):
             return [{"kind": "fact", "text": text, "refs": ["F1"], "alternatives": []} for text in texts]
-        self.answer(self.texts(segments=split("Produits : 90 M$", "Les services progressent.")))
+        self.answer(texts(segments=split("Produits : 90 M$", "Les services progressent.")))
         self.assertEqual(self.run_study(self.cfg)[0], "waiting")               # a figure that is not proven, a free text
-        self.answer(self.texts(segments=split("Produits : 80 M$", "Services : 53 M$")))
+        self.answer(texts(segments=split("Produits : 80 M$", "Services : 53 M$")))
         outcome, text = self.run_study(self.cfg)
         self.assertEqual(outcome, "complete", text)
         report = self.report()
         self.assertEqual([item["text"] for item in report["prose"]["blocks"]["segments"]], ["Produits : 80 M$", "Services : 53 M$"])
         self.assertEqual(report["income_flow"]["segments"], "refused")         # the accounts of the test are in dollars
+
+    def test_a_backup_that_gives_nothing_leaves_the_study_to_the_session(self):
+        backup = model_config("plan_research", "read_pages", "write_edition")
+        backup["ai"]["backup"] = True
+        for output in ({"documents": [], "facts": [], "consensus": [], "movers": [], "resolutions": [], "log": []}, texts()):
+            self.assertEqual(self.run_study(self.cfg)[0], "waiting")
+            with only(refused()):
+                outcome, text = self.run_study(backup)
+            self.assertEqual(outcome, "waiting", text)
+            self.assertIn("l'IA de secours n'a rien rendu : 401 clé refusée. Consigne", text)
+            self.run_study(self.cfg)                                          # the session comes back to the same order
+            self.answer(output)
+        self.assertEqual(self.run_study(self.cfg)[0], "complete")
 
     def test_without_waiting_the_texts_are_listed_as_missing(self):
         self.assertEqual(self.run_study(self.cfg)[0], "waiting")

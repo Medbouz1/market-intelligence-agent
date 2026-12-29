@@ -1,0 +1,6 @@
+[
+  {
+    "input": "Dossier : {\"priorites\": [\"Qu'est-ce qui explique la variation de Brent : −2,1 % (lundi 30 novembre) ?\", \"Quelle raison publiée pour Société A (fictive), +8,4 % (MV1 ; pistes : L1) ?\"], \"pistes\": [{\"ref\": \"L1\", \"titre\": \"Société A lifts full-year outlook\", \"editeur\": \"Agence Alpha\", \"societe\": \"Société A (fictive)\"}, {\"ref\": \"L2\", \"titre\": \"5 stocks to buy before the holidays\", \"editeur\": \"Site Gamma\"}]}\nÉtat : {\"pages_restantes\": 40, \"tours_restants\": 1}",
+    "output": {"pages": ["L1"], "searches": ["crude oil"]}
+  }
+]

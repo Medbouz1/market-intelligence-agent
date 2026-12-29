@@ -30,6 +30,8 @@ class ReadTests(unittest.TestCase):
     def test_a_refused_or_binary_page_is_said_unread(self):
         def refused(url, allowed_hosts):
             self.assertEqual(allowed_hosts, {"example.com", "www.example.com"})
+            if url.endswith("/robots.txt"):
+                raise FetchError("réponse HTTP 404", "not_found")
             raise FetchError("réponse HTTP 403")
         code, text = read("https://example.com/x", get=refused, now=lambda: AT)
         self.assertEqual((code, text), (1, "PAGE NON LUE (2030-01-11T18:00:00+00:00) : réponse HTTP 403"))
@@ -37,6 +39,16 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("non textuel", text)
         self.assertEqual(read("https://example.com/w", get=page("é".encode("latin-1"), "text/plain; charset=x-inconnu"))[0], 0)
+
+    def test_a_page_that_robots_txt_closes_is_not_opened(self):
+        asked = []
+
+        def site(url, allowed_hosts):
+            asked.append(url)
+            return page(b"User-agent: *\nDisallow: /", "text/plain")(url, allowed_hosts)
+        code, text = read("https://example.com/x", get=site)
+        self.assertEqual((code, asked), (1, ["https://example.com/robots.txt"]))
+        self.assertIn("robots.txt", text)
 
 
 if __name__ == "__main__":

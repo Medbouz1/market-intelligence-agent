@@ -1,0 +1,13 @@
+# Définition de la tâche. Une consigne modifiée demande une nouvelle version : le hash du contenu le vérifie
+# (python tools : ai/taskdefs.py calcule content_hash ; tests/test_ai_tasks.py compare).
+# Les clés rendues, leur schéma et leurs règles sont ceux de research_press : une seule rédaction pour les deux.
+version = "1"
+stage = "extract"
+keys_of = "research_press"
+keys = ["facts", "consensus", "movers", "resolutions"]
+effort = "medium"
+max_output_tokens = 12000
+content_sha256 = "4aecef6bb2a5f2d612186d6a91634dcca875241d1e2703fd4e0526b72714c8bc"
+instruction = """
+Lis les documents ci-dessus et réponds aux priorités du dossier par des faits prouvés. Rends l'objet JSON demandé.
+"""

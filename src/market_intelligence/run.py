@@ -2,7 +2,8 @@
 
 Works without any AI: the edition is then degraded, with its data, its calculations and the list of what is
 missing. In CLOUD mode the AI is a Claude session: the command writes its orders, stops with the outcome
-« waiting » (exit code 10) and is run again once the answers are there.
+« waiting » (exit code 10) and is run again once the answers are there. With an API model (``ai.connect``), the
+command does everything by itself, in one go.
 
 Idempotent: a finished edition is not made again, an interrupted one is resumed, a failed one is tried again
 in a new run folder; nothing is overwritten. No broker connection, no order.
@@ -18,10 +19,12 @@ from dataclasses import dataclass
 from datetime import date, datetime, time
 from pathlib import Path
 
-from . import __version__, cli, control, history_series, interface, quant, schema_v4
+from . import __version__, alerts, cli, control, history_series, interface, quant, schema_v4
+from .ai import connect, leads
 from .ai import edition as ai_edition
 from .ai.engine import build_engine
 from .collect.bundle import load_bundle, save_bundle, validate_bundle
+from .collect.fetch import fetch
 from .collect.run import collect
 from .collect.store import RawStore
 from .config import load_config
@@ -30,9 +33,12 @@ from .fmt import PARIS
 from .normalize import edition_config, normalize, seed_history
 from .runstate import (DONE, FAILED, OK, PARTIAL, SKIPPED, WAITING, EditionLock, EditionLocked, open_run,
                        read_json, write_json)
+from .view_production import lost_research
 
 REPORT = cli.REPORT
 DEFAULT_DIRS = {"runs": "runs", "raw": "raw", "reports": "reports", "ai_calls": "ai_calls", "deliver": ""}
+SEARCH_COUNT, SEARCH_BUDGET_S = 8, 60                       # titles asked per company, seconds for all of them
+LOG_EDITIONS = 14                                          # past editions whose page log is read
 EXIT = {"complete": 0, "degraded": 0, "failed": 1, "locked": 3, "off": 4, "waiting": 10}
 
 
@@ -42,11 +48,10 @@ def cause(exc):
 
 
 class Waiting(Exception):
-    """The AI session has orders to answer before the edition can go on."""
+    """The edition cannot go on: the AI session has orders to answer, or its backup gave nothing (``trouble``)."""
 
-    def __init__(self, pending):
-        super().__init__("réponses attendues de la session : " + ", ".join(pending))
-        self.pending = list(pending)
+    def __init__(self, pending, trouble=None):
+        super().__init__("l'IA de secours n'a rien rendu : " + trouble if trouble else "réponses attendues de la session : " + ", ".join(pending))
 
 
 @dataclass(frozen=True)
@@ -87,6 +92,23 @@ def extra_collectors(cfg):
     return (collect_yahoo,)
 
 
+def title_search(cfg, count=SEARCH_COUNT):
+    """Search of press titles by company name or subject, in one edition of Yahoo: {words: rows, or the error of that search}.
+
+    None without Yahoo."""
+    if not cfg.get("yahoo", {}).get("enabled"):
+        return None
+    from .yahoo.client import ENGLISH, YahooClient, YahooError
+
+    def search(names, lang=ENGLISH):
+        try:
+            client = YahooClient(cfg["yahoo"] | {"budget_s": SEARCH_BUDGET_S})
+        except YahooError:                                 # no library: the collection has already said so
+            return {}
+        return dict(zip(names, client.map(lambda name: client.search(name, count, lang), names)))
+    return search
+
+
 class Edition:
     """The nine stages of one edition, resumable one by one."""
 
@@ -114,6 +136,11 @@ class Edition:
                                             bundle_id=bundle["bundle_id"], now=self.now,
                                             exchange_dir=self.file("ai"), wait=self.wait)
         return self._engine
+
+    def expect(self, obtained):
+        """A backup that gave nothing (key refused, no credit, service down) does not end the run: the session may still answer."""
+        if self._engine and self.cfg["ai"].get("backup") and not obtained:
+            raise Waiting([], self._engine.trouble)
 
     def set_aside(self, text):
         """Name a file of the past that cannot be read: it is left out, the edition goes on."""
@@ -182,6 +209,24 @@ class Edition:
                 continue
         return None
 
+    def page_log(self):
+        """Pages that the last editions opened, or could not open."""
+        log = []
+        for path in self._earlier("snapshot.extracted.json")[:LOG_EDITIONS]:
+            try:
+                log += read_json(path)["edition"]["collection"]["log"]
+            except (OSError, ValueError, KeyError):
+                continue
+        return log
+
+    def leads(self, snapshot, bundle):
+        """Leads of the research, gathered once: resumed after an answer, the run must write the same order."""
+        path = self.file("leads.json")
+        if not path.is_file():
+            write_json(path, {"titles": leads.gather(snapshot, bundle, self.asof, title_search(self.cfg)),
+                              "closed_sites": leads.closed_sites(self.page_log())})
+        return read_json(path)
+
     # --- stages -----------------------------------------------------------------------------------
 
     def collect(self):
@@ -218,12 +263,14 @@ class Edition:
     def extract(self):
         snapshot, bundle = read_json(self.file("snapshot.data.json")), load_bundle(self.file("bundle.json"))
         engine = self.engine(bundle)
-        report = None
+        report = found = None
         if engine is not None:                     # the research dossier also holds the computed regime and spreads
             report = data_report(snapshot, self.cfg, history=self.rows(snapshot), ledger=self.ledger(snapshot))
+            found = self.leads(snapshot, bundle)
         problem = None
         try:
-            result = ai_edition.extract(snapshot, bundle, self.store, engine, self.cfg, report=report)
+            result = ai_edition.extract(snapshot, bundle, self.store, engine, self.cfg, report=report, leads=found,
+                                        search=title_search(self.cfg), get=self.fetcher or fetch)
             if engine is not None and not result.get("pending"):
                 validate(result["snapshot"], self.cfg, stage="data")
         except Exception as exc:       # whatever the answer of the model broke, the collected data go on without it
@@ -231,6 +278,8 @@ class Edition:
             result = ai_edition.extract(snapshot, bundle, self.store, None, self.cfg)
         if result.get("pending"):
             raise Waiting(result["pending"])
+        self.expect(not result.get("lost") or engine.answered)
+        problem = problem or lost_research(result.get("lost"))
         write_json(self.file("snapshot.extracted.json"), result["snapshot"])
         write_json(self.file("facts.json"), {"facts": result["facts"], "missing": result["missing"]})
         status = SKIPPED if engine is None else PARTIAL if result["missing"] or problem else OK
@@ -263,6 +312,7 @@ class Edition:
         if result.get("pending"):
             raise Waiting(result["pending"])
         snapshot = result["snapshot"]
+        self.expect(any(schema_v4.present(snapshot, block) for block in ai_edition.WRITTEN))
         for entry in facts["missing"] + result["missing"]:
             if not schema_v4.present(snapshot, entry["block"]):
                 schema_v4.mark_missing(snapshot, entry["block"], entry["reason"], entry.get("items"))
@@ -346,11 +396,14 @@ class Edition:
                     self._replace(source, target / name)
                 except OSError as exc:
                     problems.append("livraison impossible de " + name + " : " + cause(exc))
+        frozen = []
         try:
-            interface.publish(read_json(self.file("report.json")), self.folders.reports, self.now(), self.cfg)
+            report = read_json(self.file("report.json"))
+            frozen = alerts.frozen(report, self.cfg)
+            interface.publish(report, self.folders.reports, self.now(), self.cfg)
         except Exception as exc:  # the edition is delivered: another application will read the one before
             problems.append("interface de lecture non écrite : " + cause(exc))
-        self.lines += ["AVERTISSEMENT : " + text for text in problems]
+        self.lines += ["AVERTISSEMENT : " + text for text in problems + frozen]
         return problems
 
     def _replace(self, source, target):
@@ -456,6 +509,8 @@ def _parser():
     parser.add_argument("--no-ai", action="store_true", help="aucun appel d'IA : édition dégradée")
     parser.add_argument("--no-wait", action="store_true",
                         help="n'attend plus la session : les textes sans réponse manquent à l'édition")
+    parser.add_argument("--backup", action="store_true",
+                        help="le modèle branché en secours répond à la place de la session (ai.connect)")
     parser.add_argument("--auto", action="store_true",
                         help="exécution planifiée : rien si la newsletter automatique est désactivée (control/)")
     parser.add_argument("--config", type=Path)
@@ -469,9 +524,9 @@ def main(argv=None):
     edition switched off, 10 waiting for the session."""
     args = _parser().parse_args(argv)
     try:
-        return _main(args, load_config(args.config))
+        return _main(args, connect.with_choice(load_config(args.config), args.root, args.backup))
     except EditionLocked as exc:
-        cli._say(["ARRÊT : " + str(exc)])
+        cli._say(["ARRÊT : " + str(exc) + ". L'IA de secours écrit peut-être l'édition : attendre dix minutes avant de relancer."])
         return EXIT["locked"]
     except (OSError, ValueError) as exc:
         cli._say(["ERREUR : " + str(exc)])
@@ -489,8 +544,12 @@ def _main(args, cfg):
     if edition_asof(day, args.cutoff) > now():
         cli._say(["ERREUR : l'heure d'arrêt de l'édition n'est pas encore passée."])
         return 2
-    outcome, lines, _ = run_edition(day, args.cutoff, cfg, folders_from(cfg, args.root, os.environ), os.environ,
+    env = connect.environment()
+    outcome, lines, _ = run_edition(day, args.cutoff, cfg, folders_from(cfg, args.root, os.environ), env,
                                     now=now, force=args.force, use_ai=not args.no_ai, wait=not args.no_wait)
+    if outcome in ("complete", "degraded") and day == now().date() and env.get("MI_PING_URL"):
+        problem = alerts.ping(env["MI_PING_URL"])
+        lines += ["AVERTISSEMENT : " + problem] if problem else []
     cli._say(lines + ["Issue de l'édition : " + {"complete": "complète", "degraded": "dégradée",
                                                  "failed": "échec", "waiting": "en attente de l'IA"}[outcome]])
     return EXIT[outcome]

@@ -14,9 +14,9 @@ from pathlib import Path
 from ..fmt import PARIS
 from . import providers as adapters
 from .budget import Budget
-from .journal import CallJournal
+from .journal import CallJournal, spent
 from .quality import QualityStore
-from .router import Router, parse_route
+from .router import BUDGET, UNAVAILABLE, Router, parse_route
 from .taskdefs import TASKS, load_task
 
 LOG = logging.getLogger(__name__)
@@ -80,6 +80,7 @@ class AIEngine:
         self.router, self.journal, self.budget, self.clock = router, journal, budget, clock
         self.exchange_dir = exchange_dir
         self._budget_alerts = []
+        self.answered, self.trouble = False, "aucun modèle disponible"      # one task got an answer, good or bad; why the last one got none
 
     def available(self, name):
         """True when a candidate of the task's route can be tried."""
@@ -88,6 +89,10 @@ class AIEngine:
     def run(self, task, check=None):
         """``Outcome`` of a task built by its definition."""
         outcome = self.router.run(task, check)
+        if outcome.reason not in (UNAVAILABLE, BUDGET):
+            self.answered = True
+        elif outcome.tried:
+            self.trouble = self.journal.scrub(outcome.tried[-1][1])
         if outcome.pending:
             self.journal.event_once("pending", task=task.name, key=outcome.pending)
         self._budget_alerts += self.budget.new_alerts()
@@ -113,7 +118,8 @@ class AIEngine:
         if not calls:
             return None
         kinds = {self._kind(call["provider"]) for call in calls}
-        cost = sum(call.get("cost_usd") or 0.0 for call in calls)
+        ids = {call["call_id"] for call in calls}
+        cost = spent([record for record in self.journal.records() if record.get("call_id") in ids])      # as the caps count it
         block = {"mode": kinds.pop() if len(kinds) == 1 else "mixed", "calls": len(calls),
                  "cost_usd": round(cost, 4),
                  "models": sorted({call["model"] for call in calls if call.get("status") == "ok"} or

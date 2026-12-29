@@ -251,7 +251,7 @@ class AnthropicTest(unittest.TestCase):
 @needs_jsonschema
 @unittest.skipUnless(HAS_OPENAI, "SDK openai absent")
 class OpenAICompatTest(unittest.TestCase):
-    def run_with(self, answer, table=None, key=None, status=200, headers=None, the_task=None):
+    def run_with(self, answer, table=None, key=None, status=200, headers=None, the_task=None, refuses=None):
         import httpx2
         import openai
         from market_intelligence.ai.providers.openai_compat import NO_KEY, OpenAICompatProvider
@@ -259,6 +259,8 @@ class OpenAICompatTest(unittest.TestCase):
 
         def handler(request):
             self.requests.append(request)
+            if refuses and refuses in request.content.decode():
+                return httpx2.Response(422, json={"error": {"message": "schema too deep"}})
             return httpx2.Response(status, json=answer, headers=headers or {})
 
         def factory(key_, base_url, timeout_s):
@@ -296,6 +298,16 @@ class OpenAICompatTest(unittest.TestCase):
         self.run_with(self.completion(GOOD), table=LOCAL | {"capabilities": LOCAL["capabilities"] | {"json_mode": True}})
         self.assertEqual(json.loads(self.requests[0].content)["response_format"], {"type": "json_object"})
 
+    def test_a_refused_schema_is_sent_again_in_the_prompt(self):
+        caps = LOCAL["capabilities"] | {"structured_output": True}
+        result = self.run_with(self.completion(GOOD), table=LOCAL | {"capabilities": caps | {"json_mode": True}}, refuses="json_schema")
+        self.assertEqual(result.output, {"items": ["un", "deux"]})
+        body = json.loads(self.requests[1].content)
+        self.assertEqual((len(self.requests), body["response_format"]), (2, {"type": "json_object"}))
+        self.assertIn('"minItems": 2', body["messages"][0]["content"])
+        with self.assertRaises(InvalidRequest):                          # no JSON mode declared: nothing else to try
+            self.run_with(self.completion(GOOD), table=LOCAL | {"capabilities": caps}, refuses="json_schema")
+
     def test_truncation_refusal_and_statuses(self):
         self.assertIn("coupée", self.run_with(self.completion('{"items"', "length")).error)
         with self.assertRaises(Refused):
@@ -307,6 +319,18 @@ class OpenAICompatTest(unittest.TestCase):
                 self.run_with({"error": {"message": "m"}}, status=status)
         with self.assertRaises(AuthError):
             self.run_with({"error": {"message": "m", "code": "insufficient_quota"}}, status=429)
+
+    def test_a_text_sent_in_parts_is_joined_without_the_thoughts(self):
+        parts = [{"type": "thinking", "thinking": [{"type": "text", "text": "voyons {"}]}, {"type": "text", "text": GOOD[:9]},
+                 {"type": "text", "text": GOOD[9:]}]
+        self.assertEqual(self.run_with(self.completion(parts)).output, {"items": ["un", "deux"]})
+
+    def test_tokens_not_reported_are_not_free(self):
+        def usage(**counts):
+            return self.run_with(self.completion(GOOD) | {"usage": counts}).usage
+        self.assertIsNone(usage(prompt_tokens=0, completion_tokens=0, total_tokens=0))
+        self.assertIsNone(usage(prompt_tokens=None, completion_tokens=None, total_tokens=None))
+        self.assertEqual(usage(prompt_tokens=100, completion_tokens=20, total_tokens=620).output_tokens, 520)     # thoughts
 
     def test_a_local_profile_needs_no_key_and_accepts_private_data(self):
         provider, reason = providers.create("local", LOCAL, {})

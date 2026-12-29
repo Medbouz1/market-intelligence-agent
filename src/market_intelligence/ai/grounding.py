@@ -4,9 +4,9 @@
 - Writing: every figure of a text exists in the dossier, at displayed rounding, with a compatible unit.
 
 Enumerated exceptions, and nothing else: instrument names and maturities of the configuration, years, dates and
-hours present in the dossier, and short labels (G7, T3, 52 semaines, moyenne à 50 jours…). Numbers are read in French
-and English spellings, with the reader of ``provenance`` (``_figures``); figures written in words before a unit are
-checked too.
+hours present in the dossier, and short labels (G7, T3, 3e trimestre, 52 semaines, moyenne à 50 jours…). Numbers are
+read in French and English spellings (« $1.8T », « 1 800 milliards »), with the reader of ``provenance``
+(``_figures``); figures written in words before a unit are checked too.
 """
 from __future__ import annotations
 
@@ -43,16 +43,27 @@ _DAY_MONTH = re.compile(r"\b(\d{1,2})(?:er|st|nd|rd|th|\.)?\s+" + _MONTH + r"\b(
 _MONTH_DAY = re.compile(r"\b" + _MONTH + r"\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!\d)(?:,?\s+(\d{4}))?")
 _DAY_SHORT = re.compile(r"\b(\d{1,2})(?:er|st|nd|rd|th)?\s+" + _SHORT + r"(?:,?\s+(\d{4})\b)?")
 _SHORT_DAY = re.compile(r"\b" + _SHORT + r"\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!\d)(?:,?\s+(\d{4})\b)?")
+# « Dec. 8-9 », « 8 et 9 decembre » : two days before or after one month. « mar 30, 2027 » : March, the year says so.
+_ANY_MONTH = "(" + _MONTH[1:-1] + "|" + _SHORT[1:-1] + ")"
+_TO = r"(?:er|st|nd|rd|th)?\s*(?:-|–|et|au|and|to|through|bis|und)\s*"
+_DAYS_MONTH = re.compile(r"(?<![\d,.])(\d{1,2})" + _TO + r"(\d{1,2})\s+" + _ANY_MONTH)
+_MONTH_DAYS = re.compile(r"\b" + _ANY_MONTH + r"\s+(\d{1,2})" + _TO + r"(\d{1,2})\b(?![,.]?\d|\s?%)")
+_MARCH = re.compile(r"\bmar\.?\s+(\d{1,2}),?\s+(\d{4})\b")
 _SHORT_WORD = re.compile(r"\b" + _SHORT)
 _MONTH_YEAR = re.compile(r"\b" + _MONTH + r"\s+(\d{4})\b")
 _SLASH = re.compile(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{4}))?\b")
 _HOUR = re.compile(r"\b(\d{1,2})\s?(?:h|heures?)\s?(\d{2})?\b|\b(\d{1,2}):(\d{2})\b")
 _YEAR = re.compile(r"(?<![\d,.])((?:19|20)\d{2})(?![\d,.]*\d)(?!\s?(?:%|pb\b|points?\b|\$|€|milli))")
-_LABEL = re.compile(r"\b(?:g7|g10|g20|[tqsh][1-4]|covid-19|m[123]|52 semaines"
+_LABEL = re.compile(r"\b(?:g7|g10|g20|f?[tqsh][1-4]|covid-19|m[123]|52 semaines"
+                    r"|[1-4](?:er|e)(?: et [1-4]e)? (?:trimestre|semestre)s?"
                     r"|moyennes? (?:mobiles? )?(?:a |de |sur )?(?:20|50|100|200)(?: jours| seances)?)\b")
 _MATURITY = re.compile(r"\b(?:a|taux|treasury|treasuries|bund|bunds|ust|rendements?|echeances?|maturites?|le|du|pente"
                        r"|segment)\s+(\d{1,2})(?:\s*(?:-|et|a)\s*(\d{1,2}))?\s+ans\b")
+_FISCAL = re.compile(r"\bfy(\d{2})\b")
 _GLUED = re.compile(r"\b(?=\w*\d)(?=\w*[a-z])\w+\b")
+_AMOUNT = re.compile(r"(?<=\d)(bn|b|mn|m|trn|tn|t|bps?|pb|mds?)\b")            # « $24B », « 25bps »
+_SPELLED = {"b": "billion", "bn": "billion", "m": "million", "mn": "million", "t": "trillion", "tn": "trillion",
+            "trn": "trillion"}
 _NUMBER = re.compile(r"\d+(?:,\d+)*")
 _UNIT = re.compile(r"\s?(%|pour ?cents?|per ?cent|pb\b|points? de base|basis points?|bps?\b|milliards?\b|billions?\b"
                    r"|mds?\b|millions?\b|trillions?\b)")
@@ -144,10 +155,14 @@ def add_text(grounds, text):
             grounds.years |= {value[2]} if value[2] else set()
         else:
             (grounds.years if kind == "year" else grounds.hours).add(value)
+    masked = _spelled(masked)
     grounds.words |= set(_GLUED.findall(masked))
+    grounds.years |= {2000 + int(year) for year in _FISCAL.findall(masked)}
     for values, unit, _token in _numbers(masked):
         for value in values:
             grounds.numbers.setdefault(value, set()).add(unit)
+            if unit == "T":                                                     # 1.8 trillion : 1 800 milliards
+                grounds.numbers.setdefault(value * 1000, set()).add("Md")
 
 
 def add_value(grounds, value):
@@ -198,6 +213,8 @@ def _dates(text):
         found.append(("day", (int(month), int(number), int(year) if year else None)))
         return " "
 
+    text = _MARCH.sub(r"march \1 \2", text)
+    text = _MONTH_DAYS.sub(r"\1 \2 \1 \3", _DAYS_MONTH.sub(r"\1 \3 \2 \3", text))
     text = _ISO.sub(lambda m: day(m[2], m[3], m[1]), text)
     text = _DAY_MONTH.sub(lambda m: day(_MONTHS[m[2]], m[1], m[3]), text)
     text = _MONTH_YEAR.sub(lambda m: found.append(("year", int(m[2]))) or " ", text)
@@ -215,6 +232,11 @@ def _unit(text, end):
     if not found:
         return ""
     return next(unit for unit, heads in _UNITS if found[1].startswith(heads))
+
+
+def _spelled(text):
+    """« 24b » → « 24 billion », « 25bps » → « 25 bps »."""
+    return _AMOUNT.sub(lambda m: " " + _SPELLED.get(m[1], m[1]), text)
 
 
 def _numbers(text):
@@ -281,7 +303,7 @@ def text_problems(text, grounds):
     """French problems of the figures, dates and hours of a text that the grounds do not hold."""
     masked, dates = _dates(_masked_names(plain(text), grounds))
     problems = list(_date_problems(dates, grounds))
-    masked = _mask_allowed(masked, grounds)
+    masked = _spelled(_mask_allowed(masked, grounds))
     problems += ["terme chiffré absent du dossier (" + word + ")" for word in _GLUED.findall(masked)]
     return problems + list(_number_problems(masked, grounds))
 
@@ -290,7 +312,7 @@ def figures_in(text, cfg):
     """Every figure of a text outside names, dates and maturities (used to refuse a figure, whatever it is)."""
     grounds = new_grounds(cfg)
     masked, _found = _dates(_masked_names(plain(text), grounds))
-    return [token for _values, _unit_, token in _numbers(_mask_allowed(masked, grounds))]
+    return [token for _values, _unit_, token in _numbers(_spelled(_mask_allowed(masked, grounds)))]
 
 
 def quoted(text, cfg):
@@ -299,7 +321,7 @@ def quoted(text, cfg):
     grounds = new_grounds(cfg)
     masked, _found = _dates(_masked_names(plain(text), grounds))
     out = set()
-    for values, unit, token in _numbers(_mask_allowed(masked, grounds)):
+    for values, unit, token in _numbers(_spelled(_mask_allowed(masked, grounds))):
         value = max(values)
         if unit or "," in token or value >= 100:
             out.add((value, unit))

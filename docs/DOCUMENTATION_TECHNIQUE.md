@@ -124,7 +124,7 @@ Contenu des calculs :
 | `view.py` | modèle de présentation commun au texte et au PDF | `view.build_view(report, cfg=None)` ; `view.PART_TITLES`, `view.PART_BLOCKS`, `view.TILE_ROWS`, `view.ASSET_CLASSES`, `view.MISSING_SCENARIOS`, `view.NO_LEDGER`, `view.NO_TECHNICALS`, `view.NO_OPPORTUNITY` |
 | `view_production.py` | ce que 0.4 et 0.5 ajoutent au modèle : bandeau dégradé, causes, communiqués, catégories, production, échec | `view_production.degraded(report)`, `view_production.missing_lines(report, cfg)`, `view_production.headlines(report, sources, numbers, cfg)`, `view_production.production_lines(report)`, `view_production.failure(report, cfg)` ; libellés `BLOCK_LABELS`, `REASON_TEXTS`, `REASON_SHORT`, `CATEGORY_LABELS` |
 | `view_final.py` | édition finale (0.6) : blocs courts, textes nettoyés, annexes compactes | `view_final.clean(report)`, `view_final.overlay(view, report, ctx, links, words)`, `view_final.arrange(view)` ; `view_final.PART_BLOCKS`, `view_final.MAX_SECTORS`, `view_final.SCENARIO_HEADS` |
-| `view_quant.py` | modèle d'affichage du bloc `quant`, en fonctions pures | `view_quant.markets_table`, `sessions` (dernière séance achevée), `curves`, `rotation`, `styles`, `breadth`, `movers`, `volatility`, `correlations`, `technicals`, `earnings` ; `view_quant.HEAT` (seuils de teinte) |
+| `view_quant.py` | modèle d'affichage du bloc `quant`, en fonctions pures | `view_quant.markets_table`, `sessions` (dernière séance achevée), `curves`, `rotation`, `styles`, `breadth`, `movers`, `ideas`, `volatility`, `correlations`, `technicals`, `earnings` ; `view_quant.HEAT` (seuils de teinte) |
 | `markdown.py` | version texte en six parties | `markdown.render_markdown(report, cfg=None)` ; `markdown.RENDER` (bloc → fonction de rendu) |
 | `markdown_final.py` | texte de l'édition finale (0.6), mêmes blocs et même ordre que le PDF | `markdown_final.RENDER_FINAL` (complète `markdown.RENDER`) |
 | `pdf.py` | PDF A4 en six parties | `pdf.render_pdf(report, output, fonts=None, cfg=None)` → `{pages, sections}` (première page de chaque partie), `pdf.dashboard_overflows(layout)` ; `pdf.SECTIONS` (titres des parties), `pdf.RENDER` (bloc → méthode de rendu) |
@@ -199,7 +199,7 @@ Hors paquet, bibliothèque standard seulement : `build_snapshot(report_date, bud
 
 ### 3.9 Moteur quantitatif (`quant/`)
 
-`quant.compute(bundle, snapshot, cfg, …)` rend le bloc et ses sources. `quant.build` les ajoute au snapshot. Un module par sous-bloc : `horizon_rows` (horizons et courbes miniatures), `curve_points`, `relative` (rotation et styles), `panels` et `breadth`, `movers`, `volatility`, `correlations`, `technical_rows`, `earnings`. `inputs` ouvre les séries connues à l'arrêt, `jumps` écarte les sauts suspects, `members` nomme les sociétés.
+`quant.compute(bundle, snapshot, cfg, …)` rend le bloc et ses sources. `quant.build` les ajoute au snapshot. Un module par sous-bloc : `horizon_rows` (horizons et courbes miniatures), `curve_points`, `relative` (rotation et styles), `panels` et `breadth`, `movers`, `ideas` (docs/TRADING_IDEAS.md), `volatility`, `correlations`, `technical_rows`, `earnings`. `inputs` ouvre les séries connues à l'arrêt, `jumps` écarte les sauts suspects, `members` nomme les sociétés.
 
 ### 3.10 Couche IA (`ai/`)
 
@@ -213,7 +213,11 @@ Hors paquet, bibliothèque standard seulement : `build_snapshot(report_date, bud
 | `blocks*.py`, `prose.py`, `writing.py`, `finalcheck.py` | contrôle des blocs écrits, élément par élément, puis essai du contrôle final |
 | `outputs.py`, `check_answer.py` | forme d'une réponse |
 | `journal.py`, `budget.py`, `costs.py`, `quality.py` | journal, plafonds, prix, résultats d'évaluation |
-| `documents.py` | documents archivés proposés aux tâches d'extraction (API) |
+| `connect.py` | choix de l'IA par une commande : essai, limites, prix, plafonds, `control/ai.json` ; `with_choice(cfg, root)` l'applique |
+| `leads.py` | pistes : titres datés du bundle et recherche par nom ; sites laissés de côté |
+| `agent.py`, `pages.py` | recherche par un modèle sans navigateur ; ouverture des pages (robots.txt, paywall, texte de l'article) |
+| `ask.py` | réponse à une question d'AlphaLab par le modèle branché |
+| `documents.py` | documents archivés proposés aux tâches d'extraction, groupes de pages à lire (API) |
 | `types.py` | types et erreurs |
 
 ## 4. Schéma, champ par champ
@@ -489,12 +493,12 @@ Le bloc `quant` est facultatif, chacun de ses sous-blocs aussi. Il est calculé 
 
 | Élément | Règle | Type |
 |---|---|---|
-| `quant.<sous-bloc>` | structure et types de chaque sous-bloc (`horizons`, `sparklines`, `curves`, `rotation`, `styles`, `breadth`, `movers`, `volatility`, `correlations`, `technicals`, `earnings`) ; une liste peut être donnée telle quelle ou sous `{"rows", "source_ids", "note"}` | B |
+| `quant.<sous-bloc>` | structure et types de chaque sous-bloc (`horizons`, `sparklines`, `curves`, `rotation`, `styles`, `breadth`, `movers`, `ideas`, `volatility`, `correlations`, `technicals`, `earnings`) ; une liste peut être donnée telle quelle ou sous `{"rows", "source_ids", "note"}` | B |
 | `quant.meta.<sous-bloc>` | `source_ids` connus, `note` texte ou nulle : sources et note du sous-bloc, ou raison de son absence | B |
 | `source_ids`, à toute profondeur | identifiants de sources connues | B |
 | `asof`, `date`, `refs`… | rien après le cutoff (une date du jour même est admise) ; `earnings[].date` : jamais avant l'édition | B |
 | `horizons[].session` | objet ou nul : dernière séance achevée (`date`, `close`, `change`, `reference_date`) d'un marché affiché à son cours du matin | B |
-| `movers[].reason` | exige `source_ids` sur la ligne | B |
+| `movers[].reason`, `ideas[].new[].reason` | exige `source_ids` sur la ligne | B |
 | Textes libres (`note`, `reason`) | garde anti-recommandation | B |
 | Identifiant interne de source dans un texte rédigé | nommé dans l'avertissement ; remplacé par l'organisme au rendu | A |
 
@@ -508,7 +512,7 @@ Une édition 0.6 se rend dans une seule version courte (`view["layout"] == "fina
 - **Agenda (partie 6)** : rendez-vous et publications à venir dans une seule table, par date, avec consensus et valeur précédente ; le rendez-vous clé est marqué.
 - **Annexes** : provenance, une ligne par famille de sources avec les calculs qu'elle nourrit ; sources groupées par organisme (plage de numéros au-delà de six pages) ; avertissements par type, avec leur nombre ; instruments absents avec leur cause.
 - **Textes** : identifiant interne de source → organisme ; citation que les polices ne dessinent pas → retirée, la phrase reste ; texte complet dans `market_intelligence.json`.
-- **Taille** : `fitted` essaie les tailles `SCALES` pour obtenir 10 à 12 pages (pas de minimum pour une édition dégradée) et une dernière page remplie à 40 % au moins, sans page intérieure remplie à moins de 75 %. Un titre n'est jamais seul en bas de page (`titled`), une note ne commence jamais une page (dernière ligne de sa table).
+- **Taille** : `fitted` essaie les tailles `SCALES` pour obtenir 10 à 12 pages (pas de minimum pour une édition dégradée) et une dernière page remplie à 40 % au moins, sans page intérieure remplie à moins de 75 %. Si aucune taille ne donne tout, neuf pages pleines passent avant dix pages dont la dernière est presque vide. Un titre n'est jamais seul en bas de page (`titled`), une note ne commence jamais une page (dernière ligne de sa table).
 - **Données seules** (sans texte d'IA) : les parties sans contenu ne sont pas publiées et le bandeau le dit ; les registres passent alors en partie 6.
 
 ## 5. Configuration

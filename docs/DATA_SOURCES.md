@@ -93,7 +93,7 @@ Colonnes communes : Source | Données | Priorité | Classe | API / format | Fré
 | Cboe : historique du VIX | Clôtures quotidiennes depuis 1990 | P1 | C | CSV `https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv` | Mis à jour chaque jour ; heure à vérifier | Avertissements Cboe : reproduction, diffusion et stockage en base interdits sans accord écrit préalable | Colonnes à vérifier | Gratuit | vérifié le 2026-12-02 |
 | FRED : `VIXCLS` | Clôture du VIX | P2 | B | API FRED (clé) | à vérifier | Note de la série : « Copyright, 2016, Chicago Board Options Exchange, Inc. Reprinted with permission ». Catégorie FRED « Copyrighted: Citation Required » : selon les conditions générales de FRED (section IV), usage commercial interne et rapports à des clients permis, avec citation de Cboe et de FRED. Les conditions de l'API exigent toutefois l'accord du propriétaire au-delà de l'usage personnel, et interdisent de stocker ou d'archiver le contenu FRED | Droits de reprise automatisée à confirmer avec Cboe | Gratuit avec clé | vérifié le 2026-12-02 ; reprise automatisée à confirmer |
 | STOXX : VSTOXX (V2X) | Indice de volatilité Euro Stoxx 50 | P1 | D | - | Diffusion de 9 h 15 à 17 h 30 | Mêmes conditions STOXX qu'en 3.3 | - | Licence | vérifié le 2026-12-02 |
-| ICE : MOVE | Volatilité implicite des Treasuries | P1 | D | - | - | Indice détenu par ICE ; conditions propres au MOVE à vérifier | - | Licence | à vérifier |
+| ICE : MOVE | Volatilité implicite des Treasuries | P1 | D | - | - | Indice détenu par ICE ; conditions propres au MOVE à vérifier | Lu chez Yahoo (`^MOVE`) depuis le 29/12/2026, usage personnel (partie 5) | Licence pour le flux de l'éditeur | à vérifier |
 
 ### 3.5 Crédit
 
@@ -171,7 +171,7 @@ Pages des fournisseurs lues le 2 décembre 2026. « Non lu » : la page ne s'ouv
 
 | Source | Apport pour MIA | Accès | Quota lu | Consigne d'emploi | Variable |
 |---|---|---|---|---|---|
-| SEC EDGAR | comptes américains tels que publiés, dates de dépôt : Equity Research | sans clé ; nom et contact exigés dans l'en-tête | 10 requêtes par seconde | en-tête déclaré ; pas de parcours du site | `MI_SEC_CONTACT` |
+| SEC EDGAR | comptes américains tels que publiés, dates de dépôt : Equity Research | sans clé ; nom et contact exigés dans l'en-tête | 10 requêtes par seconde | en-tête déclaré ; pas de parcours du site. Les dépôts sont lus depuis le 29/12/2026 avec un en-tête générique, sans contact | `MI_SEC_CONTACT` |
 | FRED | écarts de crédit IG et HY, conditions financières, points morts | clé gratuite (compte) | non publié | usage personnel non commercial ; interdiction de stocker, de mettre en cache ou d'archiver, et d'entraîner une IA ; séries de tiers soumises à leur propriétaire ; mention « uses the FRED® API but is not endorsed » : lecture à chaque édition, aucun fichier gardé | `MI_FRED_KEY` |
 | BLS v2 | CPI, PPI, emploi, JOLTS officiels | clé gratuite par courriel, à renouveler chaque année ; v1 sans clé, 25 requêtes par jour : répond (testé le 2026-12-02) | 500 requêtes par jour, 50 séries | date de consultation et mention du BLS ; contenu non modifié | `MI_BLS_KEY` |
 | BEA | PIB, PCE, revenus | clé gratuite (nom, courriel) | non lu | ne pas laisser croire à une approbation | `MI_BEA_KEY` |
@@ -191,7 +191,7 @@ Pages des fournisseurs lues le 2 décembre 2026. « Non lu » : la page ne s'ouv
 | Twelve Data, offre Basic | recoupement | clé gratuite | 8 par minute, 800 par jour | usage interne sans affichage : recoupement seulement, jamais imprimé | `MI_TWELVEDATA_KEY` |
 | Finnhub, Financial Modeling Prep | à vérifier (pages non lues) | - | - | Finnhub : usage personnel, données effacées à la fin de l'abonnement | - |
 
-Restent exclues, parce que payantes pour notre usage : API CME FedWatch (25 $ par mois), Reuters et LSEG, Bloomberg, ICE (Brent, MOVE, DXY), LBMA et IBA, LME, iTraxx et CDX, VSTOXX, licences d'indices (STOXX, Nasdaq, Euronext, S&P, Nikkei, Hang Seng), API Trading Economics. Ce sont les flux et les licences qui sont exclus : les pages publiques et gratuites de ces éditeurs peuvent être lues.
+Restent exclues, parce que payantes pour notre usage : API CME FedWatch (25 $ par mois), Reuters et LSEG, Bloomberg, ICE (flux du Brent, du MOVE et du DXY), LBMA et IBA, LME, iTraxx et CDX, VSTOXX, licences d'indices (STOXX, Nasdaq, Euronext, S&P, Nikkei, Hang Seng), API Trading Economics. Ce sont les flux et les licences qui sont exclus : les pages publiques et gratuites de ces éditeurs peuvent être lues.
 
 ## 4. Sources citées par la newsletter de référence
 
@@ -212,11 +212,11 @@ Règle : une source n'entre jamais au registre ni dans un collecteur parce que l
 | Forex Factory | Ne pas intégrer | Origine du consensus inconnue. |
 | Reuters, Bloomberg (presse) | Seulement en mode manuel | Article daté et attribué ; collecte selon abonnement et conditions. |
 | Bloomberg (fonction de terminal) | Ne pas intégrer | Terminal payant, non reproductible. |
-| Semafor et presse gratuite | Seulement en mode manuel | Article daté, origine déclarée. |
+| Presse gratuite | Titres datés, puis page ouverte par la recherche | Cinq fils (partie 5, point 9) et les titres de Yahoo. Un titre est une piste, jamais une preuve ; article daté, origine déclarée. |
 | Circana | Ne pas intégrer | Panel privé payant. Citable seulement à travers un article daté. |
 | WSTS | Seulement en mode manuel | Communiqué gratuit, P1 pour sa propre prévision ; publication rare. |
 | Fitch Ratings | Seulement en mode manuel | Communiqué citable ; recherche payante. |
-| SEC EDGAR | Collecteur possible | Classe A, conditions claires (3.10 et 3.12). Il manque le contact que la SEC exige dans l'en-tête : le propriétaire choisit l'adresse. |
+| SEC EDGAR | Lu pour les études | Classe A, conditions claires (3.10 et 3.12). Dépôts 8-K, 10-Q et 10-K d'une société américaine, quelques pages par étude, quand la recherche passe par un modèle d'API (`equity/filings.py`). La SEC demande un contact dans l'en-tête : il manque, et le propriétaire peut en choisir un. |
 | Recherche de courtiers et de banques | Ne pas intégrer | Recherche réservée aux clients. Les changements de recommandation sont exclus par la garde anti-recommandation. |
 | Banque de Corée | Seulement en mode manuel | Source officielle gratuite ; format et conditions à vérifier. |
 | Marchés de paris | Ne pas intégrer | Plateformes hors marchés financiers régulés. |
@@ -232,8 +232,8 @@ Règle commune : une donnée absente reste vide. Le rapport ne la remplace jamai
 | UST 2, 10, 30 ans ; Bund 2, 10, 30 ans ; JGB 2, 10, 30 ans | Trésor américain, Bundesbank, ministère des Finances du Japon | réutilisation permise (partie 7) |
 | Gilts 2, 10, 30 ans | Bank of England, courbe estimée | usage personnel, non commercial |
 | EUR/USD de repli, communiqués Fed et BCE, statistiques et calendrier de la zone euro | BCE, Fed, Eurostat | réutilisation permise, source citée |
-| indices, changes, matières premières, VIX, fonds cotés, futures, bitcoin, panneaux de membres, agenda chiffré, résultats à venir | Yahoo Finance par yfinance | usage personnel seulement |
-| écarts de crédit (OAS), CSI 300, MOVE, VSTOXX, CDS, OAT, BTP, probabilités implicites | aucune | « non collecté » |
+| indices, changes, matières premières (dont gaz TTF, aluminium et blé), VIX, MOVE, fonds cotés, futures, bitcoin, panneaux de membres, agenda chiffré, résultats à venir | Yahoo Finance par yfinance | usage personnel seulement |
+| écarts de crédit (OAS), CSI 300, VSTOXX, CDS, OAT, BTP, probabilités implicites | aucune | « non collecté » |
 
 Si Yahoo est éteint ou refuse de répondre, S&P 500, Nasdaq 100, CAC 40, Euro Stoxx 50, or, Brent et WTI sont « non collecté ». L'édition sort dégradée, avec les taux officiels et l'EUR/USD de la BCE. Les règles de régime et les co-mouvements qui ont besoin de ces instruments donnent « indéterminé ».
 
@@ -243,11 +243,12 @@ Si Yahoo est éteint ou refuse de répondre, S&P 500, Nasdaq 100, CAC 40, Euro S
    - Avant une publication commerciale : licence avec droits de stockage, d'affichage et d'usage par une IA.
 2. **Secteurs.** Les indices Stoxx 600 et GICS sont en classe D. Aujourd'hui : fonds cotés (11 SPDR américains, 19 iShares STOXX Europe 600) donnés par Yahoo. Ce sont des fonds, pas les indices : frais et dividendes diffèrent.
 3. **iTraxx, CDX et écarts de crédit.** Indices de CDS : non suivis. OAS ICE BofA : non collectés (aucune clé FRED à ce jour). Le crédit est montré par les fonds HYG et LQD. Le régime de marché lit HYG en sens inverse, et le rapport écrit qu'il tient lieu de l'écart, non collecté.
-4. **MOVE et VSTOXX.** Non disponibles. Une volatilité réalisée calculée porte ce nom, jamais celui d'un indice.
+4. **MOVE et VSTOXX.** Le MOVE vient de Yahoo (`^MOVE`). Yahoo l'étiquette au nom d'un autre indice, mais ses valeurs sont les bonnes : 82,73 le 24/12/2026, comme dans deux autres sources. VSTOXX : non disponible. Une volatilité réalisée calculée porte ce nom, jamais celui d'un indice.
 5. **VIX.** Dernière clôture donnée par Yahoo. Le fichier du Cboe n'est pas lu : son stockage en base est interdit sans accord écrit.
 6. **Asie à 8 h.** Selon les heures de clôture et les retards de la configuration, la clôture du jour de Tokyo et de Séoul est connue en hiver, pas en été ; pour Hong Kong, c'est toujours celle de la veille. CSI 300 : « non collecté » (une seule séance disponible chez Yahoo). À confirmer en direct sur les premières éditions.
-7. **Matières premières et change.** Contrats à terme exacts et change au comptant donnés par Yahoo, dernier cours public à 8 h. Le « Brent » est le contrat BZ du NYMEX, pas celui de l'ICE, et le rapport le dit. Les conditions de CME interdisent tout usage de ses données par une IA.
+7. **Matières premières et change.** Contrats à terme exacts et change au comptant donnés par Yahoo, dernier cours public à 8 h. Le « Brent » est le contrat BZ du NYMEX, pas celui de l'ICE, et le rapport le dit. Les conditions de CME interdisent tout usage de ses données par une IA. Le gaz européen est le contrat TTF, l'aluminium celui du COMEX (pas celui du LME), le blé celui de Chicago. Leur dernier cours peut manquer un jour férié : la ligne est alors absente, avec sa cause.
 8. **Consensus.** Aucune source gratuite n'autorise sa collecte automatique. Le calendrier de Yahoo n'en contenait aucun le 2 décembre 2026. La recherche de la session peut en ajouter un, s'il est daté avant la publication et lu sur une page. Sinon, le champ reste vide et aucune surprise n'est calculée.
+9. **Presse.** Cinq fils RSS ouverts, choisis après essai le 29/12/2026 : CNBC, InvestingLive, Le Figaro, GlobeNewswire (communiqués de sociétés) et The Guardian. Écartés : Les Echos (payant), Financial Times et MarketWatch (refus), BBC (trop peu de marchés). Le code respecte `robots.txt`, page par page. Un article payant ou une page qui refuse la lecture reste fermé.
 9. **Probabilités implicites des banques centrales.** Jamais recalculées par le code. Elles ne peuvent entrer que comme fait daté et sourcé.
 10. **Taux français, italiens et espagnols.** Non collectés. Banco de España : API sans clé et réutilisation libre vérifiées, code de la série à trouver. Banca d'Italia : reproduction interdite sans autorisation écrite. Banque de France : clé gratuite à créer ; les TEC sont administrés par Euronext Paris. Les écarts OAT-Bund et BTP-Bund ne sont pas calculés.
 
@@ -263,7 +264,8 @@ Si Yahoo est éteint ou refuse de répondre, S&P 500, Nasdaq 100, CAC 40, Euro S
 | 6 | Flux Fed et BCE (RSS), calendrier Eurostat (iCalendar) | communiqués datés ; agenda des euro-indicateurs (dates) | fait : `fed_press`, `fed_monetary`, `ecb_press`, `eurostat_calendar` |
 | 7 | Eurostat (API) | sept statistiques de la zone euro | fait : `eurostat`. BLS : pas de collecteur (robots.txt, date de publication inconnue) |
 | 8 | Yahoo Finance par yfinance | voir la partie 5 | fait : `yahoo` (décision du propriétaire) |
-| 9 | SEC EDGAR | comptes tels que publiés, dépôts datés (Equity Research) | à écrire : adresse de contact à choisir par le propriétaire |
+| 9 | SEC EDGAR | comptes tels que publiés, dépôts datés (Equity Research) | dépôts lus par la recherche d'une étude (`equity/filings.py`) ; comptes (XBRL) : non écrit |
+| 11 | Fils de presse (RSS) | titres datés, pistes de la recherche | fait : `cnbc`, `investinglive`, `figaro`, `globenewswire`, `guardian` |
 | 10 | BCE : courbes `YC` ; CFTC COT | courbe AAA ; positions hebdomadaires | non écrit : conditions à vérifier |
 
 Les sources de classe B sont admises depuis le soir du 2 décembre 2026. Aucune clé n'existe encore : aucune n'est lue. Les stocks de pétrole de l'EIA n'apparaissent que si l'agenda de Yahoo les donne.

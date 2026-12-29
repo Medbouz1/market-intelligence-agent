@@ -6,7 +6,7 @@ from test_ai_support import Clock, TempCase, needs_jsonschema
 from market_intelligence.ai import router as r
 from market_intelligence.ai.budget import Budget
 from market_intelligence.ai.costs import parse_prices
-from market_intelligence.ai.journal import CallJournal
+from market_intelligence.ai.journal import CallJournal, spent
 from market_intelligence.ai.outputs import portable_schema, read_output
 from market_intelligence.ai.quality import QualityStore, save_result
 from market_intelligence.ai.types import (AIResult, AITask, AuthError, Capabilities, ContextPart, InvalidRequest,
@@ -69,6 +69,13 @@ class RouterCase(TempCase):
 
 
 class RetryTest(RouterCase):
+    def test_an_answer_that_breaks_the_adapter_is_a_failure_of_the_provider_counted_in_full(self):
+        broken = AttributeError("'str' object has no attribute 'usage'")
+        outcome = self.router(Scripted("a", [broken] * 3)).run(task())
+        self.assertEqual((outcome.result, outcome.reason, self.statuses()), (None, "provider_unavailable", ["error"] * 3))
+        self.assertIn("réponse illisible", self.journal.calls()[0]["error"])
+        self.assertGreater(spent(self.journal.records()), 0)
+
     def test_a_valid_answer_is_kept_with_its_call_id_and_cost(self):
         outcome = self.router(Scripted("a", [GOOD])).run(task())
         self.assertEqual(outcome.result.output, {"items": ["un"]})
@@ -270,7 +277,7 @@ def read(raw, schema=SCHEMA, **kw):
 @needs_jsonschema
 class OutputTest(unittest.TestCase):
     def test_fences_and_surrounding_text_are_set_aside(self):
-        for raw in ("```json\n" + GOOD + "\n```", "Voici :\n" + GOOD + "\nFin"):
+        for raw in ("```json\n" + GOOD + "\n```", "Voici :\n" + GOOD + "\nFin", "<think>Un {objet} ?</think>\n" + GOOD):
             self.assertEqual(read(raw).output, {"items": ["un"]})
 
     def test_out_of_schema_outputs_are_refused_with_a_french_reason(self):

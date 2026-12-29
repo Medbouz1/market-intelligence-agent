@@ -1,9 +1,9 @@
 """Exact futures contracts: which one an edition shows, and what its symbol says.
 
 By default the contract is the one Yahoo's continuous series follows (``underlyingSymbol``, which rolls with the
-open interest). Where the press quotes the nearest month until it expires (oil), the configuration gives a
-``roll``: the candidates are built from the month codes and the first one is kept whose expiry, read on Yahoo, is
-more than ``days`` business days away.
+open interest). On Monday mornings Yahoo names none (« GC.CMX »): the most traded of the next ones is kept. Where the
+press quotes the nearest month until it expires (oil), the configuration gives a ``roll``: the candidates are built
+from the month codes and the first one is kept whose expiry, read on Yahoo, is more than ``days`` business days away.
 """
 from __future__ import annotations
 
@@ -16,10 +16,12 @@ from .client import YahooError
 MONTH_CODES = "FGHJKMNQUVXZ"
 EXCHANGES = {"NYM": "NYMEX", "CMX": "COMEX", "CME": "CME", "CBT": "CBOT", "NYB": "ICE Futures US"}
 CANDIDATES = 4                              # delivery months tried, from the month of the edition
+ACTIVE = 6                                  # the same for the most traded one: in July, gold already trades December
 # A monthly contract further away means a nearer one was not read.
 # shortcut: WTI is 38 days away when the 25th is a Monday holiday, then missing one day, revisit before December 2028
 WITHIN_DAYS = 36
 _CONTRACT = re.compile(r"([A-Z0-9]+)([FGHJKMNQUVXZ])(\d{2})\.([A-Z]{3})")
+_FAMILY = re.compile(r"([A-Z0-9]+)(\.(?:" + "|".join(EXCHANGES) + "))")
 _MONTH_NAMES = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _NAMED_MONTH = re.compile(r"\b(" + "|".join(_MONTH_NAMES) + r")[ -](?:20)?(\d{2})\b")
 
@@ -62,16 +64,11 @@ def business_days_before(day, count):
     return day
 
 
-def _symbols(roll, day):
-    for n in range(CANDIDATES):
+def _listed(root, suffix, client, day, count):
+    """(symbol, info, expiry) of the next contracts not expired; a candidate that cannot be read stops everything."""
+    for n in range(count):
         month = day.month - 1 + n
-        yield roll.root + MONTH_CODES[month % 12] + str(day.year + month // 12)[2:] + roll.suffix
-
-
-def _nearest(roll, client, asof):
-    """(contract, info) of the nearest contract not yet rolled; a candidate that cannot be read stops everything."""
-    day = asof.astimezone(PARIS).date()
-    for symbol in _symbols(roll, day):
+        symbol = root + MONTH_CODES[month % 12] + str(day.year + month // 12)[2:] + suffix
         try:
             info = client.info(symbol)
         except YahooError as exc:
@@ -79,7 +76,14 @@ def _nearest(roll, client, asof):
                 continue
             raise
         expiry = expiry_of(info)
-        if expiry is None or day >= business_days_before(expiry, roll.days):
+        if expiry is not None:
+            yield symbol, info, expiry
+
+
+def _nearest(roll, client, day):
+    """(contract, info) of the nearest contract not yet rolled."""
+    for symbol, info, expiry in _listed(roll.root, roll.suffix, client, day, CANDIDATES):
+        if day >= business_days_before(expiry, roll.days):
             continue
         if (expiry - day).days > WITHIN_DAYS:
             raise YahooError("échéance la plus proche illisible (premier contrat trouvé : " + symbol + ")", "not_found")
@@ -87,13 +91,25 @@ def _nearest(roll, client, asof):
     raise YahooError("aucun contrat non échu trouvé (" + roll.root + ")", "not_found")
 
 
+def _most_traded(root, suffix, client, day):
+    """(contract, info) of the contract with the largest volume, then open interest."""
+    found = list(_listed(root, suffix, client, day, ACTIVE))
+    if not found:
+        raise YahooError("aucun contrat non échu trouvé (" + root + ")", "not_found")
+    symbol, info, _expiry = max(found, key=lambda one: (one[1].get("volume") or 0, one[1].get("openInterest") or 0))
+    return contract_of(symbol), info
+
+
 def choose(spec, client, asof):
-    """(contract, info) of the contract an edition shows for a future."""
+    """(contract, info, French rule) of the contract an edition shows for a future."""
+    day = asof.astimezone(PARIS).date()
     if spec.roll is not None:
-        return _nearest(spec.roll, client, asof)
+        return *_nearest(spec.roll, client, day), "échéance la plus proche"
     info = client.info(spec.ticker)
-    contract = contract_of(info.get("underlyingSymbol"))
-    if contract is None:
-        raise YahooError("contrat exact inconnu (underlyingSymbol : " + str(info.get("underlyingSymbol")) + ")",
-                         "not_found")
-    return contract, info
+    named = str(info.get("underlyingSymbol"))
+    if contract_of(named):
+        return contract_of(named), info, "contrat suivi par Yahoo"
+    family = _FAMILY.fullmatch(named)
+    if family is None:
+        raise YahooError("contrat exact inconnu (underlyingSymbol : " + named + ")", "not_found")
+    return *_most_traded(*family.groups(), client, day), "contrat le plus échangé"

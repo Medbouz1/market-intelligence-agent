@@ -2,7 +2,8 @@
 
 A writing task is a list of blocks: its schema and its rules are composed from the shared definitions
 (``tasks/_shared/blocks.json`` and ``block_<name>.md``), so the single order of a session and the separate tasks of
-an API provider follow the same rules. A task's content is hashed: ``task.toml`` carries the hash of the version it
+an API provider follow the same rules. In the same way ``read_pages`` takes its keys, schema and rules, from
+``research_press`` (``keys_of``). A task's content is hashed: ``task.toml`` carries the hash of the version it
 declares, and a test refuses a prompt changed without a new version. Documents and dossiers are framed here as
 delimited data.
 """
@@ -10,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import tomllib
 from dataclasses import dataclass
 from functools import lru_cache
@@ -18,10 +20,11 @@ from importlib import resources
 from .types import AITask, ContextPart
 
 RESEARCH = ("research_press",)
+AGENT = ("plan_research", "read_pages")                   # the same research, by a model that cannot browse
 EXTRACTION = ("extract_facts", "extract_events", "extract_releases")
 EDITION = ("write_edition",)
 WRITING = ("write_summary", "write_diagnostic", "write_risks", "write_cross_asset", "write_sectors", "write_watch")
-TASKS = RESEARCH + EXTRACTION + EDITION + WRITING
+TASKS = RESEARCH + AGENT + EXTRACTION + EDITION + WRITING
 _SHARED = "_shared"
 
 
@@ -29,7 +32,7 @@ _SHARED = "_shared"
 class TaskDef:
     name: str
     version: str
-    stage: str                     # "research", "extract" or "write"
+    stage: str                     # "research", "plan", "extract" or "write"
     system: str
     instruction: str
     schema: dict
@@ -111,8 +114,15 @@ def _examples_text(examples):
     return "\n".join(parts)
 
 
-def _system(name, meta, examples):
-    parts = [_read(_SHARED, meta["stage"] + ".md"), _read(name, "prompt.md")]
+def _borrowed(meta):
+    """(schema, rules) of the keys that a task takes from another one: both answers obey the same text."""
+    schema, prompt = json.loads(_read(meta["keys_of"], "schema.json")), _read(meta["keys_of"], "prompt.md")
+    rules = [re.search("^## `" + key + r"\[\].*?(?=^#)", prompt, re.M | re.S)[0] for key in meta["keys"]]
+    return schema | {"required": meta["keys"], "properties": {key: schema["properties"][key] for key in meta["keys"]}}, rules
+
+
+def _system(name, meta, examples, rules):
+    parts = [_read(_SHARED, meta["stage"] + ".md"), _read(name, "prompt.md")] + rules
     parts += [_read(_SHARED, "block_" + block + ".md") for block in meta.get("blocks") or []]
     return "\n\n".join(part.strip() for part in parts) + _examples_text(examples)
 
@@ -124,8 +134,9 @@ def load_task(name):
         raise ValueError("Tâche IA inconnue : " + str(name))
     meta = tomllib.loads(_read(name, "task.toml"))
     blocks, examples = tuple(meta.get("blocks") or ()), json.loads(_read(name, "examples.json"))
-    schema = compose(blocks) if blocks else json.loads(_read(name, "schema.json"))
-    system = _system(name, meta, examples)
+    borrowed, rules = _borrowed(meta) if meta.get("keys_of") else (None, [])
+    schema = compose(blocks) if blocks else borrowed or json.loads(_read(name, "schema.json"))
+    system = _system(name, meta, examples, rules)
     content = json.dumps([system, meta["instruction"], schema, meta["max_output_tokens"], meta["effort"],
                           meta.get("needs") or []], ensure_ascii=False, sort_keys=True)
     return TaskDef(name=name, version=meta["version"], stage=meta["stage"], system=system,

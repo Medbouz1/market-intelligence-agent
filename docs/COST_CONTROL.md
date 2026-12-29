@@ -1,12 +1,12 @@
 # Maîtrise des coûts
 
-**Décision du propriétaire (2 décembre 2026).** Le mode CLOUD ne coûte rien en API : la couche 3 est une session de l'abonnement, par fichiers. Aucune clé n'est utilisée. Les fournisseurs payants sont dans le code et éteints. Les plafonds ci-dessous ne servent que s'ils sont un jour allumés.
+**Décision du propriétaire.** Par défaut, rien n'est payé en API : la couche 3 est une session de l'abonnement, par fichiers. Depuis le 29 décembre 2026, un modèle d'API peut la remplacer, par une commande ([AI_PROVIDER_INTERFACE.md](AI_PROVIDER_INTERFACE.md) §4). Les plafonds ci-dessous s'appliquent alors.
 
-> **Statut.** Implémenté (`src/market_intelligence/ai/`) : plafonds, réserve des tâches critiques, estimation avant appel, coût mesuré après, alertes au journal, prix dans la configuration. Aucun appel payant n'a été fait : les montants de la partie 3 sont des **estimations**. À faire : commande de synthèse des dépenses, envoi des alertes à l'exploitant.
+> **Statut.** Implémenté (`src/market_intelligence/ai/`) : plafonds, réserve des tâches critiques, estimation avant appel, coût mesuré après, alertes au journal, prix pris dans un catalogue public au branchement. Les volumes de la partie 3 sont **mesurés** sur des éditions d'essai ; aucune clé payante n'a encore servi. À faire : commande de synthèse des dépenses, envoi des alertes à l'exploitant.
 
 ## 1. Principes
 
-1. **Deux plafonds.** Un plafond interne, journalier et mensuel, appliqué avant chaque appel. Un plafond chez le fournisseur, quand il le permet.
+1. **Deux plafonds.** Un plafond interne, journalier et mensuel, appliqué avant chaque appel. Seul l'essai du branchement y échappe : une à six petites questions, hors plafond et hors journal. Un plafond chez le fournisseur, quand il le permet.
 2. **Estimer, puis mesurer.** Avant l'appel : estimation par excès. Après : coût réel, d'après les jetons rendus. Un jeton est l'unité de texte facturée.
 3. **Le critique d'abord.** Une part du budget du jour est gardée aux tâches `critical`.
 4. **Un budget atteint ne bloque pas l'édition.** Elle sort dégradée, avec la cause `budget_exceeded`.
@@ -15,7 +15,7 @@
 
 ## 2. Tarifs de référence
 
-Tarifs publics de l'API Anthropic, en dollars par million de jetons, lus dans la documentation officielle le 2 décembre 2026. Ils sont dans la configuration, jamais dans le code. Un modèle payant sans prix déclaré est refusé.
+Tarifs publics de l'API Anthropic, en dollars par million de jetons, lus dans la documentation officielle le 2 décembre 2026. Ceux des autres modèles sont lus au branchement dans un catalogue public, ou donnés par `--prix`. Un modèle payant sans prix est refusé.
 
 | Modèle | Entrée | Sortie | Lecture de cache | Remarque |
 |---|---|---|---|---|
@@ -27,30 +27,39 @@ Tarifs publics de l'API Anthropic, en dollars par million de jetons, lus dans la
 - Le raisonnement du modèle est facturé comme de la sortie. Le niveau d'effort est donc un levier de coût.
 - Le dossier n'est pas relu en cache d'une tâche à l'autre : changer de schéma de sortie invalide le cache.
 
-## 3. Estimation par édition (fournisseurs payants)
+## 3. Ce que coûte une édition
 
-Hypothèses à mesurer, une édition par jour ouvré :
+Mesuré le 29 décembre 2026 sur une édition d'essai complète : vraie collecte, 32 pages lues, Claude Sonnet 5.6 derrière un serveur d'essai compatible OpenAI, prix publics appliqués aux jetons.
 
-| Tâche | Volume | Entrée | Sortie (texte et raisonnement) |
-|---|---|---|---|
-| extraction | 40 documents de 4 000 jetons | 160 000 | 40 000 |
-| rédaction | 6 tâches sur un dossier de 20 000 jetons | 132 000 | 51 000 |
-
-| Combinaison | Extraction | Rédaction | Total, marge de 30 % comprise | Par mois (21 éditions) |
+| Étape | Appels | Entrée | Sortie | Durée |
 |---|---|---|---|---|
-| S. Session Claude (en place) | 0 $ | 0 $ | 0 $ d'API | 0 $ d'API |
-| A. Haiku 5.5 extrait, Sonnet 5.5 rédige | 0,04 $ | 0,77 $ | 1,05 $ | environ 22 $ |
-| B. Haiku 5.5 extrait, Opus 5.5 rédige | 0,04 $ | 1,55 $ | 2,06 $ | environ 43 $ |
-| C. Sonnet 5.5 pour tout | 0,72 $ | 0,77 $ | 1,94 $ | environ 41 $ |
-| D. Modèle local (HYBRIDE, plus tard) | 0 $ | 0 $ | 0 $ d'API | 0 $ d'API |
+| choix des pages | 2 | 65 000 | 1 000 | 21 s |
+| lecture des pages | 6 | 211 000 | 30 000 | 3 min 11 |
+| rédaction | 1, puis 1 réparation | 107 000 | 19 000 | 1 min 44 |
+| **total** | 10 | **383 000** | **50 000** | 5 min 16, et 7 min 12 avec la collecte et le PDF |
 
-Calcul : extraction Haiku 0,16 × 0,10 + 0,04 × 0,50 = 0,036 $ ; extraction Sonnet 0,16 × 2 + 0,04 × 10 = 0,72 $ ; rédaction Sonnet 0,132 × 2 + 0,051 × 10 = 0,774 $ ; rédaction Opus 0,132 × 4 + 0,051 × 20 = 1,548 $ ; total = (extraction + rédaction) × 1,3.
+Un prix de 2 $ en entrée et 10 $ en sortie donne 1,26 $ par édition. Avec ces volumes, arrondis à 400 000 et 50 000 jetons :
 
-La rédaction pèse l'essentiel. Le choix d'une combinaison se ferait sur la qualité mesurée, pas sur le prix seul.
+| Prix du modèle (entrée / sortie, par million) | Par édition | Par mois (21 éditions) |
+|---|---|---|
+| 0,10 / 0,50 | 0,07 $ | 1 $ |
+| 0,70 / 2,10 | 0,39 $ | 8 $ |
+| 2 / 10 | 1,30 $ | 27 $ |
+| 4 / 20 | 2,60 $ | 55 $ |
+| session Claude, ou modèle local | 0 $ d'API | 0 $ d'API |
+
+Un petit modèle peut réfléchir davantage : le même jour, Claude Haiku 5.5 a pris 459 000 et 159 000 jetons, soit 0,13 $ à 0,10 / 0,50 au lieu de 0,07 $, et 13 minutes en tout. L'édition est complète.
+
+Une étude avec le premier modèle : de 0,49 $ (Schneider Electric, 134 000 et 23 000 jetons, 2 min 51) à 1,27 $ (Micron, 304 000 et 66 000 jetons, 7 min 30, trois documents de la SEC lus). Le même jour qu'une édition, sa recherche s'arrête quand la réserve critique est atteinte, et l'étude le dit : à 2 / 10, prévoir `--plafond 5`. La commande de branchement donne le montant utile.
+
+Un modèle branché en secours ne coûte que les jours où la session Claude ne répond pas : le tableau du mois vaut pour un modèle qui fait tout.
+
+- La lecture des pages pèse la moitié : le dossier est renvoyé à chaque groupe de pages. Un fournisseur qui garde le début des requêtes en mémoire coûte moins cher que ce tableau.
+- Le prix ne dit rien de la qualité. Les tableaux et les calculs ne changent pas d'un modèle à l'autre ; les causes trouvées et les textes, si.
 
 ## 4. Plafonds
 
-Section `[ai.budget]` de la configuration. Valeurs livrées, jamais utilisées à ce jour :
+Section `[ai.budget]` de la configuration. Ils comptent ensemble la newsletter, les études et les questions :
 
 | Plafond | Clé | Valeur | Effet |
 |---|---|---|---|
@@ -58,24 +67,24 @@ Section `[ai.budget]` de la configuration. Valeurs livrées, jamais utilisées �
 | Réserve critique | `critical_reserve` | 40 % | au-delà de 60 % consommés, seules les tâches `critical` passent |
 | Mensuel | `month_usd` | 40 $ | au-delà, plus aucun appel payant jusqu'au mois suivant |
 | Alerte de mois | `month_alert` | 90 % du plafond mensuel | ligne d'alerte dans le journal des appels |
-| Alerte de prévision | `expected_edition_usd`, `edition_alert_ratio` | 1,05 $ par édition, 120 % | ligne d'alerte au-dessus de la prévision au prorata |
+| Alerte de prévision | `expected_edition_usd`, `edition_alert_ratio` | coût estimé au branchement, 120 % | ligne d'alerte au-dessus de la prévision au prorata |
 | Par appel | `max_output_tokens` de la tâche | selon la tâche | coupe une réponse trop longue |
 
-- Un prix inconnu bloque l'appel. Un appel interrompu garde son estimation : une panne ne cache pas une dépense.
-- Avec B ou C, le coût prévu dépasse le seuil de réserve et le plafond mensuel : les plafonds seraient à recalculer.
+- Un prix inconnu bloque l'appel. Un appel interrompu, ou dont le service ne dit pas l'usage, compte à son estimation : une panne ne cache pas une dépense.
+- Les plafonds se règlent au branchement : `--plafond DOLLARS` fixe celui du jour, et porte celui du mois à 21 fois ce montant, sans jamais le baisser sous 40 $. La commande les affiche, et avertit quand une édition par jour ouvré ne tiendrait pas dedans, ou quand ce qui est déjà dépensé dans la journée n'en laisse plus la place (deux modèles comparés le même jour).
 - Les alertes sont écrites dans le journal. La commande d'édition ne les imprime pas et ne les envoie pas.
 
 ## 5. Comptabilité
 
 - Chaque appel est dans le journal des appels ([AI_PROVIDER_INTERFACE.md](AI_PROVIDER_INTERFACE.md) §9) : jetons, coût, tâche, modèle, statut. Une réponse de session y figure avec un coût nul.
-- `edition.production.ai` donne dans le rapport le nombre d'appels, le coût et les modèles.
+- `edition.production.ai` donne dans le rapport le nombre d'appels, le coût (estimé pour un appel sans usage déclaré) et les modèles.
 
 ## 6. Leviers, si l'API est allumée
 
-1. Dossier plus court : n'envoyer que les blocs utiles à chaque tâche.
+1. Dossier plus court : fait, chaque appel de la recherche ne reçoit que ce qui lui sert (un tiers de jetons en moins par appel).
 2. Effort adapté à chaque tâche.
 3. Petit modèle pour l'extraction, si sa précision mesurée tient le seuil.
-4. Modèle local pour les tâches qu'il réussit (HYBRIDE).
+4. Modèle local pour les tâches qu'il réussit.
 5. Traitement par lots pour ce qui ne sert pas à l'édition du matin.
 
 ## 7. Autres coûts

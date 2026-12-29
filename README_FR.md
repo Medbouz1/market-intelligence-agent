@@ -10,11 +10,11 @@ C'est un outil de recherche personnel : aucun conseil dans la newsletter, aucun 
 |---|---|---|
 | 1. Collecte et contrôles | Python | Lit des sources officielles gratuites et Yahoo Finance (par la bibliothèque yfinance). Archive chaque document sous son empreinte SHA-256. Ne garde une observation de marché ou une statistique officielle qu'avec l'extrait qui la prouve. |
 | 2. Calculs | Python | Variations, surprises, courbes de taux, rotation sectorielle, largeur de marché (part des valeurs en hausse), volatilité, corrélations, régime de marché. Aucune IA ne calcule un chiffre. |
-| 3. Causes et rédaction | une session Claude de l'abonnement du propriétaire | Répond à deux ordres écrits, par fichiers : pourquoi les marchés ont bougé (pages publiques datées, extraits mot pour mot), puis les textes. Le code contrôle chaque élément et retire ce qu'il ne peut pas prouver. |
+| 3. Causes et rédaction | une IA : la session Claude de l'abonnement du propriétaire, avec n'importe quel modèle d'API en secours, ou ce modèle seul | Cherche pourquoi les marchés ont bougé (pages publiques datées, extraits mot pour mot), puis écrit les textes. Le code contrôle chaque élément et retire ce qu'il ne peut pas prouver. |
 
 Le code décide la catégorie de chaque fait publié : établi, attribué (à son auteur) ou non réalisé (prévision, consensus). Une rumeur n'est jamais publiée. Une hypothèse est toujours présentée comme telle.
 
-C'est le mode CLOUD : ni clé d'API, ni coût d'API. Sans IA, la même commande produit quand même une édition, marquée « dégradée ». Le mode HYBRIDE (modèles locaux) viendra plus tard. Les fournisseurs d'API existent dans le code et sont éteints.
+MIA est un agent hybride : le code décide, calcule, ouvre les pages et vérifie ; l'IA choisit quoi lire, extrait et rédige. La session Claude répond par fichiers, sans clé ni coût d'API. Une commande branche un modèle d'API qui prend le relais quand elle ne répond pas, ou qui fait tout, pour la newsletter, les études et les questions (voir plus bas). Sans IA, la même commande produit quand même une édition, marquée « dégradée ».
 
 ## Installation (Python 3.11 ou plus récent)
 
@@ -26,7 +26,7 @@ python -m venv .venv
 python -m pip install -e ".[market]"
 ```
 
-L'option `market` ajoute yfinance. Sans elle, le collecteur Yahoo échoue avec un message clair et l'édition sort dégradée. L'option `ai` (bibliothèques des fournisseurs d'API) n'est pas nécessaire. Dans une console Windows, définir `PYTHONUTF8=1`.
+L'option `market` ajoute yfinance. Sans elle, le collecteur Yahoo échoue avec un message clair et l'édition sort dégradée. L'option `ai` (bibliothèques des fournisseurs d'API) ne sert que pour brancher un modèle d'API. Dans une console Windows, définir `PYTHONUTF8=1`.
 
 ## Une seule commande
 
@@ -44,7 +44,21 @@ Neuf étapes : collecte, normalisation, recherche des causes, contrôle des donn
 | 3 | une autre exécution utilise le même dossier de données |
 | 10 | réponse attendue de la session Claude : lire `INDEX.md`, répondre, relancer la même commande |
 
-`--no-ai` produit l'édition sans aucun texte. Tout ce dont l'exploitant a besoin (la journée, les dossiers, les relances, les pannes) est dans [docs/OPERATIONS.md](docs/OPERATIONS.md). Le modèle de la tâche planifiée est dans [deploy/](deploy/README.md).
+Le code 10 n'existe qu'avec la session Claude : un modèle d'API répond pendant l'exécution. `--no-ai` produit l'édition sans aucun texte. Tout ce dont l'exploitant a besoin (la journée, les dossiers, les relances, les pannes) est dans [docs/OPERATIONS.md](docs/OPERATIONS.md). Le modèle de la tâche planifiée est dans [deploy/](deploy/README.md).
+
+## Brancher une IA de secours
+
+```bash
+python -m pip install -e ".[ai]"
+python -m market_intelligence.ai.connect mistral:mistral-large-latest                # en secours de la session Claude
+python -m market_intelligence.ai.connect mistral:mistral-large-latest --principal    # pour tout, sans Claude
+python -m market_intelligence.ai.connect                                             # voir le choix et les services connus
+python -m market_intelligence.ai.connect session                                     # la session Claude seule
+```
+
+La session Claude de l'abonnement recherche et rédige. Le modèle branché prend le relais tout seul quand elle ne répond pas : le service local lui fait écrire la newsletter si rien n'a commencé 10 minutes après l'heure, ou si plus rien ne bouge depuis 20 minutes, et les études et les questions dès que la session échoue. Il ne coûte rien tant que la session répond.
+
+Services connus : Anthropic, OpenAI, Gemini, Mistral, DeepSeek, xAI, Groq, OpenRouter et Ollama (modèles de l'ordinateur). Tout autre service compatible avec l'API d'OpenAI se branche par `--adresse`. La clé se met dans une variable d'environnement, jamais dans un fichier. La commande pose une petite question au modèle avant d'enregistrer le choix, et affiche le coût estimé d'une édition. Détails et limites : [docs/AI_PROVIDER_INTERFACE.md](docs/AI_PROVIDER_INTERFACE.md) §4.
 
 ## Ce qui est produit
 
@@ -60,9 +74,10 @@ Tous les dossiers de travail restent hors de git : `raw/`, `runs/`, `reports/`, 
 
 - **Droits sur les données.** Les données Yahoo servent à un usage personnel : aucune rediffusion, et rien de ce que ce moteur collecte chez Yahoo n'entre dans git. Les conditions de Yahoo interdisent la collecte automatisée sans autorisation : le propriétaire accepte ce risque pour un usage personnel seulement. Une licence doit être achetée avant toute publication commerciale. Les courbes de la Bank of England sont lues pour un usage personnel et non commercial. Voir [docs/YAHOO_FINANCE.md](docs/YAHOO_FINANCE.md) et [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
 - **Jamais utilisés :** sources payantes (abonnement, clé ou palier payant, licence à acheter) ; contournement d'un paywall, d'un captcha ou d'un blocage. Les clés gratuites sont admises ; aucune n'est utilisée à ce jour. Les conditions de certains sites gratuits interdisent les robots ou l'IA : [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) les rapporte, et lire ces sites est une décision du propriétaire, pour un usage personnel.
-- **Non collecté aujourd'hui :** écarts de crédit américains (montrés par des fonds cotés obligataires, et présentés comme tels), CSI 300, écarts OAT-Bund et BTP-Bund, MOVE, VSTOXX, indices de CDS. Le calendrier de Yahoo ne contenait aucun consensus lors du contrôle (2 décembre 2026) : un consensus n'apparaît que si la recherche trouve une page datée.
-- **Pas dans l'édition quotidienne :** planification, notifications, suppression des anciens fichiers. Les fichiers du serveur sont écrits et n'ont jamais été exécutés.
-- **Recul.** Une édition complète a été produite en mode CLOUD, sur le poste de développement, le 2 décembre 2026. Une série d'éditions sans intervention n'est pas encore mesurée.
+- **Non collecté aujourd'hui :** écarts de crédit américains (montrés par des fonds cotés obligataires, et présentés comme tels), CSI 300, écarts OAT-Bund et BTP-Bund, VSTOXX, indices de CDS. Le calendrier de Yahoo ne contenait aucun consensus lors du contrôle (2 décembre 2026) : un consensus n'apparaît que si la recherche trouve une page datée.
+- **Pas dans l'édition quotidienne :** planification, suppression des anciens fichiers. Les fichiers du serveur sont écrits et n'ont jamais été exécutés. Les alertes (édition absente, source figée, PC sur batterie) viennent du service local : [docs/OPERATIONS.md](docs/OPERATIONS.md) §7.
+- **Trading ideas :** une règle fixe et son bilan, jamais un conseil. L'avantage mesuré est mince : [docs/TRADING_IDEAS.md](docs/TRADING_IDEAS.md).
+- **Recul.** La newsletter sort chaque jour ouvré depuis décembre 2026, avec la session Claude. Avec un modèle d'API, seules des éditions d'essai ont été produites.
 
 ## Autres commandes
 
@@ -83,7 +98,7 @@ Un snapshot est le fichier JSON qui contient une édition. Tests : `python -m un
 | Exploitation quotidienne | [docs/OPERATIONS.md](docs/OPERATIONS.md), [deploy/README.md](deploy/README.md) |
 | Architecture, formats, modules | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md), [docs/DOCUMENTATION_TECHNIQUE.md](docs/DOCUMENTATION_TECHNIQUE.md), [docs/TECH_STACK.md](docs/TECH_STACK.md) |
 | Sources | [SOURCES_REGISTRY.md](SOURCES_REGISTRY.md), [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md), [docs/YAHOO_FINANCE.md](docs/YAHOO_FINANCE.md), [docs/COLLECTE_AUTOMATISEE.md](docs/COLLECTE_AUTOMATISEE.md) |
-| Méthodes | [éditoriale](docs/METHODE_WEB_DU_VENDREDI.md), [analyse](docs/METHODOLOGIE_ANALYSE.md), [calculs](docs/METHODE_QUANT.md), [apprentissage](docs/LEARNING_METHODOLOGY.md), [checklist](docs/QUALITY_CHECKLIST.md) |
+| Méthodes | [éditoriale](docs/METHODE_WEB_DU_VENDREDI.md), [analyse](docs/METHODOLOGIE_ANALYSE.md), [calculs](docs/METHODE_QUANT.md), [trading ideas](docs/TRADING_IDEAS.md), [apprentissage](docs/LEARNING_METHODOLOGY.md), [checklist](docs/QUALITY_CHECKLIST.md) |
 | Couche IA et coûts | [docs/AI_PROVIDER_INTERFACE.md](docs/AI_PROVIDER_INTERFACE.md), [docs/COST_CONTROL.md](docs/COST_CONTROL.md) |
 | Ancienne voie (édition manuelle) | [prompts/market_intelligence_fr.md](prompts/market_intelligence_fr.md) |
 | Plan et historique | [ROADMAP.md](ROADMAP.md), [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) |

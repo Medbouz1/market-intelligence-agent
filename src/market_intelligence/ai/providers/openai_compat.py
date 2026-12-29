@@ -1,8 +1,8 @@
 """OpenAI and compatible servers through the official ``openai`` SDK (chat completions, ``base_url``).
 
 Capabilities are declared in the configuration, never assumed: a compatible interface guarantees neither the
-respect of a schema nor the context size. Without native structured output, the schema is given in the prompt
-and the answer is validated locally like any other. The ``local`` profile is this adapter with a local
+respect of a schema nor the context size. Without native structured output, or when the server refuses one of our
+schemas, the schema is given in the prompt and the answer is validated locally like any other. The ``local`` profile is this adapter with a local
 ``base_url``, no key, and ``free = true`` in its capabilities.
 """
 from __future__ import annotations
@@ -40,7 +40,7 @@ class OpenAICompatProvider:
         started = time.monotonic()
         client = self._factory(self._key, self._table["base_url"], timeout_s)
         try:
-            response = client.chat.completions.create(**self.request_parameters(task, model))
+            response = self._create(client, task, model)
         except openai.APIStatusError as exc:
             raise _status_error(exc) from exc
         except openai.APIConnectionError as exc:
@@ -50,13 +50,23 @@ class OpenAICompatProvider:
             raise InvalidRequest("SDK openai : " + str(exc)) from exc
         return self._result(task, model, response, int(1000 * (time.monotonic() - started)))
 
-    def request_parameters(self, task, model):
-        """Keyword arguments of ``client.chat.completions.create`` for a task."""
+    def _create(self, client, task, model):
+        import openai
+        try:
+            return client.chat.completions.create(**self.request_parameters(task, model))
+        except openai.APIStatusError as exc:
+            caps = self.capabilities(model)
+            if exc.status_code not in (400, 422) or not (caps.structured_output and caps.json_mode):
+                raise
+            return client.chat.completions.create(**self.request_parameters(task, model, schema=False))
+
+    def request_parameters(self, task, model, schema=True):
+        """Keyword arguments of ``client.chat.completions.create``; ``schema=False``: the schema goes in the prompt."""
         caps = self.capabilities(model)
         system = task.system
         parameters = {"model": model,
                       self._table.get("max_tokens_param", "max_completion_tokens"): task.max_output_tokens}
-        if caps.structured_output:
+        if caps.structured_output and schema:
             parameters["response_format"] = {"type": "json_schema", "json_schema": {
                 "name": task.name, "strict": True, "schema": portable_schema(task.output_schema)}}
         else:
@@ -74,7 +84,7 @@ class OpenAICompatProvider:
         if not response.choices:
             raise ProviderUnavailable("réponse sans contenu", usage=usage)
         choice = response.choices[0]
-        raw = choice.message.content or ""
+        raw = _text(choice.message.content)
         if getattr(choice.message, "refusal", None) or choice.finish_reason == "content_filter":
             raise Refused("refus du modèle (" + str(choice.finish_reason) + ")", usage=usage, raw=raw)
         cut = choice.finish_reason == "length"
@@ -85,15 +95,24 @@ class OpenAICompatProvider:
                         stop_reason=choice.finish_reason, block_errors=reading.block_errors)
 
 
+def _text(content):
+    """Text of a message; some servers send it in parts, with the thoughts of the model apart."""
+    if isinstance(content, list):
+        return "".join(part["text"] for part in content if part.get("type") == "text")
+    return content or ""
+
+
 def _usage(usage):
     """Tokens reported by the server; cached prompt tokens are read at the cache price, the rest in full.
     None when the server reports nothing: the budget then counts the whole estimate."""
-    if usage is None:
+    prompt = getattr(usage, "prompt_tokens", None) or 0
+    # Some servers count the thoughts in the total alone.
+    written = max(getattr(usage, "completion_tokens", None) or 0, (getattr(usage, "total_tokens", None) or 0) - prompt)
+    if not prompt or not written:
         return None
     details = getattr(usage, "prompt_tokens_details", None)
-    cached = min((getattr(details, "cached_tokens", None) or 0) if details else 0, usage.prompt_tokens or 0)
-    return Usage(input_tokens=(usage.prompt_tokens or 0) - cached, output_tokens=usage.completion_tokens or 0,
-                 cache_read_tokens=cached)
+    cached = min((getattr(details, "cached_tokens", None) or 0) if details else 0, prompt)
+    return Usage(input_tokens=prompt - cached, output_tokens=written, cache_read_tokens=cached)
 
 
 def _never_sent(exc):

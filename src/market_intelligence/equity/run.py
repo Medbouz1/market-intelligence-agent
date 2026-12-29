@@ -13,12 +13,14 @@ from datetime import datetime, time, timedelta
 from pathlib import Path
 
 from .. import cli
+from ..ai import connect
 from ..collect.fetch import fetch
 from ..collect.store import RawStore
 from ..config import load_config
 from ..fmt import PARIS
-from ..run import EXIT, Edition, Folders, Waiting, _day, cause
+from ..run import EXIT, Edition, Folders, Waiting, _day, cause, title_search
 from ..runstate import OK, PARTIAL, SKIPPED, EditionLock, EditionLocked, open_run, read_json, write_json
+from ..view_production import lost_research
 from ..yahoo.guards import clean
 from . import bundle as bd
 from . import collect, dataset, disclosures, flows, frozen, interface, ledger, markdown, pdf, rating, study
@@ -26,7 +28,7 @@ from .client import EquityClient
 from .texts import pct, points
 from .universe import settings
 
-NAME = "equity"
+NAME, TITLES = "equity", 40                                 # titles asked per search of a study
 
 
 def folders_of(cfg, root, env=None):
@@ -79,31 +81,46 @@ class Study(Edition):
 
     def research(self):
         report = read_json(self.file("analysis.json"))
-        engine, facts, sources = self._ai(report), [], []
+        engine, found, problem = self._ai(report), {"facts": [], "sources": [], "log": []}, None
         if engine is not None:
             from .prose import research
-            facts, sources, pending = research(report, self.store, engine, self.cfg)
+            pending = None
+            try:
+                found, pending = research(report, self.store, engine, self.cfg, search=title_search(self.cfg, TITLES), get=self.fetcher)
+            except Exception as exc:       # whatever the answer of the model broke, the figures go on without it
+                problem = "recherche abandonnée : " + cause(exc)
             if pending:
                 engine.publish_index([pending])
                 raise Waiting([pending])
-        write_json(self.file("facts.json"), {"facts": facts, "sources": sources})
-        return SKIPPED if engine is None else OK, None, ["facts.json"]
+            self.expect(not found.get("lost") or engine.answered)
+            problem = problem or lost_research(found.get("lost"))
+        write_json(self.file("facts.json"), found | {"problem": problem})
+        return SKIPPED if engine is None else PARTIAL if problem else OK, problem, ["facts.json"]
 
     def write(self):
         report, found = read_json(self.file("analysis.json")), read_json(self.file("facts.json"))
-        engine = self._ai(report)
+        engine, problem = self._ai(report), None
         if engine is None:
-            from .tasks import BLOCKS
-            prose = {"blocks": {}, "missing": [{"block": b, "reason": "ai_disabled"} for b in BLOCKS], "sources": []}
+            prose = self._without_texts("ai_disabled")
         else:
             from .prose import write
-            prose, pending = write(report, found["facts"], found["sources"], engine, self.cfg)
+            pending = None
+            try:
+                prose, pending = write(report, found["facts"], found["sources"], engine, self.cfg)
+            except Exception as exc:
+                problem, prose = "rédaction abandonnée : " + cause(exc), self._without_texts("invalid_output")
             if pending:
                 engine.publish_index([pending])
                 raise Waiting([pending])
+            self.expect(prose["blocks"])
             engine.publish_index([])
-        write_json(self.file("prose.json"), prose)
-        return SKIPPED if engine is None else PARTIAL if prose["missing"] else OK, None, ["prose.json"]
+        write_json(self.file("prose.json"), prose | {"research": found.get("problem")})
+        return SKIPPED if engine is None else PARTIAL if prose["missing"] else OK, problem, ["prose.json"]
+
+    @staticmethod
+    def _without_texts(reason):
+        from .tasks import BLOCKS
+        return {"blocks": {}, "missing": [{"block": b, "reason": reason} for b in BLOCKS], "sources": []}
 
     def render(self):
         report = read_json(self.file("analysis.json")) | {"produced_at": self.now().isoformat(timespec="seconds"),
@@ -166,7 +183,9 @@ class Study(Edition):
             except Exception as exc:
                 return self._fail(name, exc)
         prose, decision = read_json(self.file("prose.json")), read_json(self.file("analysis.json"))["rating"]
-        outcome = "degraded" if prose["missing"] or decision["rating"] == rating.NOT_RATED else "complete"
+        lost = [note for note in (self.state.stage(name)["note"] for name in ("research", "write")) if note]
+        self.lines += [note[0].upper() + note[1:] + "." for note in lost]
+        outcome = "degraded" if prose["missing"] or lost or decision["rating"] == rating.NOT_RATED else "complete"
         self.state.finish(outcome)
         self._deliver_study()
         try:
@@ -202,6 +221,7 @@ def _parser():
     parser.add_argument("--force", action="store_true", help="nouvelle exécution ; l'ancienne est conservée")
     parser.add_argument("--no-ai", action="store_true", help="aucun texte rédigé")
     parser.add_argument("--no-wait", action="store_true", help="n'attend plus la session : ses textes manquent")
+    parser.add_argument("--backup", action="store_true", help="le modèle branché en secours répond à la place de la session")
     parser.add_argument("--config", type=Path)
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="dossier des données (défaut : dossier courant)")
     return parser
@@ -211,7 +231,7 @@ def main(argv=None):
     """0 finished, 1 failed, 2 bad arguments, 3 another run in progress, 10 waiting for the session."""
     argv = sys.argv[1:] if argv is None else argv
     args, cfg = _parser().parse_args(argv), None
-    cfg = load_config(args.config)
+    cfg = connect.with_choice(load_config(args.config), args.root, args.backup)
     folders = folders_of(cfg, args.root, os.environ)
 
     def now():
@@ -228,7 +248,7 @@ def main(argv=None):
     asof = frozen.Folder(args.data).read_at.astimezone(PARIS) if args.data else asof
     again = [a for a in argv if a != "--force"] + ([] if args.asof else ["--asof", asof.date().isoformat()])
     item = Study(ticker, asof, cfg, folders, now=now, data=args.data, use_ai=not args.no_ai, wait=not args.no_wait,
-                 peers=[p.strip() for p in args.peers.split(",")] if args.peers else None, env=os.environ,
+                 peers=[p.strip() for p in args.peers.split(",")] if args.peers else None, env=connect.environment(),
                  resume_command="python -m market_intelligence.equity.run " + " ".join(again))
     try:
         with EditionLock(folders.runs):                 # one study at a time: ledger and raw store are shared

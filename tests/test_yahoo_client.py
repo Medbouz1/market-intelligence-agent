@@ -104,9 +104,19 @@ class Library(SimpleNamespace):
 
             def get_news(self, count):
                 return library.articles[:count]
-        self.Ticker = Ticker
 
-    infos, articles = {}, []
+        class Search:
+            def __init__(self, query, **options):
+                library.asked.append((query, options))
+                self.news = library.found
+
+        class YfData:
+            def get(self, **options):
+                library.asked.append(options)
+                return SimpleNamespace(json=lambda: {"news": library.found})
+        self.Ticker, self.Search, self.data = Ticker, Search, SimpleNamespace(YfData=YfData)
+
+    infos, articles, found = {}, [], []
 
 
 def client(library, clock=None, **settings):
@@ -277,6 +287,22 @@ class TestOthers(unittest.TestCase):
                                    "published_at": datetime(2030, 1, 10, 6, tzinfo=timezone.utc),
                                    "updated_at": datetime(2030, 1, 10, 6, 30, tzinfo=timezone.utc)})
         self.assertEqual((rows[1]["provider"], rows[1]["published_at"]), (None, None))
+
+    def test_a_search_by_name_gives_dated_titles_with_their_tickers(self):
+        library = Library()
+        library.found = [{"title": "Fictif  chute", "publisher": "Agence", "link": "https://example.org/1", "type": "STORY",
+                          "providerPublishTime": 1894255200, "relatedTickers": ["F.PA"]}, {"title": "sans date"}]
+        rows = client(library).search("Fictif SA", 4)
+        self.assertEqual(library.asked, [("Fictif SA", {"max_results": 1, "news_count": 4, "lists_count": 0, "timeout": 7})])
+        at = datetime(2030, 1, 10, 6, tzinfo=timezone.utc)
+        self.assertEqual(rows[0], {"title": "Fictif chute", "provider": "Agence", "type": "STORY", "url": "https://example.org/1",
+                                   "published_at": at, "updated_at": at, "tickers": ["F.PA"]})
+        self.assertEqual((rows[1]["published_at"], rows[1]["tickers"]), (None, []))
+        self.assertEqual(client(library).search("Fictif SA", 4, "fr-FR"), rows)              # the French edition
+        asked = library.asked[-1]
+        self.assertEqual({key: asked["params"][key] for key in ("q", "newsCount", "lang", "region")},
+                         {"q": "Fictif SA", "newsCount": 4, "lang": "fr-FR", "region": "FR"})
+        self.assertEqual(asked["timeout"], 7)
 
 
 class Query(SimpleNamespace):

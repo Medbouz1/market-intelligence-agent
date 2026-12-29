@@ -197,6 +197,16 @@ class ResearchAnswerTest(SessionCase):
             self.assertTrue(set(row["source_ids"]) <= ids and row["source_ids"], row)
         self.assertNotIn("vendre", " ".join(row["reason"] for row in known.values()))
 
+    def test_the_cause_of_a_trading_idea_is_that_of_the_stock(self):
+        rows = [row for group in self.snapshot["quant"]["movers"] for side in ("up", "down") for row in group.get(side) or []]
+        self.snapshot["quant"]["ideas"] = [{"universe": "Univers", "rule": {"fall_sessions": 5}, "new": [
+            {"ticker": row["ticker"], "name": row["name"], "change_1d": -1.0, "fall": -11.0} for row in rows]}]
+        quant = self.researched()["snapshot"]["quant"]
+        given = {row["ticker"]: (row["reason"], row["source_ids"]) for group in quant["movers"] for side in ("up", "down")
+                 for row in group.get(side) or [] if row.get("reason")}
+        self.assertEqual({row["ticker"]: (row["reason"], row["source_ids"]) for row in quant["ideas"][0]["new"] if row.get("reason")},
+                         given)
+
     def test_reading_the_same_answer_again_adds_nothing_to_the_journal(self):
         first = self.researched()
         calls = len(self.engine().journal.calls())

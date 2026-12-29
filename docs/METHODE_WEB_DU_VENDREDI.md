@@ -88,6 +88,10 @@ La méthode d'analyse est dans [METHODOLOGIE_ANALYSE.md](METHODOLOGIE_ANALYSE.md
 3. Écrire une entrée `resolutions` : `forecast_id` (`AAAA-MM-JJ:r<risque>:<scénario>`), `outcome` (`central`, `favorable`, `adverse`, `invalidated` ou `unresolved`), `resolved_at`, `evidence` et `source_ids`.
 4. Sans preuve, l'issue est `unresolved`. Le code ne devine jamais une issue et refuse deux issues différentes pour le même risque d'une même édition.
 
+### 1 ter. Partir des titres datés
+
+Dans l'édition automatique, le code réunit avant la recherche des titres de presse datés : cinq fils ouverts, et une recherche par nom pour chaque valeur qui bouge ou qui entre dans les trading ideas. Ils arrivent dans le dossier (`pistes`), avec les communiqués officiels. Un titre est une piste, jamais une preuve : ouvrir la page, puis citer l'extrait. Les sites listés dans `sites_fermes` ont refusé toutes les dernières lectures : ne pas y perdre de temps.
+
 ### 2. Constituer le journal de recherche
 
 Créer un journal daté. Chaque recherche et page réellement consultée doit y figurer avec :

@@ -246,6 +246,15 @@ class TestFuture(unittest.TestCase):
         reference = observation(out, "WTI")["reference"]
         self.assertEqual((reference["value"], reference["date"], reference["data_type"]), (59.0, LAST, "settlement"))
 
+    def test_a_contract_without_a_trade_since_the_last_close_gives_that_close(self):
+        for start in (datetime(2030, 1, 8, 14, 40, tzinfo=PARIS), datetime(2030, 1, 9, 22, 55, tzinfo=PARIS)):
+            data = self.data()
+            data["CLH30.NYM", "5m"] = quote("CLH30.NYM", five_minutes(start, [57.0]), "Crude Oil Mar 30")
+            out, _store, _client = run(data, ["CL=F"], self.INFO)
+            obs = observation(out, "WTI")
+            self.assertEqual((obs["value"], obs["data_type"], obs["observed_at"], obs["reference"]["value"], obs["flags"]),
+                             (59.0, "settlement", "2030-01-09T17:00:00-05:00", 58.0, []))
+
     def test_the_series_is_that_contract(self):
         out, store, _client = run(self.data(), ["CL=F"], self.INFO)
         item = entry(out, "CLH30.NYM")
@@ -295,6 +304,31 @@ class TestFuture(unittest.TestCase):
         out, _store, client = run(data, ["GC=F"], infos)
         self.assertEqual(observation(out, "Gold")["contract"]["name"], "COMEX GC")
         self.assertNotIn(("info", "GCG30.CMX"), client.asked)
+
+    def test_without_a_named_contract_the_most_traded_is_shown(self):
+        """On Monday mornings Yahoo names none: « GC.CMX »."""
+        def shown(january, february, april):
+            infos = {"GC=F": {"underlyingSymbol": "GC.CMX"}, "GCF30.CMX": {"expireIsoDate": "2030-01-29"} | january,
+                     "GCG30.CMX": {"expireIsoDate": "2030-02-26", "exchangeDataDelayedBy": 10} | february,
+                     "GCJ30.CMX": {"expireIsoDate": "2030-04-26"} | april, "GCK30.CMX": {"volume": 10 ** 9}}
+            data = {(symbol, "1d"): quote(symbol, daily(ramp(40, 2000)), name) for symbol, name in
+                    (("GCF30.CMX", "Gold Jan 30"), ("GCG30.CMX", "Gold Feb 30"), ("GCJ30.CMX", "Gold Apr 30"))}
+            return run(data, ["GC=F"], infos)
+
+        out, store, _client = shown({"volume": 900}, {"volume": 90000, "openInterest": 2}, {"volume": 5000, "openInterest": 9})
+        self.assertEqual(observation(out, "Gold")["contract"]["symbol"], "GCG30.CMX")
+        document = next(d for d in out.archive.documents if "contrats" in d["title"])
+        self.assertIn("GC=F;GCG30.CMX;2030-02;COMEX;10;2030-02-26;contrat le plus échangé", store.text(document["sha256"]))
+        out, _store, _client = shown({"openInterest": 1}, {"openInterest": 2}, {"openInterest": 9})
+        self.assertEqual(observation(out, "Gold")["contract"]["symbol"], "GCJ30.CMX")
+
+    def test_without_a_named_contract_an_unreadable_candidate_gives_nothing(self):
+        infos = {"GC=F": {"underlyingSymbol": "GC.CMX"}, "GCF30.CMX": {"expireIsoDate": "2030-01-29", "volume": 900},
+                 "GCG30.CMX": YahooError("délai dépassé", "failed")}
+        data = {("GCF30.CMX", "1d"): quote("GCF30.CMX", daily(ramp(40, 2000)), "Gold Jan 30")}
+        out, _store, _client = run(data, ["GC=F"], infos)
+        self.assertIsNone(observation(out, "Gold"))
+        self.assertIn("délai dépassé", out.errors[0])
 
     def test_a_name_of_another_month_is_rejected(self):
         out, _store, _client = run(self.data("Crude Oil Apr 30"), ["CL=F"], self.INFO)
@@ -360,6 +394,14 @@ class TestLastBar(unittest.TestCase):
 
 
 class TestRejections(unittest.TestCase):
+    def test_a_currency_yahoo_does_not_give_is_noted(self):
+        """The Euro Stoxx 50 around a public holiday."""
+        data = {("^GSPC", "1d"): quote("^GSPC", daily(ramp(30, 5000)), "S&P 500", None)}
+        out, store, _client = run(data, ["^GSPC"])
+        self.assertEqual(observation(out, "S&P 500")["value"], 5029.0)
+        self.assertIn("S&P 500 (^GSPC) : devise non donnée par Yahoo, USD attendue", out.notes)
+        self.assertNotIn("None", store.text(entry(out, "^GSPC")["document"]))
+
     def test_a_reused_symbol_gives_nothing(self):
         out, _store, _client = run({("^GSPC", "1d"): quote("^GSPC", daily(ramp(30, 5000)), "Autre indice")}, ["^GSPC"])
         self.assertEqual((out.observations, out.series), ([], []))

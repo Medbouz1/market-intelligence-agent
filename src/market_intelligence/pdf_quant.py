@@ -180,6 +180,27 @@ class QuantBlocks:
         return [self.P(text, "tcell"), self.P(self.font(self.esc(r["change"]["text"]), name=self.f.semibold), "num"),
                 self.num(r["volume"])]
 
+    def ideas(self):
+        """Per universe: a table of the new ideas with their levels, then their follow-up and the record of the rule."""
+        out, last = [], self.v["ideas"][-1]
+        head = ("Valeur", "5 séances", "Volume", "Dernier cours", "Avant la baisse", "Invalidée sous")
+        for group in self.v["ideas"]:
+            rows = [[self.idea(r)] + [self.num(text) for text in (r["fall"]["text"], r["volume"], r["reference"], r["before"],
+                                                                 r["invalid"])] for r in group["new"]]
+            body = [self.table(head, rows, (84, 18, 14, 22, 23, 21), (1, 2, 3, 4, 5), pad=1.3)] if rows else []
+            body += [self.P(self.rich(line), "line") for line in group["lines"]]
+            body += self.note(self.v["ideas_note"], self.v["block_notes"]["ideas"]) if group is last else []
+            out += self.titled(group["title"], body, "h3")
+        return self.titled("Trading ideas", out)
+
+    def idea(self, r):
+        text = "<b>%s</b> " % self.esc(r["name"]) + self.font(self.esc(_dotted(r["ticker"], r["sector"])), INK2, size=6.4)
+        if r["reason"]:
+            text += "<br/>" + self.font(self.esc(r["reason"]) + " " + self.refs(r["links"]), INK2, size=6.4)
+        if r["results"]:
+            text += "<br/>" + self.font(self.esc("résultats le " + r["results"]), AMB, size=6.4)
+        return self.P(text, "tcell")
+
     def technicals(self):
         tech, body = self.v["technicals"], []
         if tech["rows"]:

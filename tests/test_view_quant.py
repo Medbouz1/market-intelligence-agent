@@ -6,6 +6,7 @@ from market_intelligence import view_quant as vq
 from market_intelligence.config import load_config
 from market_intelligence.engine import MARKETS, build_report, config_for
 from market_intelligence.fmt import NB
+from market_intelligence.schema_v2 import find_advice
 from market_intelligence.view import build_view
 
 from tests.helpers import DEMO_V6
@@ -183,6 +184,75 @@ class TestRotationStylesBreadth(unittest.TestCase):
         self.assertEqual((first["change"]["text"], first["volume"]), ("+11,20" + NB + "%", "×" + NB + "2,9"))
         self.assertTrue(first["reason"] and first["links"])
         self.assertEqual(vq.movers({"movers": [{"universe": "X", "up": [], "down": []}]}, list), [])
+
+
+class TestIdeas(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.us, cls.eu = vq.ideas(QUANT, lambda ids: list(ids or []))
+
+    def test_the_levels_of_a_new_idea_with_its_cause_and_its_coming_results(self):
+        first, second, third = self.us["new"]
+        self.assertEqual((first["name"], first["fall"]["text"], first["volume"]), ("Société M (fictive)", "−12,4" + NB + "%", "×" + NB + "0,7"))
+        self.assertEqual((first["reference"], first["before"], first["invalid"]), tuple(x + NB + "$" for x in ("84,20", "96,12", "75,78")))
+        self.assertEqual((first["reason"], first["links"]), ("carnet de commandes en recul", ["PRESSE-07-00a86e3a"]))
+        self.assertEqual((first["results"], second["results"]), (None, "03/12"))
+        self.assertEqual((third["reason"], third["volume"], third["sector"]), (None, None, None))
+
+    def test_titles_say_how_many_stocks_crossed_the_line(self):
+        self.assertEqual(self.us["title"], "États-Unis · séance du 02/12 · 7 valeurs franchissent le seuil")
+        self.assertEqual(self.eu["title"], "Europe · séance du 02/12 · aucune nouvelle idée (1 valeur franchit le seuil, il en faut 3)")
+        nothing = copy.deepcopy(QUANT["ideas"][1]) | {"crossed": 0}
+        self.assertEqual(vq.ideas({"ideas": [nothing]}, list)[0]["title"], "Europe · séance du 02/12 · aucune nouvelle idée")
+
+    def test_open_ideas_by_day_against_the_mean_of_the_members(self):
+        self.assertEqual(self.us["lines"][0], "**En cours.** 27/11, depuis 2 séances : Société P (fictive) +2,4" + NB + "%, Société Q (fictive) −1,1"
+                         + NB + "% (écart moyen avec les autres valeurs : −0,1 point) ; 16/11, depuis 11 séances : Société R (fictive) +6,0"
+                         + NB + "% (invalidée) (écart : +4,1 points).")
+
+    def test_an_idea_of_the_eve_is_not_measured_yet(self):
+        group = copy.deepcopy(QUANT["ideas"][0])
+        group["open"] = [dict(group["open"][0], sessions=0)]
+        self.assertEqual(vq.ideas({"ideas": [group]}, lambda ids: [])[0]["lines"][0],
+                         "**En cours.** 27/11, suivi à partir de la dernière clôture : Société P (fictive), Société Q (fictive).")
+
+    def test_an_idea_that_cannot_be_measured_is_still_shown(self):
+        group = copy.deepcopy(QUANT["ideas"][0])
+        group["open"] = [group["open"][0]]
+        group["open"][0]["rows"][1] |= {"change": None, "relative": None}
+        self.assertIn("Société Q (fictive) (non mesurée, cours suspect) (écart moyen avec les autres valeurs : ",
+                      vq.ideas({"ideas": [group]}, lambda ids: [])[0]["lines"][0])
+        group["open"][0]["rows"] = group["open"][0]["rows"][1:]
+        self.assertTrue(vq.ideas({"ideas": [group]}, lambda ids: [])[0]["lines"][0].endswith("(non mesurée, cours suspect)."))
+
+    def test_only_the_last_days_are_named(self):
+        group = copy.deepcopy(QUANT["ideas"][0])
+        group["open"] = [dict(group["open"][0], date="2026-11-" + str(day)) for day in range(27, 17, -1)]
+        line = vq.ideas({"ideas": [group]}, lambda ids: [])[0]["lines"][0]
+        self.assertEqual(line.count("depuis 2 séances"), vq.MAX_IDEA_DAYS)
+        self.assertTrue(line.endswith(" ; et 7 jours plus anciens (écart : −0,1 point)."), line)
+        group["open"][-1]["rows"] = [dict(row, invalidated=True) for row in group["open"][-1]["rows"]]
+        line = vq.ideas({"ideas": [group]}, lambda ids: [])[0]["lines"][0]
+        self.assertTrue(line.endswith(" ; et 7 jours plus anciens (écart : −0,1 point), 2 idées invalidées."), line)
+
+    def test_the_record_of_the_year_and_of_the_rule(self):
+        self.assertEqual(self.us["lines"][1], "**Bilan, en écart avec la moyenne des valeurs.** Depuis le 05/01/2026, sur les membres "
+                         "actuels, 412 idées à terme : +1,1 point en moyenne, 50" + NB + "% au-dessus, la pire à −38 points. Sur dix ans "
+                         "(2016-2026, 3" + NB + "351 cas) : +1,3 point, 52" + NB + "% au-dessus, un cas sur vingt à −17 points ou moins.")
+        self.assertEqual(self.eu["lines"], ["**Bilan, en écart avec la moyenne des valeurs.** Sur dix ans (2016-2026, 421 cas) : +1,8 point, 56"
+                                            + NB + "% au-dessus, un cas sur vingt à −12 points ou moins."])
+        group = copy.deepcopy(QUANT["ideas"][0])
+        group["closed"]["unmeasured"] = 2
+        self.assertIn("la pire à −38 points, 2 non mesurées (cours suspect). Sur", vq.ideas({"ideas": [group]}, lambda ids: [])[0]["lines"][1])
+
+    def test_the_rule_is_written_with_its_settings(self):
+        note = vq.ideas_note(QUANT)
+        for text in ("10" + NB + "% ou plus en 5 séances", "3 valeurs au moins", "sur 20 séances", "ni conseil ni ordre"):
+            self.assertIn(text, note)
+        self.assertIsNone(find_advice(note))
+
+    def test_without_the_block(self):
+        self.assertEqual((vq.ideas({}, list), vq.ideas_note({})), ([], None))
 
 
 class TestVolatilityCorrelationsTechnicals(unittest.TestCase):

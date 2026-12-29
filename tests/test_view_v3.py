@@ -6,7 +6,7 @@ import unittest
 from datetime import date, timedelta
 from unittest import mock
 
-from market_intelligence import config
+from market_intelligence import config, view as view_module
 from market_intelligence.config import instrument_spec, load_config, reset_cache
 from market_intelligence.crossasset import COMOVEMENT_NOTE, REGIME_NOTE
 from market_intelligence.engine import MARKETS, build_report
@@ -259,7 +259,8 @@ class TestCrossAsset(unittest.TestCase):
         cov = V["coverage"]
         self.assertEqual(cov["collected"], 10)
         self.assertEqual(cov["missing"], ["Dow Jones", "Russell 2000", "Hang Seng", "CSI 300", "Kospi", "Argent",
-                                          "Crédit IG US (écart)"])
+                                          "Gaz européen (TTF)", "Aluminium", "Blé (Chicago)",
+                                          "MOVE (volatilité des Treasuries)", "Crédit IG US (écart)"])
         self.assertIn("non collectés : Dow Jones", cov["text"])
 
     def test_derived_spreads_say_computed(self):
@@ -292,6 +293,9 @@ class TestCrossAsset(unittest.TestCase):
         self.assertEqual([r["label"] for r in readings], ["Corrélation observée", "Lecture attribuée", "Hypothèse"])
         self.assertEqual(len(readings[2]["alternatives"]), 2)
         self.assertEqual([x["id"] for x in readings[1]["links"]], ["RELAIS-2"])
+        written = {"kind": "hypothesis", "text": "x", "alternatives": ["Flux de fin de mois.", "primes de terme"]}
+        self.assertEqual(view_module._readings({"cross_asset": {"readings": [written]}}, {})[0]["alternatives"],
+                         ["Flux de fin de mois", "primes de terme"], "the line adds its own full stop")
 
     def test_technicals_one_line_without_history(self):
         self.assertEqual(V["technicals"]["rows"], [])

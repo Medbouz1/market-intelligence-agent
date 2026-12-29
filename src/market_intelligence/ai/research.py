@@ -2,7 +2,8 @@
 forecasts, page log.
 
 The code holds no copy of the pages a session read: it archives the extracts (metadata ``capture:
-"session_extract"``), refuses what cannot be dated before the cutoff, trusts no declared « official » source outside
+"session_extract"``). It holds the text of those it opened itself for a model without browser (``agent``): every extract is
+then proven word for word, and the article is archived. In both cases it refuses what cannot be dated before the cutoff, trusts no declared « official » source outside
 the configured list of official hosts, and decides the category of every fact.
 """
 from __future__ import annotations
@@ -23,7 +24,7 @@ from .outputs import UNREADABLE
 from .prose import _MARKUP, advice_word, check_text, is_hearsay, strongest
 from .router import ADVICE, GROUNDING, INVALID, Check, Verdict
 
-CAPTURE = "session_extract"
+CAPTURE, ARTICLE = "session_extract", "article_text"
 MARGIN = timedelta(minutes=2)
 MAX_REFUSED_SHARE = 1 / 3
 DEFAULTS = {"page_budget": 40, "time_budget_minutes": 25, "forbidden_hosts": [], "official_hosts": []}
@@ -61,6 +62,7 @@ class Research:
     sources: list = field(default_factory=list)            # snapshot sources, filled by ``archive``
     rejections: list = field(default_factory=list)
     mark: dict = field(default_factory=dict)               # {call_id, task, task_version} of the answer
+    texts: dict = field(default_factory=dict)              # {answer id: text of a page that the code opened itself}
 
 
 # --- documents -------------------------------------------------------------------------------
@@ -95,7 +97,7 @@ def _document_error(document, source, cutoff, now, cfg, conf):
     return None
 
 
-def check_documents(documents, cutoff, now, cfg):
+def check_documents(documents, cutoff, now, cfg, texts=None):
     """({id: ``Proof``}, rejections) of the declared documents."""
     proofs, rejections, conf = {}, [], settings(cfg)
     ids = [document["id"] for document in documents]
@@ -106,7 +108,7 @@ def check_documents(documents, cutoff, now, cfg):
         if error:
             rejections.append({"element": "document " + document["id"], "reason": GROUNDING, "detail": error})
         else:
-            proofs[document["id"]] = Proof(document["id"], source)
+            proofs[document["id"]] = Proof(document["id"], source, (texts or {}).get(document["id"]))
     return proofs, rejections
 
 
@@ -303,10 +305,12 @@ def _check_log(entries, now, conf):
 
 # --- the whole answer ----------------------------------------------------------------------------------
 
-def read_answer(answer, *, dossier, sources, cutoff, now, cfg, extraction):
-    """``Research`` kept from a schema-valid answer; every refused element is in ``rejections``."""
-    out, conf = Research(mark=extraction), settings(cfg)
-    proofs, out.rejections = check_documents(answer["documents"], cutoff, now, cfg)
+def read_answer(answer, *, dossier, sources, cutoff, now, cfg, extraction, texts=None):
+    """``Research`` kept from a schema-valid answer; every refused element is in ``rejections``.
+
+    ``texts``: {document id: text} of the pages that the code opened itself."""
+    out, conf = Research(mark=extraction, texts=texts or {}), settings(cfg)
+    proofs, out.rejections = check_documents(answer["documents"], cutoff, now, cfg, texts)
     out.documents = {d["id"]: d for d in answer["documents"] if d["id"] in proofs}
     out.facts, refused = check_facts(answer["facts"], proofs, sources, cfg, extraction=extraction)
     out.rejections += refused
@@ -367,14 +371,14 @@ def _slug(text):
     return (re.sub(r"[^A-Z0-9]+", "-", flat).strip("-") or "PRESSE")[:20].rstrip("-")
 
 
-def _capture_text(document, extracts):
-    """Archived form of what a session read: where, when, how, and the extracts word for word."""
-    head = ["Capture d'extraits par une session", "Adresse : " + document["url"], "Titre : " + squash(document["title"]),
+def _capture_text(document, extracts, text=None):
+    """Archived form of a page: where, when, how, and its text, or the extracts word for word that a session gave."""
+    head = ["Texte d'une page ouverte par le code" if text else "Capture d'extraits par une session", "Adresse : " + document["url"], "Titre : " + squash(document["title"]),
             "Éditeur : " + squash(document["publisher"]), "Origine : " + squash(document["origin"]),
             "Publication : " + document["published_at"] + " (" + document["published_precision"] + ")",
             "Lecture : " + document["retrieved_at"] + " (" + document["read_mode"] + ")"]
-    body = []
-    for number, extract in enumerate(extracts, 1):
+    body = ["", text] if text else []
+    for number, extract in enumerate(() if text else extracts, 1):
         body += ["", "Extrait " + str(number) + " :", extract]
     return "\n".join(head + body) + "\n"
 
@@ -393,11 +397,12 @@ def _used_extracts(research):
     return used
 
 
-def _store(document, source, extracts, store):
+def _store(document, source, extracts, store, text=None):
     meta = {key: document[key] for key in ("url", "title", "publisher", "origin", "kind", "published_at",
                                            "published_precision", "retrieved_at", "read_mode", "lang")}
-    meta |= {"capture": CAPTURE, "collector": "session", "http_status": None, "content_type": "text/plain; charset=utf-8"}
-    sha = store.put(_capture_text(document, extracts).encode("utf-8"), meta, "txt")
+    meta |= {"capture": ARTICLE if text else CAPTURE, "collector": "agent" if text else "session", "http_status": None,
+             "content_type": "text/plain; charset=utf-8"}
+    sha = store.put(_capture_text(document, extracts, text).encode("utf-8"), meta, "txt")
     return source | {"id": _slug(source["origin"]) + "-" + sha[:8], "document": sha}
 
 
@@ -406,7 +411,7 @@ def archive(research, store, cfg):
     conf, final = settings(cfg), {}
     for doc_id, extracts in _used_extracts(research).items():
         document = research.documents[doc_id]
-        final[doc_id] = _store(document, _source(document, conf), extracts, store)
+        final[doc_id] = _store(document, _source(document, conf), extracts, store, research.texts.get(doc_id))
     research.sources = list({source["id"]: source for source in final.values()}.values())
     ids = {doc_id: source["id"] for doc_id, source in final.items()}
     for fact in research.facts:

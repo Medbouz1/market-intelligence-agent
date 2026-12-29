@@ -485,15 +485,15 @@ def fit_dashboard(view, fonts):
 def fitted(view, fonts, part_break):
     """Builder of the final edition: part 1 denser when it must be, texts of the other parts at the first size that
     gives 10 to 12 pages (no lower bound for a degraded edition), no blank page and a last page that is not nearly
-    empty."""
+    empty. Without any, a page short is better than two lines alone on the last one."""
     dense, watch = fit_dashboard(view, fonts)
     low, trials = 1 if view["degraded"] else PAGES[0], []
     for n, scale in enumerate(SCALES):
-        if any(v[0] and scale > b.scale or v[2] and scale < b.scale for v, _n, b in trials):
+        if any(v[0] and scale > b.scale or v[3] and scale < b.scale for v, _n, b in trials):
             continue                              # larger than a size too large, or smaller than one too small
         builder = FinalBuilder(view, fonts, dense, scale, watch)
         pages, emptiest, last = measured(builder, part_break)
-        verdict = (pages > PAGES[1], emptiest < BLANK, pages < low, last < MIN_FILL)
+        verdict = (pages > PAGES[1], emptiest < BLANK, last < MIN_FILL, pages < low)
         if not any(verdict):
             return builder
         trials.append((verdict, n, builder))
@@ -503,7 +503,7 @@ def fitted(view, fonts, part_break):
 FINAL_METHODS = {
     "curves": "curves", "markets_table": "markets_table", "rotation": "rotation", "styles": "styles",
     "breadth": "breadth",
-    "movers": "movers", "volatility": "volatility", "correlations": "volatility", "agenda_rows": "agenda_rows",
+    "movers": "movers", "ideas": "ideas", "volatility": "volatility", "correlations": "volatility", "agenda_rows": "agenda_rows",
     "earnings": "earnings", "watch_rest": "watch_rest",
     "provenance_families": "provenance_families", "warning_groups": "warnings",
 }

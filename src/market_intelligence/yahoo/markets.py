@@ -49,6 +49,7 @@ class Fetched:
     contract: dict | None = None
     expires: str | None = None
     delay_minutes: int | None = None
+    rule: str | None = None                 # how the contract was chosen
 
 
 @dataclass
@@ -84,13 +85,13 @@ def _minutes(ticker, client):
 
 
 def _future(spec, job):
-    contract, info = contracts.choose(spec, job.client, job.asof)
+    contract, info, rule = contracts.choose(spec, job.client, job.asof)
     symbol, delay = contract["symbol"], info.get("exchangeDataDelayedBy")
     daily = job.client.history(symbol, period=job.section["history_period"], interval="1d")
     minutes, trouble = _minutes(symbol, job.client)
     expires = contracts.expiry_of(info)
     return Fetched(daily, minutes, trouble, contract, expires.isoformat() if expires else None,
-                   delay if isinstance(delay, int) else None)
+                   delay if isinstance(delay, int) else None, rule)
 
 
 def _fetch(spec, job):
@@ -145,7 +146,7 @@ def _rows(spec, found, job):
 def _header(spec, quote, job, **more):
     """First lines of a document: what it holds and when it was read."""
     out = {"ticker": quote.ticker, "nom": spec.label + " ; " + (quote.long_name or quote.short_name or ""),
-           "devise": quote.currency, "fuseau": quote.timezone, "consulte": stamp(quote.retrieved_at),
+           "devise": quote.currency or "non donnée", "fuseau": quote.timezone, "consulte": stamp(quote.retrieved_at),
            "arret": stamp(job.asof)}
     return out | {key: value for key, value in more.items() if value}
 
@@ -247,7 +248,8 @@ def _archive_minutes(spec, quote, end, delay, length, job):
 
 
 def _last_price(built, found, job):
-    """Figure of the last 5-minute bar, or of the last close (flagged) when there is none."""
+    """Figure of the last 5-minute bar; of the last close when nothing was traded since, or when there is no bar
+    (flagged)."""
     section, quote = job.section, found.minutes
     length = timedelta(minutes=section["bar_minutes"])
     minutes = found.delay_minutes if found.delay_minutes is not None else built.spec.session.delay_minutes
@@ -260,6 +262,8 @@ def _last_price(built, found, job):
                             + ") : dernière clôture")
         return out
     end, bar = best
+    if end <= built.spec.session.closed_at(built.rows[-1]["date"]):
+        return _at_close(built, len(built.rows) - 1)
     sha, line = _archive_minutes(built.spec, quote, end, delay, length, job)
     out = {"value": archived(bar.close), "data_type": built.spec.data_type, "contract": built.contract,
            "observed_at": _paris(end), "asof_precision": "exact", "published_at": _paris(end + delay),
@@ -283,6 +287,8 @@ def _build(spec, found, job, out):
     """Guards, archive and figures of one ticker."""
     _check_identity(spec, found)
     rows, notes, left = _rows(spec, found, job)
+    if found.daily.currency is None:
+        notes.append("devise non donnée par Yahoo, " + spec.currency + " attendue")
     _check(spec, rows, job.section["min_sessions"])
     sha, lines = _archive_days(spec, found, rows, left, job)
     built = Built(spec, found.daily.ticker, rows, lines, _entry(spec, found, sha), found.contract)
@@ -397,7 +403,7 @@ def _archive_contracts(chosen, fetched, job):
         return
     rows = [[spec.ticker, f.contract["symbol"], f.contract["month"], f.contract["exchange"],
              "" if f.delay_minutes is None else f.delay_minutes, f.expires or "",
-             "échéance la plus proche" if spec.roll else "contrat suivi par Yahoo"] for spec, f in found]
+             f.rule] for spec, f in found]
     text, _lines = documents.table("contrats", {"consulte": stamp(job.now()), "arret": stamp(job.asof)},
                                    ("continu", "contrat", "echeance", "place", "retard_min", "expiration", "regle"),
                                    rows)

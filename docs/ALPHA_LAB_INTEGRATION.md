@@ -28,6 +28,8 @@ Written through a temporary file at the end of each edition (`interface.py`), in
 | `diagnostic`, `key_event`, `highlights` | texts with their `sources` (`label`, `url`); `**` marks bold; null or empty when missing |
 | `regime`, `weather`, `morning`, `markets`, `watchlist` | displayed values, already formatted in French; `direction` is −1, 0 or 1 |
 | `releases` | the published figures of the PDF table (statistics out since the previous edition): `date` and `hour` of publication in Paris time, `label`, `zone`, `period_text`, `unit_text`, `importance`, then `actual`, `consensus`, `previous`, `surprise`, `delta` (change from previous) as displayed, `surprise_direction` −1, 0 or 1; null when unknown; each with its own `sources` |
+| `ideas` | trading ideas by universe ([rule, record and limits](TRADING_IDEAS.md)): `universe`, `title`, `lines` (open ideas and record, as displayed) and `new`, the stocks of the day: `ticker`, `name`, `sector`, texts as displayed (`fall`, `volume`, `reference`, `before`, `invalid`, `results`, `reason`), `values` (the same figures as numbers) and `sources` of the reason. Hypotheses of a fixed rule, never advice nor an order; empty when the prices are missing |
+| `alerts` | texts in French to show as they are: a series whose last value is a week old or more (a source that does not answer at all is in `limits`); empty most days |
 | `risks` | title, trigger, invalidation, three scenarios (hypotheses, never advice) |
 | `agenda`, `limits` | appointments; what is missing or not comparable |
 | `editions` | 60 at most, newest first: `files.pdf`, `.md`, `.json`, each with `path` (relative to `reports/`) and `sha256` |
@@ -63,7 +65,7 @@ value is `null`, here and in the two files above.
 
 | Route | Content |
 |---|---|
-| `GET /v1/status` | `interface` (`mi-control-1`), settings, `newsletter.automatic_today`, `reason`, `next_edition`; `claude_code` (command line found); `waits` (why a job does not start now); `running`, `queued`; `today`: jobs of the day by kind, counted as the cap counts them (a cancelled job does not count) |
+| `GET /v1/status` | `interface` (`mi-control-1`), settings, `newsletter.automatic_today`, `reason`, `next_edition`; `alerts` (texts in French to show as they are: no edition at 8:30 on a weekday, then the `alerts` of the last edition; empty when all is well); `claude_code` (command line found); `ai` (which AI answers: `provider` — `session` for the Claude subscription —, `model`, `usable`, `reason` when it cannot answer; `backup`: the API model that takes over when the session does not answer, with the same four fields, or null; never a key); `waits` (why a job does not start now); `running`, `queued`; `today`: jobs of the day by kind, counted as the cap counts them (a cancelled job does not count) |
 | `GET`, `PUT /v1/settings` | `newsletter.enabled`, `newsletter.resume_on` (a date written `YYYY-MM-DD`, or null; any other form is refused), `era_per_day` (0 to 10, default 3), `ask_per_day` (0 to 50, default 20); a cancelled job does not count. A change with one invalid value changes nothing (400) |
 | `GET /v1/instruments?q=` | up to 8 shares for a typed name, ticker or ISIN, the exact ticker first, with or without its exchange (`AIR`, then `AIR.PA`): `symbol`, `name`, `type` (`EQUITY` or `ETF`), `exchange`, `sector`, `last_rating` of the ledger. With `&etf=1`, exchange-traded funds too; a study covers shares only. Yahoo's public search, completed by its lookup (a common word, an ISIN); futures and over-the-counter lines are left out; answers kept 10 minutes. An ISIN with a wrong check digit: 400 |
 | `GET /v1/instruments/<symbol>` | preview: name, `type`, exchange, currency, price with its `price_time` (ISO 8601, offset of the exchange) and `source` (`Yahoo`), market value, sector, `coverage` (`full`, or `partial` with the `missing` figures a study needs first), last ratings; `previous_close`, `day_high`, `day_low`, `volume`, `year_high`, `year_low` and `pe` (trailing), null when Yahoo does not give them |
@@ -76,7 +78,8 @@ value is `null`, here and in the two files above.
 Rules of the jobs. One at a time; none starts between 7:30 and 8:45 on weekdays, while the newsletter is written: it waits.
 A job is carried out by the Claude Code command line, logged in to the owner's subscription (no API key), in its restricted mode (no user settings) with no MCP
 server, web search for a study only (pages read in full text by `python -m market_intelligence.read`, with the time of reading), and file writing limited to the studies folder (`equity/`). A study whose session fails
-still ends, without its texts, and its note says so. A finished study is also copied to `MI_EQUITY_DELIVER_DIR` when set, named `Equity_Research_<TICKER>_<date>`; the service
+still ends, without its texts, and its note says so. When an API model is connected as the backup ([AI_PROVIDER_INTERFACE.md](AI_PROVIDER_INTERFACE.md) §4, in French), it writes
+what a failed or absent session left, study or question, and the note says so; connected alone, it does every job, without Claude Code. A finished study is also copied to `MI_EQUITY_DELIVER_DIR` when set, named `Equity_Research_<TICKER>_<date>`; the service
 reads this computer's `MI_` variables in `control/local.json` (`{"env": {...}}`), never in git. The scheduled newsletter runs with `--auto`: switched off, it stops
 at once with code 4.
 

@@ -71,7 +71,7 @@ def unusable_reason(name, table, env, *, exchange_dir=None):
         return "dossier d'échange de la session non fourni (dossier ai/ de l'exécution)"
     sdk = _SDK.get(adapter)
     if sdk and importlib.util.find_spec(sdk) is None:
-        return "bibliothèque " + sdk + " absente (pip install \"market-intelligence-agent[ai]\")"
+        return "bibliothèque " + sdk + " absente (dans le dossier du projet : pip install -e \".[ai]\")"
     reason = _missing_key(table, env)
     if reason is None and importlib.util.find_spec("jsonschema") is None:          # no answer could be controlled
         return "bibliothèque jsonschema absente (pip install \"jsonschema>=4\")"

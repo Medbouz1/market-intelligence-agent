@@ -37,7 +37,7 @@ def identity_issue(quote, expected):
     names = [name for name in (quote.short_name, quote.long_name) if name]
     if not any(re.search(expected.name, name, re.IGNORECASE) for name in names):
         return "nom inattendu (" + (" / ".join(dict.fromkeys(names)) or "absent") + ") : symbole réattribué ?"
-    if quote.currency != expected.currency:
+    if quote.currency not in (None, expected.currency):
         return "devise inattendue (" + str(quote.currency) + ", " + expected.currency + " attendu)"
     if quote.timezone != expected.timezone:
         return "fuseau horaire inattendu (" + str(quote.timezone) + ", " + expected.timezone + " attendu)"

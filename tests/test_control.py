@@ -114,6 +114,10 @@ class JobTests(Base):
         control.work(self.root, CONF, lambda: FRIDAY, stop)
         self.assertEqual(control.job(self.root, task["id"])["state"], "failed")
 
+    def connect(self, main, **table):
+        (control.folder(self.root) / "ai.json").write_text(json.dumps({"provider": "gemini", "model": "m", "main": main, "budget": {}, "table": {
+            "adapter": "replay", "enabled": True} | table}), encoding="utf-8")
+
     def carry(self, task, codes, which=lambda name: "claude"):
         calls = []
 
@@ -153,6 +157,11 @@ class JobTests(Base):
                              "os.environ['PATH'] != 'ignored')"], self.root, out)
         self.assertEqual((code, out.read_text(encoding="utf-8").strip()), (0, "G:/Drive/ERA True"))
 
+    def test_local_settings_typed_wrong_are_named(self):
+        (control.folder(self.root) / "local.json").write_text('{"env": {"MI_DELIVER_DIR": "G:\\Drive"}}', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "control/local.json illisible"):
+            control.step([sys.executable, "-c", "pass"], self.root, self.root / "out.txt")
+
     def test_a_failed_session_still_ends_the_study_and_says_so(self):
         task = control.request(self.root, "era", {"ticker": "NVDA", "confirmed": True}, FRIDAY)
         done, calls = self.carry(task, [10, 1, 10, 0])
@@ -164,6 +173,38 @@ class JobTests(Base):
         self.assertEqual(failed["state"], "failed")
         self.assertIn("Claude Code introuvable", failed["note"])
 
+    def test_the_backup_model_writes_the_study_that_the_session_left(self):
+        self.connect(main=False)
+        task = control.request(self.root, "era", {"ticker": "NVDA", "confirmed": True}, FRIDAY)
+        done, calls = self.carry(task, [10, 1, 10, 0])
+        self.assertEqual((done["state"], done["note"]),
+                         ("done", "étude terminée; la session Claude a échoué (code 1); textes demandés à l'IA de secours"))
+        self.assertEqual([command[-1] for command, _ in calls[2:]], ["deploy/cloud.toml", "--backup"])
+        done, calls = self.carry(task, [10, 10, 0], which=lambda name: None)                 # no Claude on this computer
+        self.assertEqual((done["state"], calls[-1][0][-1]), ("done", "--backup"))
+        self.assertIn("Claude Code introuvable", done["note"])
+        done, calls = self.carry(task, [10, 0, 0])                                           # the session answered
+        self.assertEqual((done["note"], len(calls)), ("étude terminée", 3))
+        done, calls = self.carry(task, [10, 1, 10, 10, 0])                                   # the backup gave nothing either
+        self.assertEqual((calls[-1][0][-1], done["note"].split("; ")[-1]), ("--no-wait", "textes manquants"))
+        self.connect(main=False, api_key_env="CLE_ABSENTE")
+        done, calls = self.carry(task, [10, 0, 10, 0])
+        self.assertEqual(calls[-1][0][-1], "--no-wait")
+        self.assertIn("IA de secours inutilisable : ", done["note"])
+        self.assertIn("CLE_ABSENTE", done["note"])
+
+    def test_the_edition_keeps_what_the_session_answered_before_the_backup_goes_on(self):
+        for codes, last in (([10, 0], "--backup"), ([0], "--auto"), ([3], "--auto")):          # waiting, nothing left to write, locked
+            calls, left = [], list(codes)
+
+            def run(command, root, out, stdin=None, timeout=None):
+                calls.append(command[3:])
+                self.assertEqual(timeout, 3600)                                    # a command that hangs would silence every alert
+                return left.pop(0)
+            self.assertEqual(control.edition(self.root, CONF, FRIDAY.date(), run), (codes[-1], last == "--backup"))
+            self.assertEqual((calls[0], calls[-1][-1], left), (["market_intelligence.run", "--config", "deploy/cloud.toml", "--date",
+                                                               "2030-01-11", "--cutoff", "07:50", "--auto"], last, []))
+
     def test_a_question_is_answered_from_the_files_only(self):
         task = control.request(self.root, "ask", {"question": "Quel régime ?", "confirmed": True}, FRIDAY)
         done, calls = self.carry(task, [0])
@@ -171,6 +212,47 @@ class JobTests(Base):
         command, prompt = calls[0]
         self.assertEqual(command[command.index("--tools") + 1:], ["Read,Glob,Grep", "--allowedTools", "Read", "Glob", "Grep"])
         self.assertTrue(prompt.rstrip().endswith("Quel régime ?"))
+
+    def test_a_question_goes_to_the_connected_model_without_claude(self):
+        self.connect(main=True)
+        done, calls = self.ask(lambda name: None, ("Régime neutre.", 0))
+        self.assertEqual((done["state"], done["answer"], calls[0][1]), ("done", "Régime neutre.", "Quel régime ?"))
+        self.assertEqual(calls[0][0][-2:], ["-m", "market_intelligence.ai.ask"])
+
+    def ask(self, which, *answers):
+        """(finished job, calls) of a question; each program adds its text to the file of the answer, as ``step`` does."""
+        task, calls, left = control.request(self.root, "ask", {"question": "Quel régime ?", "confirmed": True}, FRIDAY), [], list(answers)
+
+        def run(command, root, out, stdin=None, timeout=None):
+            calls.append((command, stdin))
+            text, code = left.pop(0)
+            with open(out, "a", encoding="utf-8") as handle:
+                handle.write(text)
+            return code
+        return control.carry_out(self.root, task, CONF, lambda: FRIDAY, run, which), calls
+
+    def test_a_question_that_the_session_does_not_answer_goes_to_the_backup(self):
+        self.connect(main=False)
+        done, calls = self.ask(lambda name: "claude", ("Limite atteinte.", 1), ("Régime neutre.", 0))
+        self.assertEqual((done["state"], done["answer"], done["note"]), ("done", "Régime neutre.", "réponse écrite par l'IA de secours"))
+        self.assertEqual((calls[0][0][0], calls[1][0][-2:], calls[1][1]), ("claude", ["market_intelligence.ai.ask", "--backup"], "Quel régime ?"))
+        done, calls = self.ask(lambda name: None, ("Régime neutre.", 0))                     # no Claude on this computer
+        self.assertEqual((done["state"], len(calls)), ("done", 1))
+        done, calls = self.ask(lambda name: "claude", ("Régime neutre.", 0))
+        self.assertEqual((done["note"], len(calls)), ("réponse écrite", 1))
+        done, _ = self.ask(lambda name: "claude", ("Limite atteinte.", 1), ("Question sans réponse : clé refusée", 1))
+        self.assertEqual((done["state"], done["answer"]), ("failed", None))
+        self.assertIn("clé refusée", done["note"])
+        control.folder(self.root).joinpath("ai.json").unlink()                               # the session alone, as before
+        done, _ = self.ask(lambda name: "claude", ("Limite atteinte.", 2))
+        self.assertEqual((done["state"], done["exit_code"]), ("failed", 2))
+        done, _ = self.ask(lambda name: None)
+        self.assertEqual((done["state"], done["exit_code"], done["note"][:32]), ("failed", None, "échec : Claude Code introuvable "))
+        self.connect(main=False, api_key_env="CLE_ABSENTE")
+        done, calls = self.ask(lambda name: "claude", ("Limite atteinte.", 1))
+        self.assertEqual((done["state"], len(calls)), ("failed", 1))
+        self.assertIn("Limite atteinte.", done["note"])
+        self.assertIn("CLE_ABSENTE", done["note"])
 
 
 class CatalogueTests(unittest.TestCase):
@@ -308,6 +390,19 @@ class ServiceTests(Base):
         code, status = self.call("GET", "/v1/status")
         self.assertEqual((code, status["interface"], status["claude_code"], status["newsletter"]["next_edition"]),
                          (200, "mi-control-1", False, "2030-01-14T07:50+01:00"))
+        self.assertEqual(status["alerts"], ["Aucune newsletter du 11/01/2030 à " + FRIDAY.strftime("%Hh%M").lstrip("0")
+                                            + ". Vérifier que l'application Claude est ouverte."])
+        session = {"provider": "session", "model": "claude", "usable": False, "reason": "Claude Code introuvable", "backup": None}
+        self.assertEqual(status["ai"], session)
+        for main in (True, False):
+            (control.folder(self.root) / "ai.json").write_text(json.dumps({"provider": "gemini", "model": "m", "main": main, "budget": {}, "table": {
+                "adapter": "replay", "enabled": True, "api_key_env": "CLE_ABSENTE"}}), encoding="utf-8")
+            ai = self.call("GET", "/v1/status")[1]["ai"]
+            model = ai if main else ai["backup"]
+            self.assertEqual((model["provider"], model["model"], model["usable"]), ("gemini", "m", False))
+            self.assertIn("CLE_ABSENTE", model["reason"])
+        self.assertEqual(ai | {"backup": None}, session)
+        (control.folder(self.root) / "ai.json").unlink()
         self.assertEqual([s["symbol"] for s in self.call("GET", "/v1/instruments?q=air")[1]["results"]],
                          ["AIR", "AIR.PA"])
         self.assertEqual(self.call("GET", "/v1/instruments/NOPE")[0], 404)

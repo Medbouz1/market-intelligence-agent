@@ -2,15 +2,15 @@
 
 For a session that has no browser: its reading tool gives a summary, which proves nothing. This one prints the page
 as the code reads it (``ai.documents.plain_text``), so that an extract can be quoted word for word. https only,
-redirects inside the same site only, no account, no bypass: a refused page is said refused.
+redirects inside the same site only, robots.txt obeyed, no account, no bypass: a refused page is said refused.
 """
 from __future__ import annotations
 
 import sys
 from datetime import datetime, timezone
-from urllib.parse import urlsplit
 
 from .ai.documents import plain_text
+from .ai.pages import allowed, decoded, hosts_of, rules
 from .collect.fetch import FetchError, fetch
 
 LIMIT = 60_000                                         # characters per part; a long filing is read part by part
@@ -18,23 +18,18 @@ LIMIT = 60_000                                         # characters per part; a 
 
 def read(url, get=fetch, now=lambda: datetime.now(timezone.utc), part=1):
     """(exit code, text to print): 0 and the page, or 1 and the reason in French."""
-    host = (urlsplit(url).hostname or "").lower()
-    hosts = {host, host[4:] if host.startswith("www.") else "www." + host}
     try:
-        page = get(url, allowed_hosts=hosts)
+        allowed(url, rules(url, get))
+        page = get(url, allowed_hosts=hosts_of(url))
     except (FetchError, ValueError) as exc:
         return 1, "PAGE NON LUE (" + now().isoformat(timespec="seconds") + ") : " + str(exc)
     kind = page.content_type.split(";")[0].strip().lower()
     head = ["Lu le " + page.retrieved_at.isoformat(timespec="seconds") + " (UTC), statut " + str(page.status) + ", "
             + (kind or "type inconnu"), "Adresse finale : " + page.url]
-    if not (kind.startswith("text/") or "xml" in kind or "json" in kind or not kind):
-        return 1, "\n".join(head + ["Document non textuel : il n'est pas lisible ici."])
-    charset = page.content_type.partition("charset=")[2].split(";")[0].strip().strip('"') or "utf-8"
     try:
-        raw = page.body.decode(charset, errors="replace")
-    except LookupError:                                # a charset Python does not know
-        raw = page.body.decode("utf-8", errors="replace")
-    text = plain_text(raw)
+        text = plain_text(decoded(page))
+    except FetchError as exc:
+        return 1, "\n".join(head + [str(exc)[0].upper() + str(exc)[1:] + "."])
     parts = max(1, -(-len(text) // LIMIT))
     if not 1 <= part <= parts:
         return 1, "\n".join(head + ["Partie " + str(part) + " absente : la page a " + str(parts) + " partie(s)."])

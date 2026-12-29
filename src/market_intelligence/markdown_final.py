@@ -174,6 +174,20 @@ def _movers(out, v):
     _note(out, v["movers_note"], v["block_notes"]["movers"])
 
 
+def _ideas(out, v):
+    out.h("### Trading ideas")
+    for group in v["ideas"]:
+        out.h("#### " + group["title"])
+        if group["new"]:
+            out.table(("Valeur", "5 séances", "Volume", "Dernier cours", "Avant la baisse", "Invalidée sous"), [
+                (_dotted(r["name"], r["ticker"], r["sector"], r["reason"], r["results"] and "résultats le " + r["results"])
+                 + (" " + _refs(v, r["links"]) if r["reason"] else ""),
+                 r["fall"]["text"], r["volume"], r["reference"], r["before"], r["invalid"]) for r in group["new"]])
+        for line in group["lines"]:
+            out.p(line)
+    _note(out, v["ideas_note"], v["block_notes"]["ideas"])
+
+
 def _technicals(out, v):
     tech = v["technicals"]
     out.h("### Indicateurs techniques")
@@ -340,7 +354,8 @@ RENDER_FINAL = {
     "weather": _weather, "tile_rows": _tile_rows, "sectors_watch": _sectors_watch, "releases": _releases,
     "headlines": _headlines, "curves": _curves, "derived": _derived,
     "markets_table": _markets_table,
-    "rotation": _rotation, "styles": _styles, "breadth": _breadth, "movers": _movers, "technicals": _technicals,
+    "rotation": _rotation, "styles": _styles, "breadth": _breadth, "movers": _movers, "ideas": _ideas,
+    "technicals": _technicals,
     "volatility": _volatility, "correlations": _volatility, "comovements": _comovements, "scenarios": _scenarios,
     "learning": _learning, "sectors": _sectors, "opportunities": _opportunities,
     "agenda_rows": _agenda, "earnings": _earnings, "provenance_families": _provenance, "sources": _sources,

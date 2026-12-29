@@ -195,8 +195,9 @@ def _unavailable(code, spec, note):
 
 def _stale(row, ctx):
     """Note of a stale observation, also written in the collection log."""
+    limit = max_age(row, ctx)
     note = ("donnée périmée (stale) : dernière observation le " + french_date(row.day) + ", plus de "
-            + str(max_age(row, ctx)) + " jours ouvrés avant l'édition")
+            + str(limit) + (" jours ouvrés" if limit > 1 else " jour ouvré") + " avant l'édition")
     ctx.log.append({"url": row.document["url"], "at": row.document["retrieved_at"], "status": "stale",
                     "collector": row.raw.get("collector"), "note": row.raw["instrument"] + " : " + note})
     return note

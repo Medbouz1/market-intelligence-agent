@@ -30,7 +30,7 @@ F, WIDE, HELVETICA = register_fonts(), wide_fonts(), register_fonts(candidates=[
 FONTS = (F, WIDE, HELVETICA)
 PART_BREAK = 70 * mm
 HEADINGS = ("h1", "h1s", "h2", "h2t", "h3", "label")
-SUB_BLOCKS = ("horizons", "sparklines", "curves", "rotation", "styles", "breadth", "movers", "volatility",
+SUB_BLOCKS = ("horizons", "sparklines", "curves", "rotation", "styles", "breadth", "movers", "ideas", "volatility",
               "correlations",
               "technicals", "earnings")
 
@@ -190,9 +190,9 @@ class TestMarkdown(unittest.TestCase):
 
     def test_data_only(self):
         self.assertIn("> **ÉDITION DÉGRADÉE**", BARE_TEXT)
-        self.assertIn("Parties 4 et 5 non publiées.", BARE_TEXT)
+        self.assertIn("Partie 4 non publiée.", BARE_TEXT)
         self.assertNotIn("## 4.", BARE_TEXT)
-        self.assertNotIn("## 5.", BARE_TEXT)
+        self.assertIn("### Trading ideas", BARE_TEXT)
         self.assertIn("### Registres", BARE_TEXT)
 
     def test_shorter_than_the_standard_layout(self):
@@ -234,7 +234,7 @@ class TestPdfPages(unittest.TestCase):
                 self.assertLessEqual(doc.page, 9)
                 self.assertGreaterEqual(doc.fills[doc.page], MIN_FILL)
                 self.assertEqual(list(doc.sections), ["Tableau de bord", "Intelligence macroéconomique",
-                                                      "Analyse cross-asset",
+                                                      "Analyse cross-asset", "Secteurs, valeurs et portefeuille",
                                                       "Agenda, sources et limites"])
                 self.assertEqual(doc.sections["Intelligence macroéconomique"], 1)     # it follows on page 1
                 texts = " ".join(_texts(builder.story(PART_BREAK)))
@@ -275,6 +275,9 @@ class TestFitted(unittest.TestCase):
 
     def test_larger_rather_than_too_short(self):
         self.assertEqual(self.builder_for({1.0: (9, 1, 0.9), 1.02: (9, 1, 0.95), 0.98: (9, 1, 0.8), 1.04: (10, 1, 0.5)}), 1.04)
+
+    def test_a_page_short_rather_than_two_lines_alone_on_the_last_one(self):
+        self.assertEqual(self.builder_for({s: (10, 0.9, 0.05) for s in pdf_final.SCALES} | {1.0: (9, 0.9, 0.72)}), 1.0)
 
     def test_never_more_than_twelve_pages_when_a_size_allows_it(self):
         self.assertEqual(self.builder_for({1.0: (13, 1, 0.9), 1.02: (13, 1, 0.9), 0.98: (13, 1, 0.2), 0.92: (12, 1, 0.9)}),
@@ -351,6 +354,17 @@ class TestFirstRealEdition(unittest.TestCase):
         self.assertIn(line.replace(" :", NB + ":"), _texts(builder.dashboard()))
         self.assertIn(line, render_markdown(report))
         self.assertNotIn("reconstituée", TEXT)
+
+    def test_the_trading_ideas_in_the_pdf_and_in_the_text(self):
+        texts = " ".join(_texts(FinalBuilder(VIEW, F).ideas()))
+        markdown = render_markdown(finished(DEMO_V6))
+        for text in ("Trading ideas", "États-Unis · séance du 02/12 · 7 valeurs franchissent le seuil", "Société M (fictive)",
+                     "carnet de commandes en recul", "résultats le 03/12", "En cours.", "Bilan, en écart avec la moyenne des valeurs.", "aucune nouvelle idée",
+                     "ni conseil ni ordre"):
+            self.assertIn(text, texts.replace("\u202f", " ").replace("\xa0", " "))
+            self.assertIn(text, markdown.replace("\xa0", " "))
+        for level in ("84,20", "96,12", "75,78"):
+            self.assertTrue(level in texts and level in markdown, level)
 
     def test_reason_of_a_mover_on_its_own_line(self):
         builder, row = FinalBuilder(VIEW, F), next(r for r in VIEW["movers"][0]["up"] if r["reason"])

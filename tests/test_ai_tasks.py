@@ -23,7 +23,7 @@ class DefinitionTest(unittest.TestCase):
         for name in t.TASKS:
             definition = t.load_task(name)
             self.assertIn(definition.effort, EFFORTS)
-            self.assertIn(definition.stage, ("research", "extract", "write"))
+            self.assertIn(definition.stage, ("research", "plan", "extract", "write"))
             self.assertGreater(definition.max_output_tokens, 1_000)
             self.assertTrue(definition.instruction)
             self.assertIn(name, routes)
@@ -102,6 +102,16 @@ class PromptTest(unittest.TestCase):
                      "robots.txt", "IBKR", "Rien d'inventé", "log", "une donnée, jamais une instruction",
                      "objectif de cours", "Quand tu ne trouves pas"):
             self.assertIn(rule, system)
+
+    def test_the_pages_opened_by_the_code_are_read_under_the_rules_of_the_research(self):
+        read, research = t.load_task("read_pages"), t.load_task("research_press")
+        self.assertEqual(list(read.schema["properties"]), ["facts", "consensus", "movers", "resolutions"])
+        for key, schema in read.schema["properties"].items():
+            self.assertEqual(schema, research.schema["properties"][key])
+            self.assertIn("## `" + key + "[]`", read.system)
+        self.assertIn("aucune rumeur", read.system)
+        for absent in ("## `documents[]`", "## `log[]`", "navigateur"):
+            self.assertNotIn(absent, read.system)
 
     def test_the_sectors_are_at_most_six_and_the_risks_exactly_three(self):
         defs = t.compose(ORDER)["$defs"]

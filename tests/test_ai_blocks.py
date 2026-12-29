@@ -5,10 +5,11 @@ from decimal import Decimal
 
 from test_ai_support import clone, config, demo_snapshot, load, named
 
-from market_intelligence.ai import blocks
+from market_intelligence.ai import blocks, blocks_sectors
 from market_intelligence.ai.blocks_base import internal_codes, make_context, with_alternatives
 from market_intelligence.ai.dossier import build_dossier
 from market_intelligence.engine import data_report
+from market_intelligence.fmt import NB
 
 CFG = config()
 
@@ -85,6 +86,21 @@ class DossierTest(BlockCase):
         self.assertEqual(kinds, {"rotation sectorielle", "largeur du marché", "volatilité implicite",
                                  "corrélation des variations quotidiennes"})
         self.assertEqual([e.view.get("raison") for e in self.dossier.of("mover")], ["Prévisions annuelles relevées", None])
+
+    def test_a_trading_idea_is_a_stock_to_explain_unless_it_is_already_there(self):
+        report = data_report(self.snapshot, CFG)
+        self.snapshot["quant"]["ideas"] = [{"universe": "États-Unis", "date": "2026-11-30", "source_ids": ["AGG"], "rule": {"fall_sessions": 5}, "new": [
+            {"ticker": "BBB", "name": "Société B (fictive)", "sector": "Énergie", "change_1d": -5.2, "fall": -13.0},
+            {"ticker": "CCC", "name": "Société C (fictive)", "sector": None, "change_1d": 0.4, "fall": -10.6}]}]
+        dossier = build_dossier(self.snapshot, report, facts(), CFG)
+        entries = dossier.of("mover")
+        self.assertEqual([entry.data["row"]["ticker"] for entry in entries], ["AAA", "BBB", "CCC"])
+        self.assertEqual((entries[2].view["trading_idea"], entries[2].view["mouvement"]), ("États-Unis", "baisse"))
+        self.assertEqual(entries[2].levels["variation"], "−10,60 % en 5 séances (séance du lundi 30 novembre)".replace(" %", NB + "%"))
+        self.assertEqual([entry.view.get("trading_idea") for entry in entries[:2]], [None, "États-Unis"])
+        watched = blocks_sectors._watch({"mover": entries[2].ref, "reason": "Baisse partagée", "refs": []},
+                                        make_context(self.snapshot, dossier, CFG))
+        self.assertEqual((watched["move_text"], watched["direction"]), (entries[2].levels["variation"], -1))
 
     def test_horizons_keep_the_unit_of_their_row(self):
         from market_intelligence.ai.dossier import _horizon_texts

@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import re
 
+from .alerts import frozen
 from .fmt import hour_text, to_paris
 from .runstate import read_json, strict, write_json
 from .view import _links as source_links, build_view
@@ -20,6 +21,9 @@ _SCENARIO = ("key", "label", "hypothesis", "triggers", "impacts", "invalidation"
 _AGENDA = ("date", "day", "hour", "title", "detail", "consensus", "previous", "key")
 _RELEASE = ("label", "zone", "period_text", "unit_text", "importance", "actual", "consensus", "previous", "surprise",
             "surprise_direction", "delta")
+
+_IDEA = ("ticker", "name", "sector", "fall", "volume", "reference", "before", "invalid", "results", "reason")
+_IDEA_VALUES = ("fall", "volume_ratio", "reference", "before", "invalid")
 
 
 def _links(block):
@@ -42,6 +46,13 @@ def _release(row, published, sources):
             | {"sources": _links({"links": source_links(published["source_ids"], sources)})})
 
 
+def _ideas(shown, computed):
+    """Trading ideas of a universe: the texts of the PDF, and for each stock its figures as computed."""
+    return {"universe": shown["universe"], "title": shown["title"], "lines": [line.replace("**", "") for line in shown["lines"]],
+            "new": [{k: row[k] for k in _IDEA} | {"fall": row["fall"]["text"], "values": {k: raw.get(k) for k in _IDEA_VALUES}, "sources": _links(row)}
+                    for row, raw in zip(shown["new"], computed["new"])]}
+
+
 def latest(report, cfg=None):
     """Content of the latest edition, from the same display model as the PDF."""
     v = build_view(report, cfg)
@@ -60,10 +71,11 @@ def latest(report, cfg=None):
         "key_event": _text(v.get("key_event"), "title", "when", "why", "watch"),
         "watchlist": [{k: w[k] for k in ("name", "direction", "move", "reason")} for w in v.get("watchlist") or ()],
         "highlights": [_text(item, "theme", "text", "category") for item in v.get("summary") or ()],
+        "ideas": [_ideas(*pair) for pair in zip(v.get("ideas") or (), (report.get("quant") or {}).get("ideas") or ())],
         "releases": [_release(row, published[row["id"]], sources) for row in v.get("releases") or ()],
         "risks": [_risk(item) for item in v.get("scenarios") or ()],
         "agenda": [{k: row.get(k) for k in _AGENDA} for row in v.get("agenda_rows") or ()],
-        "limits": list(v.get("limits") or ())}
+        "limits": list(v.get("limits") or ()), "alerts": frozen(report, cfg)}
 
 
 def _files(folder):

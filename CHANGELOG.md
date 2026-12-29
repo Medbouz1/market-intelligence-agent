@@ -6,6 +6,36 @@ Ce journal suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1
 - Les dates sont celles des commits. Les identifiants entre parenthèses renvoient aux commits.
 - Fusionnées dans `main` le 2 décembre 2026 : la version 0.2 (PR #3), la version 0.3 (PR #4) et la conception (PR #5).
 
+## Non publié : agent hybride (branche feat/agent-hybride), 2026-12-29
+
+### Décision du propriétaire
+
+- MIA (newsletter et études) devient un agent hybride : le code fait tout ce qui s'automatise, une IA cherche et rédige. La session Claude reste l'IA de tous les jours ; n'importe quelle API prend le relais si elle s'arrête, disparaît, ou si l'abonnement prend fin.
+
+### Ajouté
+
+- **Relais automatique** (`alerts.py`, `control.py`) : quand la session Claude n'a pas commencé la newsletter 10 minutes après l'heure, ou ne bouge plus depuis 20 minutes, le service local la fait écrire par le modèle branché, en gardant les étapes qu'elle a finies ; études et questions passent au modèle dès que la session échoue. Un modèle qui ne rend rien laisse l'édition en attente et n'efface aucun texte de la session. Option `--backup` des commandes. Avec `--principal`, le modèle fait tout et le service lance la newsletter à l'heure, sans Claude.
+- **Brancher une IA par une commande** (`ai/connect.py`) : Anthropic, OpenAI, Gemini, Mistral, DeepSeek, xAI, Groq, OpenRouter, Ollama ou tout service compatible ; un appel d'essai trouve la forme de requête que le serveur accepte ; le choix vaut pour la newsletter, les études et les questions d'AlphaLab.
+- **Recherche par un modèle sans navigateur** (`ai/agent.py`, `ai/pages.py`) : il choisit les titres et les recherches, le code ouvre les pages, il lit, le code prouve chaque extrait mot pour mot. `robots.txt` respecté, page payante laissée fermée.
+- **Études par ce même agent**, avec les dépôts à la SEC des sociétés américaines (`equity/filings.py`).
+- **Pistes de la recherche** (`ai/leads.py`) : titres datés de cinq fils ouverts, et titres cherchés par le nom de chaque valeur qui bouge, dans la langue de sa place de cotation. Les sites qui refusent toute lecture sont laissés de côté pour un temps.
+- **Trading ideas** en partie 5 (`quant/ideas.py`) : une règle fixe, ses idées en cours et son bilan ([règle et mesure](docs/TRADING_IDEAS.md)).
+- **Nouvelles séries** : MOVE, gaz européen (TTF), aluminium, blé.
+- **Recherche incomplète dite** : les demandes à l'IA restées sans réponse (budget atteint, panne) sont comptées et écrites, dans la newsletter comme dans l'étude.
+- **Alertes** (`alerts.py`) : newsletter absente à 8 h 30, IA de secours utilisée ou en échec, source figée depuis une semaine, PC sur batterie la veille au soir ; surveillance extérieure facultative (`MI_PING_URL`).
+- `newsletter.json` : champs `ideas` et `alerts`. `/v1/status` : champs `ai` et `alerts`.
+
+### Corrigé
+
+- **Lundi matin** : or, argent, cuivre, gaz et futures sur indices manquaient (7, 14, 21 et 28 décembre), car Yahoo n'y nomme pas le contrat ; le plus échangé est pris.
+- **Lendemain de jour férié** : les contrats à terme montraient une variation presque nulle, celle depuis leur propre clôture ; ils montrent cette clôture et sa variation. L'Euro Stoxx 50 manquait, faute de devise chez Yahoo.
+- Les anticipations échues les plus anciennes n'étaient plus proposées à la recherche : les trois plus anciennes y sont toujours.
+- Contrôle des chiffres : « $24B », « 25bps », « $1.8 trillion », « Dec. 8-9 », « 2e trimestre » et « FY27 » n'étaient pas lus dans les extraits. Des faits prouvés étaient refusés, dont des hausses de taux de 25 pb.
+- Une réponse d'API d'une forme inattendue arrêtait l'étude ; elle compte maintenant comme un appel raté, à son coût estimé. Une panne de l'IA laisse à l'étude ses chiffres et sa note.
+- Journal des appels : une étude et une édition lancées ensemble perdaient des lignes, donc des dépenses.
+- PDF : neuf pages pleines plutôt qu'une dixième presque vide.
+- Point en double après les explications d'une hypothèse ; anticipations comptées « à résoudre » alors que l'édition les résout ; « 1 jours ouvrés ».
+
 ## Non publié : schémas 0.4 à 0.6, moteur autonome (branche feat/moteur-autonome), 2026-12-02
 
 ### Décisions du propriétaire
