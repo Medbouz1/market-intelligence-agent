@@ -7,7 +7,7 @@ Le moteur ne connaît aucun fournisseur. Il soumet une **tâche** et reçoit un 
 | Mode | Qui répond | État |
 |---|---|---|
 | Session (défaut) | une session Claude de l'abonnement du propriétaire, par fichiers (§3 bis) ; aucune clé, aucun coût d'API | en place, chaque jour ouvré |
-| Session, avec une API en secours | la session ; un modèle d'Anthropic, d'OpenAI ou de tout service compatible quand elle ne répond pas (§4) | RELAIS |
+| Session, avec une API en secours | la session ; un modèle d'Anthropic, d'OpenAI ou de tout service compatible quand elle ne répond pas (§4) | essayé le 29 décembre 2026 sur des copies du projet, avec un serveur d'essai : session jamais venue, session arrêtée après sa recherche, étude et question sans Claude, service injoignable. Jamais avec la clé d'un vrai compte |
 | API seule | le même modèle, pour tout, sans Claude (`--principal`) | essayé de bout en bout, sur des éditions d'essai |
 | Local | un modèle de l'ordinateur (Ollama, vLLM, llama.cpp), par la même commande | même code que l'API ; jamais essayé avec un vrai modèle local |
 
