@@ -11,7 +11,7 @@ from market_intelligence import run
 from market_intelligence.ai import connect, providers
 from market_intelligence.ai.engine import build_engine
 from market_intelligence.ai.outputs import read_output
-from market_intelligence.ai.types import AIResult, AuthError, InvalidRequest, Usage
+from market_intelligence.ai.types import AIResult, AuthError, InvalidRequest, ProviderUnavailable, Usage
 from market_intelligence.equity import run as equity
 
 KEY = {"GEMINI_API_KEY": "cle-secrete-123"}
@@ -22,14 +22,15 @@ CATALOGUE = {"gemini/gemini-x": {
     "claude-x": {"max_input_tokens": 1_000_000, "max_output_tokens": 128_000, "input_cost_per_token": 2e-06,
                  "output_cost_per_token": 1e-05}}
 ROUTER = {"data": [{"id": "maker/model:free", "context_length": 200_000, "top_provider": {"max_completion_tokens": None},
-                    "pricing": {"prompt": "0", "completion": "0"}}]}
+                    "pricing": {"prompt": "0", "completion": "0"}},
+                   {"id": "maker/auto", "context_length": 200_000, "pricing": {"prompt": "-1", "completion": "-1"}}]}
 
 
 class Server:
     """A fictitious service: ``accepts`` says which declared capabilities it takes; what it is asked is kept."""
 
-    def __init__(self, accepts=lambda caps: True, obeys=lambda caps: True, error=None):
-        self.accepts, self.obeys, self.error, self.asked = accepts, obeys, error, []
+    def __init__(self, accepts=lambda caps: True, obeys=lambda caps: True, error=None, refusal=InvalidRequest("400 : unsupported field")):
+        self.accepts, self.obeys, self.error, self.refusal, self.asked = accepts, obeys, error, refusal, []
 
     def create(self, name, table, env, **kw):
         reason = providers.unusable_reason(name, table, env)
@@ -42,7 +43,7 @@ class Server:
         if self.error:
             raise self.error
         if not self.accepts(caps):
-            raise InvalidRequest("400 : unsupported field")
+            raise self.refusal
         keys = task.output_schema["properties"] if self.obeys(caps) else ("reponse",)
         reading = read_output(json.dumps({key: "Paris est une ville." for key in keys}), task)
         return AIResult("", name, model, task.name, task.version, reading.status, reading.output, Usage(10, 10), None, 5,
@@ -82,6 +83,14 @@ class ConnectTest(TempCase):
         _, _, saved = self.connect("gemini:gemini-x", server=Server(accepts=lambda caps: not caps.structured_output))
         self.assertEqual((saved["table"]["capabilities"]["structured_output"], saved["table"]["capabilities"]["json_mode"]),
                          (False, True))
+
+    def test_a_server_that_breaks_on_a_schema_is_asked_more_simply(self):
+        breaks = Server(accepts=lambda caps: not caps.structured_output, refusal=ProviderUnavailable("500 InternalServerError"))
+        code, _, saved = self.connect("gemini:gemini-x", server=breaks)
+        self.assertEqual((code, saved["table"]["capabilities"]["structured_output"]), (0, False))
+        for error in (ProviderUnavailable("connexion impossible : APITimeoutError"), AttributeError("'str' object has no attribute 'usage'")):
+            code, said, _ = self.connect("gemini:gemini-x", server=Server(error=error))
+            self.assertEqual((code, len(self.server.asked)), (1, 1), said)
 
     def test_a_server_that_ignores_the_schema_receives_it_in_the_prompt(self):
         _, _, saved = self.connect("gemini:gemini-x", server=Server(obeys=lambda caps: not caps.structured_output))
@@ -131,9 +140,39 @@ class ConnectTest(TempCase):
         self.assertNotIn("--plafond", said)
         self.assertEqual((saved["budget"]["day_usd"], saved["budget"]["month_usd"]), (20.0, 420.0))
 
-    def test_a_small_model_is_told_what_it_leaves_out(self):
-        _, said, _ = self.connect("gemini:gemini-x", "--sortie", "8000")
-        self.assertIn("write_risks", said)
+    def test_an_amount_that_would_pass_every_cap_is_refused(self):
+        for given in (("--plafond", "-5"), ("--plafond", "0"), ("--plafond", "nan"), ("--plafond", "inf"), ("--prix", "-1", "4"),
+                      ("--prix", "nan", "nan"), ("--contexte", "-5"), ("--sortie", "0")):
+            code, said, saved = self.connect("gemini:gemini-x", *given)
+            self.assertEqual((code, saved, self.server.asked), (1, None, []), given)
+            self.assertIn(given[0] + " attend", said)
+
+    def test_a_price_that_varies_is_asked(self):
+        code, said, _ = self.connect("openrouter:maker/auto", env={"OPENROUTER_API_KEY": "abcdefgh"})
+        self.assertEqual((code, self.server.asked), (1, []))
+        self.assertIn("--prix", said)
+
+    def test_the_options_win_over_what_is_known_of_the_model(self):
+        self.connect("anthropic:claude-opus-5-5", "--prix", "1", "2", "--sortie", "30000", env={"ANTHROPIC_API_KEY": "k" * 9})
+        table = connect.with_choice(config(), self.dir)["ai"]["providers"]["anthropic"]
+        caps = providers.capabilities_of("anthropic", table, "claude-opus-5-5")
+        self.assertEqual((caps.prices_usd_per_mtok.input, caps.max_output_tokens), (1.0, 30_000))
+
+    def test_a_free_service_is_free_at_its_usual_address_only(self):
+        self.assertIn("gratuit", self.connect("ollama:qwen")[1])
+        code, said, _ = self.connect("ollama:qwen", "--adresse", "https://ia.example/v1")
+        self.assertEqual(code, 1)
+        self.assertIn("--prix", said)
+        _, said, _ = self.connect("ollama:qwen", "--adresse", "https://ia.example/v1", "--prix", "2", "10")
+        self.assertIn("2,00 $", said)
+        table = connect.with_choice(config(), self.dir)["ai"]["providers"]["ollama"]
+        self.assertFalse(providers.capabilities_of("ollama", table, "qwen").free)
+        self.assertNotIn("gratuit", self.connect("gemini:gemini-x", "--prix", "5", "0")[1])
+
+    def test_a_small_model_is_told_that_parts_will_be_missing(self):
+        for options in (("--sortie", "8000"), ("--contexte", "64000")):
+            self.assertIn("trop petit", self.connect("gemini:gemini-x", *options)[1])
+        self.assertNotIn("trop petit", self.connect("gemini:gemini-x", "--sortie", "16384")[1])     # written block by block
 
     def test_session_goes_back_to_claude(self):
         self.connect("gemini:gemini-x")
@@ -211,11 +250,12 @@ class ChoiceTest(TempCase):
 
 
 class EnvironmentTest(unittest.TestCase):
-    def test_a_key_saved_in_the_windows_account_is_found_without_a_restart(self):
-        with mock.patch.object(connect, "_account_variables", return_value={"MISTRAL_API_KEY": "nouvelle", "PATH": "x"}), \
-                mock.patch.dict(connect.os.environ, {"PATH": "y"}, clear=True):
+    def test_a_key_saved_or_replaced_in_the_windows_account_is_found_without_a_restart(self):
+        account = {"MISTRAL_API_KEY": "nouvelle", "XAI_API_KEY": "remplaçante", "MI_RUNS_DIR": "compte"}
+        with mock.patch.object(connect, "_account_variables", return_value=account), \
+                mock.patch.dict(connect.os.environ, {"XAI_API_KEY": "révoquée", "MI_RUNS_DIR": "essai"}, clear=True):
             env = connect.environment()
-        self.assertEqual((env["MISTRAL_API_KEY"], env["PATH"]), ("nouvelle", "y"))
+        self.assertEqual([env[name] for name in account], ["nouvelle", "remplaçante", "essai"])
 
 
 if __name__ == "__main__":

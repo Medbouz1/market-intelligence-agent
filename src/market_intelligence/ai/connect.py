@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -26,11 +27,12 @@ from ..runstate import read_json, write_json
 from . import providers as adapters
 from .costs import MTOK
 from .taskdefs import TASKS, load_task
-from .types import AITask, AuthError, InvalidRequest, ProviderError, RateLimited
+from .types import AITask, AuthError, InvalidRequest, ProviderError, ProviderUnavailable, RateLimited
 
 FILE = "ai.json"
 TIMEOUT_S = 600                        # an edition is written in one answer of several minutes
 EDITION_TOKENS = (400_000, 50_000)     # prompt and answer tokens of one edition, measured on 29 December 2026: for the cost shown
+CONTEXT = 120_000                      # the longest call of that edition as the router counts it, its answer included
 MONTH = 21                             # editions of a month
 CATALOGUE = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
 OPENROUTER = "https://openrouter.ai/api/v1/models"
@@ -64,11 +66,11 @@ def with_choice(cfg, root):
     choice = chosen(root)
     if choice is None:
         return cfg
-    providers = {name: {"enabled": False} for name in cfg["ai"]["providers"]}
     routes = {task: {"candidates": [choice["provider"] + ":" + choice["model"]]} for task in cfg["ai"]["routes"]}
-    return deep_merge(cfg, {"ai": {
-        "enabled": True, "timeout_s": TIMEOUT_S, "max_retries": 1, "budget": choice["budget"], "routes": routes,
-        "providers": providers | {choice["provider"]: choice["table"] | {"enabled": True}}}})
+    out = deep_merge(cfg, {"ai": {"enabled": True, "timeout_s": TIMEOUT_S, "max_retries": 1, "budget": choice["budget"], "routes": routes}})
+    others = {name: table | {"enabled": False} for name, table in out["ai"]["providers"].items()}
+    out["ai"]["providers"] = others | {choice["provider"]: choice["table"] | {"enabled": True}}      # whole, as it was tried
+    return out
 
 
 def _account_variables():
@@ -79,13 +81,14 @@ def _account_variables():
             values = [winreg.EnumValue(key, n) for n in range(winreg.QueryInfoKey(key)[1])]
     except (ImportError, OSError):
         return {}
-    return {name: value for name, value, kind in values if kind == winreg.REG_SZ}
+    return {name.upper(): value for name, value, kind in values if kind == winreg.REG_SZ}      # as os.environ names them
 
 
 def environment():
-    """The variables of this process, completed by those of the Windows account: a key just saved there works at once,
-    even when the program that launched this one was started before."""
-    return _account_variables() | dict(os.environ)
+    """The variables of this process, completed by those of the Windows account: a key just saved or replaced there works
+    at once, even when the program that launched this one was started before."""
+    account = _account_variables()
+    return account | dict(os.environ) | {name: value for name, value in account.items() if name.endswith("KEY")}
 
 
 def state(root, claude):
@@ -101,8 +104,8 @@ def state(root, claude):
 
 def _prices(entry):
     """Dollars per million tokens of a catalogue entry, with the second card of the long prompts when it has one."""
-    def price(key):
-        return round(float(entry[key]) * MTOK, 6) if entry.get(key) is not None else None
+    def price(key):                                    # a negative price means that it varies: unknown
+        return round(float(entry[key]) * MTOK, 6) if entry.get(key) is not None and float(entry[key]) >= 0 else None
     card = {"input": price("input_cost_per_token"), "output": price("output_cost_per_token"),
             "cache_read": price("cache_read_input_token_cost"), "cache_write": price("cache_creation_input_token_cost")}
     steps = sorted(int(m[1]) for m in (re.fullmatch(r"input_cost_per_token_above_(\d+)k_tokens", key) for key in entry) if m)
@@ -157,7 +160,10 @@ def _limits(name, model, table, args, get):
     """Declared capabilities: the options first, then the configuration, then the catalogue."""
     given = {"max_context_tokens": args.contexte, "max_output_tokens": args.sortie,
              "prices": dict(zip(("input", "output"), args.prix)) if args.prix else None}
-    known = (table.get("capabilities") or {}) | {key: value for key, value in given.items() if value}
+    known = ((table.get("capabilities") or {}) | ((table.get("models") or {}).get(model) or {})
+             | {key: value for key, value in given.items() if value})
+    if args.prix or args.adresse:
+        known["free"] = False                          # said of a server of this computer, at its usual address
     wanted = {"max_context_tokens": "--contexte JETONS", "max_output_tokens": "--sortie JETONS",
               "prices": "--prix ENTRÉE SORTIE (dollars par million de jetons ; 0 0 si gratuit)"}
     if any(key not in known for key in wanted if not (key == "prices" and known.get("free"))):
@@ -178,17 +184,21 @@ def _answer(name, model, table, env):
             raise NotConnected(reason)
         try:
             result = provider.run(QUESTION, model, timeout_s=120)
-        except InvalidRequest as exc:
+        except (InvalidRequest, ProviderUnavailable) as exc:
             last = str(exc)
             if last.startswith("404"):
                 raise NotConnected("modèle ou adresse inconnus du service : " + last) from exc
+            if isinstance(exc, ProviderUnavailable) and not last.startswith("5"):      # a schema breaks some servers: 500
+                raise NotConnected("service injoignable : " + last) from exc
             continue
         except AuthError as exc:
             raise NotConnected("clé refusée ou compte sans crédit : " + str(exc)) from exc
         except RateLimited as exc:
             raise NotConnected("limite d'utilisation atteinte chez le fournisseur : " + str(exc)) from exc
         except ProviderError as exc:
-            raise NotConnected("service injoignable : " + str(exc)) from exc
+            raise NotConnected("appel refusé : " + str(exc)) from exc
+        except Exception as exc:                       # an answer of a shape that the adapter does not know
+            raise NotConnected("réponse illisible du service (" + type(exc).__name__ + ")") from exc
         if result.status == "ok":
             return form, result.latency_ms
         last = result.error or last
@@ -207,15 +217,17 @@ def _summary(name, model, table, caps, budget, latency):
              "Essai : réponse conforme en " + number(latency / 1000, 1) + " s (" + form + (", effort réglé)." if caps.effort else ")."),
              "Limites : " + number(caps.max_context_tokens, 0) + " jetons de contexte, " + number(caps.max_output_tokens, 0)
              + " en sortie.",
-             "Prix : gratuit." if caps.free or prices is None or not prices.output else
+             "Prix : gratuit." if not cost else
              "Prix : " + number(prices.input, 2) + " $ par million de jetons en entrée, " + number(prices.output, 2)
              + " $ en sortie, soit environ " + number(cost, 2) + " $ par édition."]
     if cost:
         lines.append("Plafonds : " + number(budget["day_usd"], 2) + " $ par jour et " + number(budget["month_usd"], 2)
                      + " $ par mois, newsletter, études et questions ensemble.")
-    too_long = [task for task in TASKS if task != "research_press" and load_task(task).max_output_tokens > caps.max_output_tokens]
-    if too_long:
-        lines.append("ATTENTION : la sortie de ce modèle est trop courte pour : " + ", ".join(too_long) + ".")
+    # What a session does, or what is written block by block when one answer cannot hold it, asks for nothing here.
+    output = max(load_task(task).max_output_tokens for task in TASKS if task not in ("research_press", "write_edition"))
+    if caps.max_context_tokens < CONTEXT or caps.max_output_tokens < output:
+        lines.append("ATTENTION : modèle trop petit, des parties manqueront. Il faut environ " + number(CONTEXT, 0)
+                     + " jetons de contexte et " + number(output, 0) + " en sortie.")
     if cost > budget["day_usd"] or MONTH * cost > budget["month_usd"]:
         lines.append("ATTENTION : une édition par jour ouvré dépasserait un plafond et s'arrêterait en route. "
                      "Les relever ensemble avec --plafond DOLLARS (par jour).")
@@ -226,11 +238,15 @@ def _connect(cfg, args, env, get, now):
     name, _, model = args.choix.partition(":")
     if not model:
         raise NotConnected("attendu : service:modèle, par exemple mistral:mistral-large-latest, ou « session »")
+    for option, values in (("--plafond", [args.plafond]), ("--contexte", [args.contexte]), ("--sortie", [args.sortie]), ("--prix", args.prix or [])):
+        if not all(value is None or 0 < value < math.inf or value == 0 and option == "--prix" for value in values):
+            raise NotConnected(option + " attend un nombre " + ("positif ou nul" if option == "--prix" else "plus grand que zéro"))
     table = _table(cfg, name, args)
     reason = adapters.unusable_reason(name, table, env)
     if reason:
         raise NotConnected(reason)
     table["capabilities"] = _limits(name, model, table, args, get)
+    table.pop("models", None)                          # what they say of this model is in its capabilities
     form, latency = _answer(name, model, table, env)
     table["capabilities"] |= form | {"json_mode": form["structured_output"] or form["json_mode"]}      # left if a schema is refused
     caps = adapters.capabilities_of(name, table, model)
