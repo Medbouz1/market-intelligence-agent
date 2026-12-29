@@ -2,13 +2,13 @@
 
 Le moteur ne connaît aucun fournisseur. Il soumet une **tâche** et reçoit un **résultat** que le code contrôle. Code : `src/market_intelligence/ai/`.
 
-**Décision du propriétaire (2 décembre 2026).**
+**Décision du propriétaire (29 décembre 2026).** MIA est un agent hybride, code et IA, qui se branche à n'importe quelle API. Le même choix vaut pour la newsletter, les études et les questions.
 
 | Mode | Qui répond | État |
 |---|---|---|
-| CLOUD | une session Claude de l'abonnement du propriétaire, par fichiers (§3 bis) ; aucune clé, aucun coût d'API | en place |
-| HYBRIDE | modèles locaux pour l'extraction, session pour le reste | plus tard |
-| API | Anthropic, OpenAI ou compatible | dans le code, éteint ; testé sans réseau ; aucun appel payant n'a été fait |
+| Session (défaut) | une session Claude de l'abonnement du propriétaire, par fichiers (§3 bis) ; aucune clé, aucun coût d'API | en place, chaque jour ouvré |
+| API | un modèle d'Anthropic, d'OpenAI ou de tout service compatible, choisi par une commande (§4) | essayé de bout en bout, sur des éditions d'essai |
+| Local | un modèle de l'ordinateur (Ollama, vLLM, llama.cpp), par la même commande | même code que l'API ; jamais essayé avec un vrai modèle local |
 
 La configuration livrée éteint toute l'IA. `deploy/cloud.toml` allume la session. Le rendu d'un snapshot ne dépend d'aucun fournisseur.
 
@@ -16,7 +16,7 @@ La configuration livrée éteint toute l'IA. `deploy/cloud.toml` allume la sessi
 
 | L'IA fait | L'IA ne fait pas |
 |---|---|
-| chercher des causes et du contexte sur des pages publiques datées, avec des extraits exacts | calculer une variation, une surprise, un écart, un indicateur, une probabilité |
+| choisir les titres à ouvrir et les mots à chercher ; tirer des pages des causes et du contexte, avec des extraits exacts | calculer une variation, une surprise, un écart, un indicateur, une probabilité |
 | proposer une catégorie pour un fait | décider qu'un fait est établi : le code le fait ([ARCHITECTURE.md](ARCHITECTURE.md) §6) |
 | rédiger à partir du dossier calculé | citer un chiffre absent d'une entrée qu'elle cite |
 | proposer des déclencheurs et des invalidations de scénarios | recommander d'acheter ou de vendre, passer un ordre |
@@ -29,7 +29,8 @@ La configuration livrée éteint toute l'IA. `deploy/cloud.toml` allume la sessi
 | Tâche | Étape | Ce qu'elle rend | Fournisseur |
 |---|---|---|---|
 | `research_press` | 3 | faits prouvés, consensus datés, raisons des valeurs en mouvement, journal des pages | session |
-| `write_edition` | 6 | tous les blocs rédigés, en une réponse | session |
+| `plan_research`, `read_pages` | 3 | la même recherche, pour un modèle sans navigateur (§3 ter) | API |
+| `write_edition` | 6 | tous les blocs rédigés, en une réponse | session, API |
 | `extract_facts`, `extract_events`, `extract_releases` | 3 | faits, rendez-vous, statistiques lus dans les documents archivés | API |
 | `write_summary` | 6 | `summary`, `macro`, `cross_signal` | API |
 | `write_diagnostic` | 6 | `diagnostic`, `key_event` | API |
@@ -37,6 +38,8 @@ La configuration livrée éteint toute l'IA. `deploy/cloud.toml` allume la sessi
 | `write_cross_asset` | 6 | `cross_asset.readings` | API |
 | `write_sectors` | 6 | `sectors`, `opportunities` | API |
 | `write_watch` | 6 | `watchlist` | API |
+
+Avec un modèle d'API, `write_edition` écrit tout en une réponse. Les tâches `write_*` plus petites servent ensuite pour les seuls blocs qui manquent encore. Les études ont leurs propres tâches (`equity/tasks.py`), la question d'AlphaLab aussi (`ai/ask.py`).
 
 - `events`, `agenda` et `morning` viennent de la normalisation. `extract_events` ne fait que compléter les rendez-vous manquants.
 - Un bloc sans matière dans le dossier (aucun secteur, aucune valeur en mouvement) n'est pas demandé. Il manque avec la cause `input_missing`.
@@ -105,11 +108,11 @@ Champs facultatifs en plus : capacités `free`, `json_mode`, `effort`, `web`, `e
 | Adaptateur | Couvre | Remarques |
 |---|---|---|
 | `session` | session Claude de l'abonnement | §3 bis. Aucune clé, coût nul, jetons inconnus. Le modèle est celui que la réponse déclare |
-| `anthropic` | Claude par l'API (bibliothèque officielle) | clé dans `ANTHROPIC_API_KEY`. Accès facturé à l'usage : un abonnement ne sert jamais d'API. Éteint |
-| `openai_compat` | OpenAI, services compatibles, serveurs locaux (profil `local`) | capacités déclarées dans la configuration, jamais supposées. Éteint |
+| `anthropic` | Claude par l'API (bibliothèque officielle) | clé dans `ANTHROPIC_API_KEY`. Accès facturé à l'usage : un abonnement ne sert jamais d'API. Éteint tant qu'il n'est pas branché (§4) |
+| `openai_compat` | OpenAI, Gemini, Mistral, DeepSeek, xAI, Groq, OpenRouter, Ollama, tout service compatible | la forme des requêtes que le serveur accepte est trouvée au branchement, jamais supposée. Éteint tant qu'il n'est pas branché |
 | `replay` | tests, rejeu d'une édition | réponses archivées, jamais le réseau |
 
-Un modèle local est un profil de `openai_compat`, pas un adaptateur à part. Les services gratuits tiers ne sont pas configurés.
+Un modèle local passe par `openai_compat`, pas par un adaptateur à part.
 
 ## 3 bis. Session Claude : ordres et réponses par fichiers
 
@@ -137,6 +140,22 @@ Une tâche planifiée de l'application Claude lance la commande ([consigne](../d
 
 Le rapport l'indique : `edition.production.ai = {"mode": "session", "calls", "models", "cost_usd": 0}`.
 
+**Pistes.** Avant l'ordre de recherche, le code réunit des titres de presse datés (`ai/leads.py`) : cinq fils ouverts, et une recherche Yahoo par nom pour chaque valeur qui bouge, dans la langue de sa place de cotation. La session les reçoit dans le dossier et n'a plus à les chercher. Un titre est une piste, jamais une preuve : la page doit être ouverte. Un site qui a refusé toutes les pages demandées (trois au moins) dans les 14 dernières éditions est nommé dans l'ordre et laissé de côté ; il revient quand ces refus sortent du journal.
+
+## 3 ter. Recherche par un modèle sans navigateur
+
+Un modèle d'API ne peut pas ouvrir de page. Le code le fait pour lui (`ai/agent.py`, `ai/pages.py`) :
+
+1. **Le modèle choisit** (`plan_research`) : les titres à ouvrir, et jusqu'à huit recherches de quelques mots.
+2. **Le code ouvre et cherche.** 40 pages au plus. Il respecte `robots.txt` (demandé trois fois si le site est en panne), garde le texte de l'article seul, et laisse fermées les pages payantes, les captchas et les refus.
+3. **Le modèle lit** (`read_pages`) par groupes de pages, et rend des faits avec leur extrait.
+4. **Le code prouve.** Il détient la page : l'extrait doit s'y trouver mot pour mot. C'est plus sûr que la session, dont le code ne voit pas les pages (§3 bis, point 5).
+5. **Un second tour** repart des priorités sans réponse, puis la recherche s'arrête.
+
+Chaque appel ne reçoit que ce qui lui sert : les titres pour choisir, les priorités pour lire.
+
+**Limites.** La recherche passe par les titres de Yahoo : le modèle ne parcourt pas tout le web, comme le fait la session. Pour une étude, les dépôts officiels ne sont lus que pour les sociétés qui déposent à la SEC ; pour une société européenne, il n'a que la presse et les communiqués relayés par Yahoo.
+
 ## 4. Configuration
 
 Section `[ai]` de `default_config.toml`. Extrait :
@@ -163,8 +182,40 @@ critical = true
 allow_unevaluated = true
 ```
 
-- **CLOUD** : `[ai] enabled = true` et `[ai.providers.session] enabled = true` (c'est `deploy/cloud.toml`).
-- **API** : `pip install -e ".[ai]"`, la clé en variable d'environnement, `[ai] enabled = true` et le fournisseur activé. À ne faire que sur décision du propriétaire.
+- **Session** : `[ai] enabled = true` et `[ai.providers.session] enabled = true` (c'est `deploy/cloud.toml`).
+- **API** : une commande, sans toucher à la configuration.
+
+```bash
+python -m pip install -e ".[ai]"                                        # une fois
+python -m market_intelligence.ai.connect                                # services connus, clés présentes ou absentes
+python -m market_intelligence.ai.connect mistral:mistral-large-latest   # brancher service:modèle
+python -m market_intelligence.ai.connect session                        # revenir à la session Claude
+```
+
+| Service | Variable de la clé |
+|---|---|
+| `anthropic` | `ANTHROPIC_API_KEY` |
+| `openai` | `OPENAI_API_KEY` |
+| `gemini` | `GEMINI_API_KEY` |
+| `mistral` | `MISTRAL_API_KEY` |
+| `deepseek` | `DEEPSEEK_API_KEY` |
+| `xai` | `XAI_API_KEY` |
+| `groq` | `GROQ_API_KEY` |
+| `openrouter` | `OPENROUTER_API_KEY` |
+| `ollama` | aucune |
+| tout autre service compatible | `--adresse https://…/v1 --cle NOM_DE_LA_VARIABLE` |
+
+Ce que fait la commande :
+
+1. elle lit la clé dans l'environnement, y compris une variable qui vient d'être ajoutée au compte Windows. Elle ne l'écrit et ne l'affiche jamais ;
+2. elle prend le contexte, la sortie maximale et les prix dans un catalogue public, ou dans les options `--contexte`, `--sortie`, `--prix ENTRÉE SORTIE` ;
+3. elle pose une petite question au modèle, avec un schéma imposé, puis un format JSON, puis une simple consigne, et garde la première forme qui donne une réponse conforme ;
+4. elle affiche le coût estimé d'une édition, et avertit si le plafond du jour ne suffit pas (`--plafond DOLLARS`) ou si la sortie du modèle est trop courte pour certaines tâches ;
+5. elle enregistre le choix dans `control/ai.json`, sur l'ordinateur, jamais dans git. En cas d'échec, le choix précédent reste.
+
+Pour une édition, il faut un modèle d'au moins 100 000 jetons de contexte et 32 000 jetons de sortie. Un serveur Ollama accorde peu de contexte par défaut : le régler sur le serveur (`OLLAMA_CONTEXT_LENGTH`) et au branchement (`--contexte`).
+
+Autres réglages :
 - Une route par tâche, candidats dans l'ordre de préférence. Les prix sont dans `[ai.providers.<nom>.models."<modèle>".prices]` ([COST_CONTROL.md](COST_CONTROL.md)).
 - Aucune clé dans la configuration : elles viennent des variables d'environnement seulement.
 
@@ -223,4 +274,6 @@ Dans le snapshot : `extraction` sur un élément venu de l'IA, `edition.producti
 
 Fait et testé sans réseau : types, erreurs, journal, budget, routeur, contrôles, session (ordres, attente, réparations, parcours complet par la commande), adaptateurs d'API, tâches. Une édition complète a été produite avec une session le 2 décembre 2026.
 
-À faire : un test réel par adaptateur d'API (sur décision), jeux et commande d'évaluation, commande de synthèse des dépenses, mode HYBRIDE.
+Le 29 décembre 2026, des éditions d'essai complètes ont été produites par l'adaptateur `openai_compat`, avec une vraie collecte et un vrai modèle derrière un serveur d'essai local ([COST_CONTROL.md](COST_CONTROL.md) §3).
+
+À faire : un essai avec la vraie clé de chaque service, jeux et commande d'évaluation, commande de synthèse des dépenses.

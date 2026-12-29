@@ -14,7 +14,7 @@ Page de l'exploitant : produire l'édition du jour en mode CLOUD, la relancer, e
 | Python | 3.11 ou plus récent, paquet installé par `python -m pip install -e ".[market]"` (yfinance compris) |
 | Polices | Segoe UI (Windows) ou DejaVu Sans (Linux) ; sinon Helvetica, avec moins de caractères |
 | Réseau | les sources officielles de `[collect.collectors]` et Yahoo Finance ; aucune clé n'est nécessaire à ce jour |
-| Session Claude | une tâche planifiée de l'application Claude, avec l'abonnement du propriétaire ([modèle de consigne](../deploy/tache_claude.md)) |
+| IA | par défaut, une tâche planifiée de l'application Claude, avec l'abonnement du propriétaire ([modèle de consigne](../deploy/tache_claude.md)). Ou un modèle d'API, branché par une commande ([AI_PROVIDER_INTERFACE.md](AI_PROVIDER_INTERFACE.md) §4) : `python -m pip install -e ".[ai]"`, puis la clé dans la variable que la commande indique |
 | Dossier | lancer la commande depuis la racine du dépôt, ou donner `--root` et le chemin complet de `--config` |
 
 Variables d'environnement, toutes facultatives :
@@ -23,6 +23,8 @@ Variables d'environnement, toutes facultatives :
 |---|---|
 | `MI_DELIVER_DIR` | dossier qui reçoit aussi le PDF et le texte |
 | `MI_CONFIG` | configuration lue quand `--config` n'est pas donné |
+| `MI_PING_URL` | adresse appelée quand l'édition du jour est sortie, pour une surveillance extérieure (§7) |
+| `ANTHROPIC_API_KEY`, `MISTRAL_API_KEY`… | clé du service branché. À mettre dans les variables du compte Windows, jamais dans un fichier du dépôt : elle est lue dès l'exécution suivante, sans redémarrer |
 | `PYTHONUTF8=1` | recommandé dans une console Windows |
 
 ## 2. La journée
@@ -42,6 +44,8 @@ Toutes les heures sont celles de Paris. L'heure d'arrêt des données est 8 h : 
 | code 0 | Python | contrôle final, PDF, texte, JSON, livraison, historique et registre |
 
 La consigne donne dix minutes à chaque lancement et huit relances au plus ; au-delà, la session relance une dernière fois avec `--no-wait`.
+
+Avec un modèle d'API, il n'y a pas de code 10 : la même commande va de la collecte au PDF sans s'arrêter. La tâche planifiée la lance sans changement ; elle n'a plus qu'à annoncer le résultat.
 
 La commande ne connaît ni les jours fériés ni les week-ends. Elle peut tourner n'importe quel jour : la dernière clôture connue est affichée avec sa date. Au-delà de 3 jours ouvrés (réglage `[instruments.staleness]`), une valeur est périmée et n'est plus affichée. La période couverte commence à l'heure d'arrêt de la dernière édition sortie (complète ou dégradée). Pour la première, c'est 8 h, le jour ouvré d'avant.
 
@@ -143,7 +147,16 @@ Ne modifier aucun fichier produit. Tant que l'édition n'est pas terminée, un f
 | « livraison impossible de … » | la copie a échoué ; l'édition est terminée, ses fichiers sont dans `runs/<édition>/run-NN/report/` | copier à la main : relancer ne recopie pas une édition terminée |
 | code 3 | une autre exécution tient le verrou | attendre sa fin : le verrou disparaît avec elle |
 
-Le code imprime ses avertissements. Il n'envoie ni notification ni alerte : la consigne de la tâche demande à la session une notification courte. Un exploitant peut lire `outcome` dans `state.json`, ou l'absence de rapport du jour.
+**Alertes.** Le service local ([ALPHA_LAB_INTEGRATION.md](ALPHA_LAB_INTEGRATION.md), `mi-control-1`) regarde chaque minute et montre chaque chose une fois, dans une fenêtre de Windows :
+
+| Alerte | Quand |
+|---|---|
+| « Aucune newsletter du … » | jour ouvré, newsletter automatique allumée, rien à 8 h 30 (`[control] newsletter_due`) |
+| « Le PC est sur batterie… » | à partir de 20 h 50, la veille d'une édition : branché, le PC ne s'endort pas ; sur batterie, il se vide ou s'endort et l'édition sort en retard |
+
+Une source qui ne donne plus rien depuis une semaine est nommée dans les avertissements de la commande, dans `reports/newsletter.json` et dans `/v1/status`, sans fenêtre : elle n'est pas urgente.
+
+Un PC éteint ne peut rien afficher. Pour ce cas, donner à `MI_PING_URL` l'adresse d'un service de surveillance (un compte gratuit, créé par le propriétaire) : il est appelé à la sortie de chaque édition du jour, et prévient quand l'appel n'arrive pas. L'adresse ne contient aucune donnée de l'édition. Un appel manqué donne un avertissement et n'arrête rien.
 
 ## 8. Relire une édition
 
@@ -195,5 +208,5 @@ Ces dossiers contiennent des données sous conditions (Yahoo, presse) : les sauv
 ## 11. Pas encore fait
 
 - Série d'éditions consécutives sans intervention : à mesurer ([DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md), phase 5).
-- Serveur, minuterie, notifications, sauvegardes : plus tard (phase 6).
-- Mode HYBRIDE (modèles locaux) : plus tard.
+- Serveur, minuterie, sauvegardes : plus tard (phase 6). Avec un modèle d'API, l'édition n'a plus besoin de l'application Claude : elle pourra tourner sur une machine toujours allumée.
+- Modèle local (Ollama…) : la commande le branche, mais aucun essai réel n'a été fait.

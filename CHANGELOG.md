@@ -6,6 +6,28 @@ Ce journal suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1
 - Les dates sont celles des commits. Les identifiants entre parenthèses renvoient aux commits.
 - Fusionnées dans `main` le 2 décembre 2026 : la version 0.2 (PR #3), la version 0.3 (PR #4) et la conception (PR #5).
 
+## Non publié : agent hybride (branche feat/agent-hybride), 2026-12-29
+
+### Décision du propriétaire
+
+- MIA (newsletter et études) devient un agent hybride, code et IA, qui se branche à n'importe quelle API. La session Claude reste le choix par défaut.
+
+### Ajouté
+
+- **Brancher une IA par une commande** (`ai/connect.py`) : Anthropic, OpenAI, Gemini, Mistral, DeepSeek, xAI, Groq, OpenRouter, Ollama ou tout service compatible ; un appel d'essai trouve la forme de requête que le serveur accepte ; le choix vaut pour la newsletter, les études et les questions d'AlphaLab.
+- **Recherche par un modèle sans navigateur** (`ai/agent.py`, `ai/pages.py`) : il choisit les titres et les recherches, le code ouvre les pages, il lit, le code prouve chaque extrait mot pour mot. `robots.txt` respecté, page payante laissée fermée.
+- **Études par ce même agent**, avec les dépôts à la SEC des sociétés américaines (`equity/filings.py`).
+- **Pistes de la recherche** (`ai/leads.py`) : titres datés de cinq fils ouverts, et titres cherchés par le nom de chaque valeur qui bouge, dans la langue de sa place de cotation. Les sites qui refusent toute lecture sont laissés de côté pour un temps.
+- **Trading ideas** en partie 5 (`quant/ideas.py`) : une règle fixe, ses idées en cours et son bilan ([règle et mesure](docs/TRADING_IDEAS.md)).
+- **Nouvelles séries** : MOVE, gaz européen (TTF), aluminium, blé.
+- **Alertes** (`alerts.py`) : newsletter absente à 8 h 30, source figée depuis une semaine, PC sur batterie la veille au soir ; surveillance extérieure facultative (`MI_PING_URL`).
+- `newsletter.json` : champs `ideas` et `alerts`. `/v1/status` : champs `ai` et `alerts`.
+
+### Corrigé
+
+- Les anticipations échues les plus anciennes n'étaient plus proposées à la recherche : les trois plus anciennes y sont toujours.
+- Point en double après les explications d'une hypothèse ; anticipations comptées « à résoudre » alors que l'édition les résout ; « 1 jours ouvrés ».
+
 ## Non publié : schémas 0.4 à 0.6, moteur autonome (branche feat/moteur-autonome), 2026-12-02
 
 ### Décisions du propriétaire

@@ -14,7 +14,7 @@ Plan par phases : ce qui est fait, ce qui vient ensuite, ce qui vient plus tard.
 | 0 | Stabilisation | faite ; PR #3 et #4 fusionnées dans `main` |
 | 1 | Conception | faite ; PR #5 fusionnée dans `main` |
 | 2 | Collecte | faite |
-| 3 | Couche IA | faite pour la session Claude ; évaluation et essais d'API à faire |
+| 3 | Couche IA | faite : session Claude, ou tout modèle d'API branché par une commande ; évaluation comparée à faire |
 | 4 | Moteur quantitatif | en grande partie fait (partie 5) |
 | 5 | Première édition autonome | commande faite, une édition complète produite ; série de dix à mesurer |
 | 6 | Production sur un serveur | plus tard |
@@ -25,7 +25,7 @@ Plan par phases : ce qui est fait, ce qui vient ensuite, ce qui vient plus tard.
 | Sujet | Décision |
 |---|---|
 | Produit | une seule newsletter par jour, une seule commande. L'ancienne procédure de 8 h devient l'ancienne voie : elle reste utilisable pour les éditions manuelles, les démonstrations et les anciens snapshots |
-| Couche 3 | mode CLOUD : session Claude de l'abonnement, par fichiers, sans clé ni coût d'API. Mode HYBRIDE plus tard. Fournisseurs d'API dans le code, éteints |
+| Couche 3 | agent hybride (code et IA) : session Claude de l'abonnement par défaut, sans clé ni coût d'API ; tout modèle d'API par une commande (décision du 29 décembre 2026) |
 | Données | sources officielles gratuites par collecteurs, Yahoo Finance par yfinance pour un usage personnel. Licence à acheter avant toute publication commerciale ([DATA_SOURCES.md](DATA_SOURCES.md) §1) |
 | Courtier | aucune connexion IBKR, aucun ordre, jamais |
 | Conseil | aucune recommandation dans la newsletter. L'analyse d'actions garde ACHAT / CONSERVER / VENTE, résultat d'une méthode écrite, jamais un conseil personnalisé |
@@ -40,7 +40,7 @@ Plan par phases : ce qui est fait, ce qui vient ensuite, ce qui vient plus tard.
 
 **Phase 3 : couche IA.**
 - Fait : tâches versionnées, session par fichiers, contrôle de preuve, catégories, journal, budget, adaptateurs d'API testés sans réseau.
-- Manque : jeux d'évaluation et commande qui les exécute ; commande de synthèse des dépenses ; essai réel de chaque adaptateur d'API (sur décision) ; mode HYBRIDE.
+- Manque : jeux d'évaluation et commande qui les exécute ; commande de synthèse des dépenses ; essai avec la vraie clé de chaque service.
 
 **Phase 5 : première édition autonome.**
 - Fait : neuf étapes, verrou, reprise, livraison, diagnostic d'échec. Une édition complète en mode CLOUD le 2 décembre 2026, sur le poste de développement : 10 pages, deux échanges avec la session, coût d'API nul.
@@ -75,7 +75,7 @@ Les numéros sont stables. Un nouvel ajout prend le numéro suivant.
 | 9 | Performances en euros | non |
 | 10 | Rotation sectorielle | fait avec des fonds cotés (11 américains, 19 européens) |
 | 11 | Largeur de marché | fait : S&P 500, Nasdaq 100, CAC 40, Euro Stoxx 50 |
-| 12 | Volatilité et CDS | partiel : VIX, VIX 3 mois, volatilité réalisée. Ni VSTOXX, ni MOVE, ni CDS |
+| 12 | Volatilité et CDS | partiel : VIX, VIX 3 mois, MOVE, volatilité réalisée. Ni VSTOXX, ni CDS |
 
 Chaque ajout doit avoir sa source autorisée. Une donnée sans source reste absente, et le rapport le dit.
 
@@ -110,7 +110,7 @@ Chaque ajout doit avoir sa source autorisée. Une donnée sans source reste abse
 
 | Blocage | Effet |
 |---|---|
-| Aucune source autorisée pour OAS, CSI 300, MOVE, VSTOXX, CDS, OAT, BTP, probabilités implicites | « non collecté » |
+| Aucune source autorisée pour OAS, CSI 300, VSTOXX, CDS, OAT, BTP, probabilités implicites | « non collecté » |
 | Aucune source de consensus utilisable par un programme | champ vide le plus souvent, aucune surprise calculée |
 | Yahoo Finance peut limiter ou changer ses données sans préavis | édition dégradée, avec la cause |
 | La session Claude dépend de l'application et de l'abonnement | sans elle, édition sans textes |

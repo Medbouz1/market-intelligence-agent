@@ -17,6 +17,8 @@ Aucun secret dans ce dossier. L'exploitation quotidienne est décrite dans [docs
 
 La session lance la commande, lit les ordres, écrit ses réponses et relance. Elle n'écrit que dans le dossier `answers` de l'exécution.
 
+Pour qu'un modèle d'API remplace la session, sans changer la tâche : [docs/AI_PROVIDER_INTERFACE.md](../docs/AI_PROVIDER_INTERFACE.md) §4.
+
 ## Plus tard : un serveur
 
 Décision du propriétaire (2 décembre 2026) : le serveur vient après. Les fichiers ci-dessous n'ont été exécutés ni construits nulle part. Le serveur n'a pas été audité.
@@ -31,7 +33,7 @@ sudo systemctl enable --now mia-edition.timer
 ```
 
 À savoir avant de s'en servir :
-- L'image n'emporte pas `cloud.toml` : l'IA y est éteinte, l'édition sort dégradée. Le mode CLOUD a besoin d'une session Claude, qu'un conteneur n'a pas.
+- L'image n'emporte pas `cloud.toml` : l'IA y est éteinte, l'édition sort dégradée. Le mode CLOUD a besoin d'une session Claude, qu'un conteneur n'a pas. Un modèle d'API n'en a pas besoin : le brancher (choix dans `control/ai.json` du dossier de données, clé dans `/etc/mia/env`) et donner `cloud.toml` à `--config`. Jamais essayé sur un serveur.
 - Les données (`raw/`, `runs/`, `reports/`, `history/`, `ledger/`, `ai_calls/`) vivent dans `/srv/mia/data` : à sauvegarder.
 - `Restart=on-failure` relance une édition en échec toutes les cinq minutes, sans limite écrite. À régler avant la mise en service.
 - Les droits sur les données ne changent pas sur un serveur ([docs/DATA_SOURCES.md](../docs/DATA_SOURCES.md)).

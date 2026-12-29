@@ -26,6 +26,7 @@ Installation : `python -m pip install -e ".[market]"`. Sans yfinance, le collect
 | Panneaux | Clôtures et volumes (400 jours) des membres du S&P 500, du Nasdaq 100, du CAC 40 et de l'Euro Stoxx 50. |
 | Agenda | 95 indicateurs économiques (7 zones) avec leurs valeurs ; résultats des grandes capitalisations cotées aux États-Unis, 5 prochaines séances. |
 | Titres | Titres de presse, éditeur et heure : **pistes** de recherche (document `aggregator`), jamais des faits. |
+| Recherche de titres | Par nom de société ou par quelques mots, au moment de la recherche (`yahoo/news.py`). Pour une valeur européenne, aussi dans l'édition de sa place (français, allemand, italien, espagnol, anglais du Royaume-Uni) : la presse locale la suit de plus près. |
 
 ## 2. Règles point-in-time
 
@@ -57,7 +58,7 @@ Clés ajoutées : observation `reference` (clôture précédente du même titre 
 
 | Contrôle | Effet |
 |---|---|
-| Nom court ou long, devise, fuseau inattendus (symbole réattribué, comme `^MOVE`) | titre rejeté |
+| Nom court ou long, devise, fuseau inattendus (symbole réattribué) | titre rejeté. Le nom attendu de `^MOVE` est celui, erroné, que Yahoo lui donne : s'il change, la valeur est écartée |
 | Niveau hors de l'intervalle plausible (`range`), clôtures hors de l'intervalle du jour (plus de 10 %) | titre rejeté |
 | Prix nul ou absent, date en double | ligne écartée, note |
 | Variation quotidienne au-delà de `max_move` | gardée, signalée, recoupée avec `cross` |

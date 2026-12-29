@@ -118,12 +118,17 @@ Bloc « Equity Research » de la partie 5 de la newsletter : `ledger.coverage(le
 société (nom, note, confiance, cours, fourchette, date, changement depuis la note précédente). Le rendu dans la newsletter
 reste à brancher.
 
-## Textes par la session
+## Textes par l'IA
 
-Même échange de fichiers que la newsletter. Deux ordres : `research_press` (questions sur la société, pages lues, extraits
+Avec un modèle d'API ([AI_PROVIDER_INTERFACE.md](AI_PROVIDER_INTERFACE.md) §3 ter et §4), aucun fichier n'est échangé : le modèle choisit dans une
+liste de titres (dépôts à la SEC pour une société américaine, presse et communiqués des cent derniers jours), le code ouvre
+les pages, le modèle les lit, puis rédige. Pour une société européenne, il n'a pas les documents officiels : la session
+Claude, qui parcourt le web, reste meilleure.
+
+Avec la session, même échange de fichiers que la newsletter. Deux ordres : `research_press` (questions sur la société, pages lues, extraits
 courts) puis `write_equity` (thèse, moteurs, changements, catalyseurs, risques, ce qui changerait la lecture). Un texte ne cite
 que les chiffres de ses références : faits prouvés (`F…`) ou phrases imprimées par le code (`QT…`). Les mots BUY, HOLD et SELL,
-un chiffre sans preuve ou une formulation de conseil font refuser l'élément. Sans session, le rapport sort avec la liste des
+un chiffre sans preuve ou une formulation de conseil font refuser l'élément. Sans IA, le rapport sort avec la liste des
 textes absents.
 
 ## NVDA : différences avec l'étude historique (clôture du 27/11/2026, 150,49 $)
