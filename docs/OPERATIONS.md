@@ -143,6 +143,7 @@ Ne modifier aucun fichier produit. Tant que l'édition n'est pas terminée, un f
 | « bibliothèque yfinance absente » | le collecteur Yahoo échoue, l'édition continue | `python -m pip install -e ".[market]"`, puis `--force` |
 | une source officielle échoue | notée dans le journal de collecte ; une source critique (Trésor américain, BCE, Bundesbank) rend l'édition dégradée | rien, ou `--force` plus tard |
 | la session ne répond pas | l'ordre reste écrit, code 10 | rien si une IA est branchée en secours (§2) ; sinon relancer la session, ou `--no-wait` |
+| « la session Claude a échoué (code 1) », étude ou question du service | l'IA de secours écrit les textes ; sans elle, ils manquent | la connexion de Claude Code a peut-être pris fin : `claude auth status --text` donne sa date de fin, `claude auth login` en ouvre une nouvelle |
 | une réponse est refusée | un ordre `.repair1`, puis `.repair2`, avec les erreurs ; ensuite le bloc manque, avec sa cause | laisser faire ; les refus sont dans `ai_calls/` |
 | « recherche abandonnée », « rédaction abandonnée » | une réponse a fait échouer l'étape : elle est refaite sans IA, l'édition ou l'étude sort dégradée, avec ses chiffres | lire la note de l'étape (partie 6, `state.json`), puis `--force` |
 | « recherche incomplète : N demandes à l'IA sans réponse » | la cause est entre parenthèses (budget atteint, IA indisponible, sortie invalide) ; ce qui est prouvé est gardé | budget atteint : relever le plafond en rebranchant le modèle avec `--plafond` ([COST_CONTROL.md](COST_CONTROL.md) §4), puis `--force` |
