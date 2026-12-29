@@ -228,9 +228,12 @@ def _summary(name, model, table, caps, budget, latency):
     if caps.max_context_tokens < CONTEXT or caps.max_output_tokens < output:
         lines.append("ATTENTION : modèle trop petit, des parties manqueront. Il faut environ " + number(CONTEXT, 0)
                      + " jetons de contexte et " + number(output, 0) + " en sortie.")
+    both = 2 * cost / max(1 - budget["critical_reserve"], 0.01)        # a study costs up to as much, and stops at the reserve
     if cost > budget["day_usd"] or MONTH * cost > budget["month_usd"]:
         lines.append("ATTENTION : une édition par jour ouvré dépasserait un plafond et s'arrêterait en route. "
                      "Les relever ensemble avec --plafond DOLLARS (par jour).")
+    elif both > budget["day_usd"]:
+        lines.append("Une étude coûte jusqu'à autant qu'une édition : pour une étude le même jour, ajouter --plafond " + str(math.ceil(both)) + ".")
     return lines + ["Retour à la session Claude : python -m market_intelligence.ai.connect session"]
 
 
@@ -256,7 +259,7 @@ def _connect(cfg, args, env, get, now):
     control.folder(args.root)
     write_json(_file(args.root), {"provider": name, "model": model, "table": table, "budget": budget,
                                   "checked_at": now().isoformat(timespec="seconds")})
-    return _summary(name, model, table, caps, budget, latency)
+    return _summary(name, model, table, caps, usual | budget, latency)
 
 
 def _shown(cfg, root, env):

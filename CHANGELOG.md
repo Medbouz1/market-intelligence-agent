@@ -20,6 +20,7 @@ Ce journal suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1
 - **Pistes de la recherche** (`ai/leads.py`) : titres datés de cinq fils ouverts, et titres cherchés par le nom de chaque valeur qui bouge, dans la langue de sa place de cotation. Les sites qui refusent toute lecture sont laissés de côté pour un temps.
 - **Trading ideas** en partie 5 (`quant/ideas.py`) : une règle fixe, ses idées en cours et son bilan ([règle et mesure](docs/TRADING_IDEAS.md)).
 - **Nouvelles séries** : MOVE, gaz européen (TTF), aluminium, blé.
+- **Recherche incomplète dite** : les demandes à l'IA restées sans réponse (budget atteint, panne) sont comptées et écrites, dans la newsletter comme dans l'étude.
 - **Alertes** (`alerts.py`) : newsletter absente à 8 h 30, source figée depuis une semaine, PC sur batterie la veille au soir ; surveillance extérieure facultative (`MI_PING_URL`).
 - `newsletter.json` : champs `ideas` et `alerts`. `/v1/status` : champs `ai` et `alerts`.
 
@@ -27,6 +28,8 @@ Ce journal suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1
 
 - Les anticipations échues les plus anciennes n'étaient plus proposées à la recherche : les trois plus anciennes y sont toujours.
 - Contrôle des chiffres : « $24B », « 25bps », « $1.8 trillion », « Dec. 8-9 », « 2e trimestre » et « FY27 » n'étaient pas lus dans les extraits. Des faits prouvés étaient refusés, dont des hausses de taux de 25 pb.
+- Une réponse d'API d'une forme inattendue arrêtait l'étude ; elle compte maintenant comme un appel raté, à son coût estimé. Une panne de l'IA laisse à l'étude ses chiffres et sa note.
+- Journal des appels : une étude et une édition lancées ensemble perdaient des lignes, donc des dépenses.
 - PDF : neuf pages pleines plutôt qu'une dixième presque vide.
 - Point en double après les explications d'une hypothèse ; anticipations comptées « à résoudre » alors que l'édition les résout ; « 1 jours ouvrés ».
 

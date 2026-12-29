@@ -29,7 +29,7 @@ Written through a temporary file at the end of each edition (`interface.py`), in
 | `regime`, `weather`, `morning`, `markets`, `watchlist` | displayed values, already formatted in French; `direction` is −1, 0 or 1 |
 | `releases` | the published figures of the PDF table (statistics out since the previous edition): `date` and `hour` of publication in Paris time, `label`, `zone`, `period_text`, `unit_text`, `importance`, then `actual`, `consensus`, `previous`, `surprise`, `delta` (change from previous) as displayed, `surprise_direction` −1, 0 or 1; null when unknown; each with its own `sources` |
 | `ideas` | trading ideas by universe ([rule, record and limits](TRADING_IDEAS.md)): `universe`, `title`, `lines` (open ideas and record, as displayed) and `new`, the stocks of the day: `ticker`, `name`, `sector`, texts as displayed (`fall`, `volume`, `reference`, `before`, `invalid`, `results`, `reason`), `values` (the same figures as numbers) and `sources` of the reason. Hypotheses of a fixed rule, never advice nor an order; empty when the prices are missing |
-| `alerts` | texts in French to show as they are: a source without any new value for a week or more; empty most days |
+| `alerts` | texts in French to show as they are: a series whose last value is a week old or more (a source that does not answer at all is in `limits`); empty most days |
 | `risks` | title, trigger, invalidation, three scenarios (hypotheses, never advice) |
 | `agenda`, `limits` | appointments; what is missing or not comparable |
 | `editions` | 60 at most, newest first: `files.pdf`, `.md`, `.json`, each with `path` (relative to `reports/`) and `sha256` |

@@ -1814,8 +1814,8 @@ base_url = "https://openrouter.ai/api/v1"
 max_tokens_param = "max_tokens"
 data_classes = ["public"]
 
-# Modèle sur cet ordinateur. Le contexte est celui que le serveur accorde (Ollama : OLLAMA_CONTEXT_LENGTH) : une édition en
-# demande environ 90 000 jetons, à régler des deux côtés (--contexte au branchement).
+# Modèle sur cet ordinateur. Le contexte est celui que le serveur accorde (Ollama : OLLAMA_CONTEXT_LENGTH) : il en
+# faut environ 120 000 jetons pour une édition, à régler des deux côtés (--contexte au branchement).
 [ai.providers.ollama]
 adapter = "openai_compat"
 enabled = false

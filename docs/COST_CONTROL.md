@@ -6,7 +6,7 @@
 
 ## 1. Principes
 
-1. **Deux plafonds.** Un plafond interne, journalier et mensuel, appliqué avant chaque appel. Un plafond chez le fournisseur, quand il le permet.
+1. **Deux plafonds.** Un plafond interne, journalier et mensuel, appliqué avant chaque appel. Seul l'essai du branchement y échappe : une à six petites questions, hors plafond et hors journal. Un plafond chez le fournisseur, quand il le permet.
 2. **Estimer, puis mesurer.** Avant l'appel : estimation par excès. Après : coût réel, d'après les jetons rendus. Un jeton est l'unité de texte facturée.
 3. **Le critique d'abord.** Une part du budget du jour est gardée aux tâches `critical`.
 4. **Un budget atteint ne bloque pas l'édition.** Elle sort dégradée, avec la cause `budget_exceeded`.
@@ -48,7 +48,7 @@ Un prix de 2 $ en entrée et 10 $ en sortie donne 1,26 $ par édition. Avec ces 
 | 4 / 20 | 2,60 $ | 55 $ |
 | session Claude, ou modèle local | 0 $ d'API | 0 $ d'API |
 
-Une étude, le même jour et avec le même modèle : de 0,49 $ (Schneider Electric, 134 000 et 23 000 jetons, 2 min 51) à 1,27 $ (Micron, 304 000 et 66 000 jetons, 7 min 30, trois documents de la SEC lus).
+Une étude avec le même modèle : de 0,49 $ (Schneider Electric, 134 000 et 23 000 jetons, 2 min 51) à 1,27 $ (Micron, 304 000 et 66 000 jetons, 7 min 30, trois documents de la SEC lus). Le même jour qu'une édition, sa recherche s'arrête quand la réserve critique est atteinte, et l'étude le dit : à 2 / 10, prévoir `--plafond 5`. La commande de branchement donne le montant utile.
 
 - La lecture des pages pèse la moitié : le dossier est renvoyé à chaque groupe de pages. Un fournisseur qui garde le début des requêtes en mémoire coûte moins cher que ce tableau.
 - Le prix ne dit rien de la qualité. Les tableaux et les calculs ne changent pas d'un modèle à l'autre ; les causes trouvées et les textes, si.
@@ -66,14 +66,14 @@ Section `[ai.budget]` de la configuration. Ils comptent ensemble la newsletter, 
 | Alerte de prévision | `expected_edition_usd`, `edition_alert_ratio` | coût estimé au branchement, 120 % | ligne d'alerte au-dessus de la prévision au prorata |
 | Par appel | `max_output_tokens` de la tâche | selon la tâche | coupe une réponse trop longue |
 
-- Un prix inconnu bloque l'appel. Un appel interrompu garde son estimation : une panne ne cache pas une dépense.
-- Les plafonds se règlent au branchement : `--plafond DOLLARS` fixe celui du jour, et porte celui du mois à 21 fois ce montant. La commande les affiche, et avertit quand une édition par jour ouvré ne tiendrait pas dedans.
+- Un prix inconnu bloque l'appel. Un appel interrompu, ou dont le service ne dit pas l'usage, compte à son estimation : une panne ne cache pas une dépense.
+- Les plafonds se règlent au branchement : `--plafond DOLLARS` fixe celui du jour, et porte celui du mois à 21 fois ce montant, sans jamais le baisser sous 40 $. La commande les affiche, et avertit quand une édition par jour ouvré ne tiendrait pas dedans.
 - Les alertes sont écrites dans le journal. La commande d'édition ne les imprime pas et ne les envoie pas.
 
 ## 5. Comptabilité
 
 - Chaque appel est dans le journal des appels ([AI_PROVIDER_INTERFACE.md](AI_PROVIDER_INTERFACE.md) §9) : jetons, coût, tâche, modèle, statut. Une réponse de session y figure avec un coût nul.
-- `edition.production.ai` donne dans le rapport le nombre d'appels, le coût et les modèles.
+- `edition.production.ai` donne dans le rapport le nombre d'appels, le coût (estimé pour un appel sans usage déclaré) et les modèles.
 
 ## 6. Leviers, si l'API est allumée
 

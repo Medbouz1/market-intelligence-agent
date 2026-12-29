@@ -109,7 +109,7 @@ Champs facultatifs en plus : capacités `free`, `json_mode`, `effort`, `web`, `e
 |---|---|---|
 | `session` | session Claude de l'abonnement | §3 bis. Aucune clé, coût nul, jetons inconnus. Le modèle est celui que la réponse déclare |
 | `anthropic` | Claude par l'API (bibliothèque officielle) | clé dans `ANTHROPIC_API_KEY`. Accès facturé à l'usage : un abonnement ne sert jamais d'API. Éteint tant qu'il n'est pas branché (§4) |
-| `openai_compat` | OpenAI, Gemini, Mistral, DeepSeek, xAI, Groq, OpenRouter, Ollama, tout service compatible | la forme des requêtes que le serveur accepte est trouvée au branchement, jamais supposée. Éteint tant qu'il n'est pas branché |
+| `openai_compat` | OpenAI, Gemini, Mistral, DeepSeek, xAI, Groq, OpenRouter, Ollama, tout service compatible | la forme des requêtes que le serveur accepte est trouvée au branchement ; seul le format JSON simple est supposé accepté quand un schéma l'est. Éteint tant qu'il n'est pas branché |
 | `replay` | tests, rejeu d'une édition | réponses archivées, jamais le réseau |
 
 Un modèle local passe par `openai_compat`, pas par un adaptateur à part.
@@ -147,10 +147,11 @@ Le rapport l'indique : `edition.production.ai = {"mode": "session", "calls", "mo
 Un modèle d'API ne peut pas ouvrir de page. Le code le fait pour lui (`ai/agent.py`, `ai/pages.py`) :
 
 1. **Le modèle choisit** (`plan_research`) : les titres à ouvrir, et jusqu'à huit recherches de quelques mots.
-2. **Le code ouvre et cherche.** 40 pages au plus. Il respecte `robots.txt` (demandé trois fois si le site est en panne), garde le texte de l'article seul, et laisse fermées les pages payantes, les captchas et les refus.
+2. **Le code ouvre et cherche.** 40 pages au plus. Il respecte `robots.txt`, lu selon sa norme (RFC 9309) et demandé trois fois si le site est en panne. Il garde le texte de l'article seul, et laisse fermées les pages que l'éditeur déclare payantes, les captchas et les refus.
 3. **Le modèle lit** (`read_pages`) par groupes de pages, et rend des faits avec leur extrait.
 4. **Le code prouve.** Il détient la page : l'extrait doit s'y trouver mot pour mot. C'est plus sûr que la session, dont le code ne voit pas les pages (§3 bis, point 5).
 5. **Un second tour** repart des priorités sans réponse, puis la recherche s'arrête.
+6. **Ce qui manque est dit.** Une demande restée sans réponse (budget atteint, panne, sortie invalide) est comptée : « recherche incomplète : 3 demandes à l'IA sans réponse (budget atteint) », dans la newsletter comme dans l'étude.
 
 Chaque appel ne reçoit que ce qui lui sert : les titres pour choisir, les priorités pour lire.
 
@@ -207,13 +208,13 @@ python -m market_intelligence.ai.connect session                        # reveni
 
 Ce que fait la commande :
 
-1. elle lit la clé dans l'environnement, y compris une variable qui vient d'être ajoutée au compte Windows. Elle ne l'écrit et ne l'affiche jamais ;
-2. elle prend le contexte, la sortie maximale et les prix dans un catalogue public, ou dans les options `--contexte`, `--sortie`, `--prix ENTRÉE SORTIE` ;
+1. elle lit la clé dans l'environnement. Une clé ajoutée ou remplacée dans le compte Windows sert tout de suite, sans redémarrage, si le nom de sa variable finit par `KEY`. Elle ne l'écrit et ne l'affiche jamais ;
+2. elle prend le contexte, la sortie maximale et les prix dans les options `--contexte`, `--sortie`, `--prix ENTRÉE SORTIE`, sinon dans la configuration, sinon dans un catalogue public. Un prix qui varie doit être donné ;
 3. elle pose une petite question au modèle, avec un schéma imposé, puis un format JSON, puis une simple consigne, et garde la première forme qui donne une réponse conforme ;
-4. elle affiche le coût estimé d'une édition, et avertit si le plafond du jour ne suffit pas (`--plafond DOLLARS`) ou si la sortie du modèle est trop courte pour certaines tâches ;
+4. elle affiche le coût estimé d'une édition. Elle avertit si un plafond ne suffit pas, pour l'édition ou pour une étude le même jour (`--plafond DOLLARS`), et si le modèle est trop petit ;
 5. elle enregistre le choix dans `control/ai.json`, sur l'ordinateur, jamais dans git. En cas d'échec, le choix précédent reste.
 
-Pour une édition, il faut un modèle d'au moins 100 000 jetons de contexte et 32 000 jetons de sortie. Un serveur Ollama accorde peu de contexte par défaut : le régler sur le serveur (`OLLAMA_CONTEXT_LENGTH`) et au branchement (`--contexte`).
+Il faut environ 120 000 jetons de contexte, et 14 000 en sortie : la rédaction d'une édition en demande 24 000, mais elle se fait bloc par bloc quand le modèle ne peut pas tout rendre d'un coup. Un serveur Ollama accorde peu de contexte par défaut : le régler sur le serveur (`OLLAMA_CONTEXT_LENGTH`) et au branchement (`--contexte`).
 
 Autres réglages :
 - Une route par tâche, candidats dans l'ordre de préférence. Les prix sont dans `[ai.providers.<nom>.models."<modèle>".prices]` ([COST_CONTROL.md](COST_CONTROL.md)).
@@ -259,7 +260,7 @@ Le routeur sait lire des résultats datés (`ai/quality.py`, dossier `evaluation
 
 `ai_calls/calls-AAAA-MM.jsonl`, en ajout seul. Les réponses brutes sont à côté, dans `ai_calls/raw/`. Un appel : identifiant, bundle, tâche et version, fournisseur, modèle, empreinte de l'entrée, jetons, coût, durée, statut, erreur, empreinte de la réponse. D'autres lignes gardent les estimations, les candidats écartés, les éléments refusés, les catégories changées, les ordres en attente et les alertes.
 
-Ni clé ni document entier n'y figurent : les clés configurées sont masquées, les textes longs sont coupés.
+Une étude et une édition peuvent tourner ensemble : chacune écrit à son tour. Ni clé ni document entier n'y figurent : les clés configurées sont masquées, les textes longs sont coupés.
 
 Dans le snapshot : `extraction` sur un élément venu de l'IA, `edition.production.ai` pour l'édition ([DATA_CONTRACT.md](DATA_CONTRACT.md) §5).
 
@@ -272,7 +273,7 @@ Dans le snapshot : `extraction` sur un élément venu de l'IA, `edition.producti
 
 ## 11. État
 
-Fait et testé sans réseau : types, erreurs, journal, budget, routeur, contrôles, session (ordres, attente, réparations, parcours complet par la commande), adaptateurs d'API, tâches. Une édition complète a été produite avec une session le 2 décembre 2026.
+Fait et testé sans réseau : types, erreurs, journal, budget, routeur, contrôles, session (ordres, attente, réparations, parcours complet par la commande), adaptateurs d'API, tâches. Les tests des adaptateurs demandent les bibliothèques des fournisseurs (`pip install -e ".[ai]"`) : sans elles, la plupart sont sautés. Une édition complète a été produite avec une session le 2 décembre 2026.
 
 Le 29 décembre 2026, des éditions d'essai complètes ont été produites par l'adaptateur `openai_compat`, avec une vraie collecte et un vrai modèle derrière un serveur d'essai local ([COST_CONTROL.md](COST_CONTROL.md) §3).
 

@@ -141,7 +141,8 @@ Ne modifier aucun fichier produit. Tant que l'édition n'est pas terminée, un f
 | une source officielle échoue | notée dans le journal de collecte ; une source critique (Trésor américain, BCE, Bundesbank) rend l'édition dégradée | rien, ou `--force` plus tard |
 | la session ne répond pas | l'ordre reste écrit, code 10 | relancer la session, ou `--no-wait` |
 | une réponse est refusée | un ordre `.repair1`, puis `.repair2`, avec les erreurs ; ensuite le bloc manque, avec sa cause | laisser faire ; les refus sont dans `ai_calls/` |
-| « recherche abandonnée », « rédaction abandonnée » | une réponse a fait échouer l'étape : elle est refaite sans IA, l'édition sort dégradée. Les blocs absents portent alors la cause `ai_disabled` | lire la note de l'étape (partie 6, `state.json`), puis `--force` |
+| « recherche abandonnée », « rédaction abandonnée » | une réponse a fait échouer l'étape : elle est refaite sans IA, l'édition ou l'étude sort dégradée, avec ses chiffres | lire la note de l'étape (partie 6, `state.json`), puis `--force` |
+| « recherche incomplète : N demandes à l'IA sans réponse » | la cause est entre parenthèses (budget atteint, IA indisponible, sortie invalide) ; ce qui est prouvé est gardé | budget atteint : relever le plafond en rebranchant le modèle avec `--plafond` ([COST_CONTROL.md](COST_CONTROL.md) §4), puis `--force` |
 | « blocs rédigés refusés » | le contrôle final a refusé l'édition : les textes sont retirés, l'édition sort dégradée | lire la note de l'étape `final_check` (partie 6, `state.json`) |
 | « PDF non produit » | le texte et le JSON sont livrés | corriger la cause, puis refaire le rendu seul : `market-intelligence --input runs/<édition>/run-NN/snapshot.json --out <dossier> --no-record` |
 | « livraison impossible de … » | la copie a échoué ; l'édition est terminée, ses fichiers sont dans `runs/<édition>/run-NN/report/` | copier à la main : relancer ne recopie pas une édition terminée |
@@ -154,7 +155,7 @@ Ne modifier aucun fichier produit. Tant que l'édition n'est pas terminée, un f
 | « Aucune newsletter du … » | jour ouvré, newsletter automatique allumée, rien à 8 h 30 (`[control] newsletter_due`) |
 | « Le PC est sur batterie… » | à partir de 20 h 50, la veille d'une édition : branché, le PC ne s'endort pas ; sur batterie, il se vide ou s'endort et l'édition sort en retard |
 
-Une source qui ne donne plus rien depuis une semaine est nommée dans les avertissements de la commande, dans `reports/newsletter.json` et dans `/v1/status`, sans fenêtre : elle n'est pas urgente.
+Une série dont la dernière valeur a une semaine ou plus est nommée dans les avertissements de la commande, dans `reports/newsletter.json` et dans `/v1/status`, sans fenêtre : elle n'est pas urgente. Une source en panne complète n'y est pas : elle est dans les limites des données de chaque édition.
 
 Un PC éteint ne peut rien afficher. Pour ce cas, donner à `MI_PING_URL` l'adresse d'un service de surveillance (un compte gratuit, créé par le propriétaire) : il est appelé à la sortie de chaque édition du jour, et prévient quand l'appel n'arrive pas. L'adresse ne contient aucune donnée de l'édition. Un appel manqué donne un avertissement et n'arrête rien.
 

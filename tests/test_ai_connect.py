@@ -130,15 +130,19 @@ class ConnectTest(TempCase):
         self.assertEqual(saved["table"]["capabilities"]["max_output_tokens"], 200_000)
 
     def test_the_caps_are_shown_and_a_price_above_one_of_them_is_said(self):
-        _, said, saved = self.connect("gemini:gemini-x", "--prix", "2", "10")
+        _, said, saved = self.connect("gemini:gemini-x", "--prix", "1", "4")
         self.assertIn("2,50 $ par jour et 40,00 $ par mois", said)
         self.assertNotIn("--plafond", said)
         self.assertEqual((saved["budget"]["day_usd"], saved["budget"]["month_usd"]), (2.5, 40.0))
+        said = self.connect("gemini:gemini-x", "--prix", "2", "10")[1]        # the edition fits, not a study the same day
+        self.assertIn("étude le même jour", said)
+        self.assertIn("--plafond 5", said)
+        self.assertNotIn("--plafond", self.connect("gemini:gemini-x", "--prix", "2", "10", "--plafond", "5")[1])
         for price in (("15", "75"), ("3.5", "17")):               # above the cap of the day, then of the month alone
             self.assertIn("--plafond", self.connect("gemini:gemini-x", "--prix", *price)[1])
-        _, said, saved = self.connect("gemini:gemini-x", "--prix", "15", "75", "--plafond", "20")
+        _, said, saved = self.connect("gemini:gemini-x", "--prix", "15", "75", "--plafond", "33")
         self.assertNotIn("--plafond", said)
-        self.assertEqual((saved["budget"]["day_usd"], saved["budget"]["month_usd"]), (20.0, 420.0))
+        self.assertEqual((saved["budget"]["day_usd"], saved["budget"]["month_usd"]), (33.0, 693.0))
 
     def test_an_amount_that_would_pass_every_cap_is_refused(self):
         for given in (("--plafond", "-5"), ("--plafond", "0"), ("--plafond", "nan"), ("--plafond", "inf"), ("--prix", "-1", "4"),
