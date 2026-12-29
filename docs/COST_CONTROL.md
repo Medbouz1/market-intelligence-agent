@@ -54,6 +54,8 @@ Une étude avec le premier modèle : de 0,49 $ (Schneider Electric, 134 000 et 2
 
 Un modèle branché en secours ne coûte que les jours où la session Claude ne répond pas : le tableau du mois vaut pour un modèle qui fait tout.
 
+Un abonnement Claude Max comprend 100 $ de crédits d'API par mois (Ultra : 200 $ ; Pro : aucun), à relier une fois à une organisation de la Console, sans moyen de paiement ([documentation](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers), lue le 29 décembre 2026). Un modèle d'Anthropic branché en secours ne coûte alors rien de plus. Ces crédits s'arrêtent avec l'abonnement.
+
 - La lecture des pages pèse la moitié : le dossier est renvoyé à chaque groupe de pages. Un fournisseur qui garde le début des requêtes en mémoire coûte moins cher que ce tableau.
 - Le prix ne dit rien de la qualité. Les tableaux et les calculs ne changent pas d'un modèle à l'autre ; les causes trouvées et les textes, si.
 
