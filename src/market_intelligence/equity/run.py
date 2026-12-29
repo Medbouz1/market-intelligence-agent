@@ -92,6 +92,7 @@ class Study(Edition):
             if pending:
                 engine.publish_index([pending])
                 raise Waiting([pending])
+            self.expect(not found.get("lost") or engine.answered)
             problem = problem or lost_research(found.get("lost"))
         write_json(self.file("facts.json"), found | {"problem": problem})
         return SKIPPED if engine is None else PARTIAL if problem else OK, problem, ["facts.json"]
@@ -111,6 +112,7 @@ class Study(Edition):
             if pending:
                 engine.publish_index([pending])
                 raise Waiting([pending])
+            self.expect(prose["blocks"])
             engine.publish_index([])
         write_json(self.file("prose.json"), prose | {"research": found.get("problem")})
         return SKIPPED if engine is None else PARTIAL if prose["missing"] else OK, problem, ["prose.json"]

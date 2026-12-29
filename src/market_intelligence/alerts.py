@@ -24,7 +24,8 @@ from .runstate import read_json
 
 NIGHT = timedelta(hours=11)                          # before the edition: from 20:50 for 7:50
 WEEK = timedelta(days=7)                             # below, a holiday is enough to explain it
-QUIET = timedelta(minutes=15)                        # nobody is writing any more: the session answered within 11 minutes over 19 editions
+LATE = timedelta(minutes=10)                         # the session begins within 2 minutes of the hour, or of the wake-up of the computer
+QUIET = timedelta(minutes=20)                        # its research has 15 minutes (deploy/cloud.toml); 11 at most over 19 editions
 ASLEEP = timedelta(minutes=5)                        # between two looks, one minute apart
 WARNING_ON_TOP = 0x30 | 0x40000
 
@@ -47,11 +48,15 @@ def _latest(reports):
 
 
 def _last_sign(runs, now):
-    """Last moment at which an unfinished edition of the day moved, or None."""
-    states = [read_json(path) for path in runs.glob(now.date().isoformat() + "_*/run-*/state.json")]
-    signs = [moment for state in states if state["outcome"] is None for moment in
-             (state["created_at"], *(stage[key] for stage in state["stages"].values() for key in ("started_at", "ended_at")))]
-    return max((datetime.fromisoformat(moment) for moment in signs if moment), default=None)
+    """Last moment at which an unfinished edition of the day moved, an answer of the session included, or None."""
+    signs = []
+    for path in runs.glob(now.date().isoformat() + "_*/run-*/state.json"):
+        state = read_json(path)
+        if state["outcome"] is None:
+            moments = (state["created_at"], *(stage[key] for stage in state["stages"].values() for key in ("started_at", "ended_at")))
+            signs += [datetime.fromisoformat(moment) for moment in moments if moment]
+            signs += [datetime.fromtimestamp(answer.stat().st_mtime, now.tzinfo) for answer in path.parent.glob("ai/answers/*")]
+    return max(signs, default=None)
 
 
 def _awaited(root, now, latest):
@@ -60,9 +65,9 @@ def _awaited(root, now, latest):
 
 
 def _left(root, folders, conf, now, awake, main):
-    """The hour is past and nobody writes the edition: since the computer is awake, the session had time to begin or to go on."""
+    """The hour is past and nobody writes the edition: with the computer awake, the session had time to begin, or to go on."""
     due, sign = datetime.combine(now.date(), time.fromisoformat(conf["newsletter_time"]), now.tzinfo), _last_sign(folders.runs, now)
-    patience = QUIET if sign or not main else timedelta(minutes=1)      # a main model waits for nobody, but the network needs a moment
+    patience = QUIET if sign else timedelta(minutes=1) if main else LATE      # a main model waits for the network only
     return _awaited(root, now, _latest(folders.reports)) and now - max(due, awake, sign or due) >= patience
 
 
@@ -109,12 +114,23 @@ def _relay(root, folders, conf, now, awake, write, online):
     model, main = ai["backup"] or ai, ai["backup"] is None
     if model["provider"] == "session" or not model["usable"] or not _left(root, folders, conf, now, awake, main) or not online():
         return False, None
-    code, name = write(root, conf), model["provider"] + ":" + model["model"]
+    from .run import cause                           # which imports this module
+    name = model["provider"] + ":" + model["model"]
+    check, log = "la clé, le crédit et le plafond de " + name + ".", " Journal : control/newsletter.log."
+    try:
+        code, called = write(root, conf, now.date())
+    except Exception as exc:                         # whatever stops it is said once, and the other alerts go on
+        return True, "La newsletter n'a pas pu être écrite : " + cause(exc) + "." + log
     if code == 3:                                    # another run is writing it after all
         return False, None
+    if code == 10:
+        return True, ("La newsletter n'est pas sortie : ni la session Claude ni " + name + " n'ont répondu. Vérifier l'application "
+                      "Claude, puis " + check + log)
     if code:
-        return True, name + " n'a pas pu écrire la newsletter (code " + str(code) + "). Journal : control/newsletter.log."
-    return True, None if main else "La session Claude n'a pas répondu : " + name + " a écrit la newsletter."
+        return True, "La newsletter n'a pas pu être écrite : code " + str(code) + "." + log
+    if (called or main) and not _latest(folders.reports).get("highlights"):
+        return True, "La newsletter est sortie sans tous ses textes : vérifier " + check + log
+    return True, "La session Claude n'a pas écrit la newsletter : " + name + " a pris le relais, elle est sortie." if called else None
 
 
 def watch(root, folders, conf, now, stop, battery=_on_battery, show=_show, write=control.edition, online=_online):
@@ -135,7 +151,7 @@ def watch(root, folders, conf, now, stop, battery=_on_battery, show=_show, write
                     show(text)
             upcoming = control.next_edition(root, moment, time.fromisoformat(conf["newsletter_time"]))
             found = [(moment.date(), text) for text in _missing(root, folders, conf, moment, _latest(folders.reports))
-                     if moment - awake >= QUIET]     # the session starts a few minutes after the computer
+                     if moment - awake >= LATE]
         except (OSError, ValueError, KeyError):      # a file being written: the next look reads it again
             continue
         if upcoming and upcoming - moment <= NIGHT and battery():

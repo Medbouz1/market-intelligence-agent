@@ -2,12 +2,13 @@
 
 Le moteur ne connaît aucun fournisseur. Il soumet une **tâche** et reçoit un **résultat** que le code contrôle. Code : `src/market_intelligence/ai/`.
 
-**Décision du propriétaire (29 décembre 2026).** MIA est un agent hybride, code et IA, qui se branche à n'importe quelle API. Le même choix vaut pour la newsletter, les études et les questions.
+**Décision du propriétaire (29 décembre 2026).** MIA est un agent hybride : le code fait tout ce qui s'automatise, une IA cherche et rédige. Cette IA est la session Claude de l'abonnement ; une API la remplace quand la session s'arrête, disparaît, ou que l'abonnement prend fin. Le même choix vaut pour la newsletter, les études et les questions.
 
 | Mode | Qui répond | État |
 |---|---|---|
 | Session (défaut) | une session Claude de l'abonnement du propriétaire, par fichiers (§3 bis) ; aucune clé, aucun coût d'API | en place, chaque jour ouvré |
-| API | un modèle d'Anthropic, d'OpenAI ou de tout service compatible, choisi par une commande (§4) | essayé de bout en bout, sur des éditions d'essai |
+| Session, avec une API en secours | la session ; un modèle d'Anthropic, d'OpenAI ou de tout service compatible quand elle ne répond pas (§4) | RELAIS |
+| API seule | le même modèle, pour tout, sans Claude (`--principal`) | essayé de bout en bout, sur des éditions d'essai |
 | Local | un modèle de l'ordinateur (Ollama, vLLM, llama.cpp), par la même commande | même code que l'API ; jamais essayé avec un vrai modèle local |
 
 La configuration livrée éteint toute l'IA. `deploy/cloud.toml` allume la session. Le rendu d'un snapshot ne dépend d'aucun fournisseur.
@@ -189,9 +190,22 @@ allow_unevaluated = true
 ```bash
 python -m pip install -e ".[ai]"                                        # une fois
 python -m market_intelligence.ai.connect                                # services connus, clés présentes ou absentes
-python -m market_intelligence.ai.connect mistral:mistral-large-latest   # brancher service:modèle
-python -m market_intelligence.ai.connect session                        # revenir à la session Claude
+python -m market_intelligence.ai.connect mistral:mistral-large-latest   # brancher service:modèle en secours de la session Claude
+python -m market_intelligence.ai.connect mistral:mistral-large-latest --principal    # lui confier tout, sans Claude
+python -m market_intelligence.ai.connect session                        # débrancher : la session Claude seule
 ```
+
+Quand le secours prend le relais, sans rien demander :
+
+| Travail | Le secours commence |
+|---|---|
+| newsletter | quand la session ne l'a pas commencée 10 minutes après l'heure, ou n'a plus bougé depuis 20 minutes. Le service local le vérifie chaque minute, sous Windows ; il attend d'avoir Internet, et compte ces minutes depuis le réveil du PC. Un seul essai par jour ; redémarrer le PC en permet un autre |
+| étude, question (service local) | dès que la session échoue, dépasse son délai, ou que Claude Code est absent |
+| toute commande lancée à la main | avec `--backup` : `market_intelligence.run`, `market_intelligence.equity.run`, `market_intelligence.ai.ask` |
+
+Les étapes que la session a finies sont gardées, sa recherche par exemple ; une rédaction restée en correction est refaite en entier. Si le modèle ne rend rien (clé refusée, crédit ou plafond épuisé, service en panne), l'édition reste en attente, avec tout ce que la session a écrit, et une fenêtre dit quoi vérifier. Deux éditions ne s'écrivent jamais en même temps (verrou, code 3), et une session qui revient trouve l'édition terminée. Tant que la session répond, le secours ne reçoit rien et ne coûte rien. Avec `--principal`, le service lance lui-même la newsletter à l'heure : la tâche planifiée de Claude ne sert plus.
+
+Une clé expire, un crédit s'épuise : relancer la commande de branchement de temps en temps refait l'essai.
 
 | Service | Variable de la clé |
 |---|---|

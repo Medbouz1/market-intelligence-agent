@@ -10,10 +10,11 @@ Ce journal suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1
 
 ### Décision du propriétaire
 
-- MIA (newsletter et études) devient un agent hybride, code et IA, qui se branche à n'importe quelle API. La session Claude reste le choix par défaut.
+- MIA (newsletter et études) devient un agent hybride : le code fait tout ce qui s'automatise, une IA cherche et rédige. La session Claude reste l'IA de tous les jours ; n'importe quelle API prend le relais si elle s'arrête, disparaît, ou si l'abonnement prend fin.
 
 ### Ajouté
 
+- **Relais automatique** (`alerts.py`, `control.py`) : quand la session Claude n'a pas commencé la newsletter 10 minutes après l'heure, ou ne bouge plus depuis 20 minutes, le service local la fait écrire par le modèle branché, en gardant les étapes qu'elle a finies ; études et questions passent au modèle dès que la session échoue. Un modèle qui ne rend rien laisse l'édition en attente et n'efface aucun texte de la session. Option `--backup` des commandes. Avec `--principal`, le modèle fait tout et le service lance la newsletter à l'heure, sans Claude.
 - **Brancher une IA par une commande** (`ai/connect.py`) : Anthropic, OpenAI, Gemini, Mistral, DeepSeek, xAI, Groq, OpenRouter, Ollama ou tout service compatible ; un appel d'essai trouve la forme de requête que le serveur accepte ; le choix vaut pour la newsletter, les études et les questions d'AlphaLab.
 - **Recherche par un modèle sans navigateur** (`ai/agent.py`, `ai/pages.py`) : il choisit les titres et les recherches, le code ouvre les pages, il lit, le code prouve chaque extrait mot pour mot. `robots.txt` respecté, page payante laissée fermée.
 - **Études par ce même agent**, avec les dépôts à la SEC des sociétés américaines (`equity/filings.py`).
@@ -21,7 +22,7 @@ Ce journal suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1
 - **Trading ideas** en partie 5 (`quant/ideas.py`) : une règle fixe, ses idées en cours et son bilan ([règle et mesure](docs/TRADING_IDEAS.md)).
 - **Nouvelles séries** : MOVE, gaz européen (TTF), aluminium, blé.
 - **Recherche incomplète dite** : les demandes à l'IA restées sans réponse (budget atteint, panne) sont comptées et écrites, dans la newsletter comme dans l'étude.
-- **Alertes** (`alerts.py`) : newsletter absente à 8 h 30, source figée depuis une semaine, PC sur batterie la veille au soir ; surveillance extérieure facultative (`MI_PING_URL`).
+- **Alertes** (`alerts.py`) : newsletter absente à 8 h 30, IA de secours utilisée ou en échec, source figée depuis une semaine, PC sur batterie la veille au soir ; surveillance extérieure facultative (`MI_PING_URL`).
 - `newsletter.json` : champs `ideas` et `alerts`. `/v1/status` : champs `ai` et `alerts`.
 
 ### Corrigé

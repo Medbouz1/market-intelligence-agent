@@ -48,11 +48,10 @@ def cause(exc):
 
 
 class Waiting(Exception):
-    """The AI session has orders to answer before the edition can go on."""
+    """The edition cannot go on: the AI session has orders to answer, or its backup gave nothing."""
 
-    def __init__(self, pending):
-        super().__init__("réponses attendues de la session : " + ", ".join(pending))
-        self.pending = list(pending)
+    def __init__(self, pending=()):
+        super().__init__("réponses attendues de la session : " + ", ".join(pending) if pending else "l'IA de secours n'a rien rendu")
 
 
 @dataclass(frozen=True)
@@ -137,6 +136,12 @@ class Edition:
                                             bundle_id=bundle["bundle_id"], now=self.now,
                                             exchange_dir=self.file("ai"), wait=self.wait)
         return self._engine
+
+    def expect(self, obtained):
+        """A backup that gave nothing (key refused, no credit, service down) does not end the run: the session may still answer."""
+        if self._engine and self.cfg["ai"].get("backup") and not obtained:
+            self.lines += self._engine.alerts
+            raise Waiting
 
     def set_aside(self, text):
         """Name a file of the past that cannot be read: it is left out, the edition goes on."""
@@ -274,6 +279,7 @@ class Edition:
             result = ai_edition.extract(snapshot, bundle, self.store, None, self.cfg)
         if result.get("pending"):
             raise Waiting(result["pending"])
+        self.expect(not result.get("lost") or engine.answered)
         problem = problem or lost_research(result.get("lost"))
         write_json(self.file("snapshot.extracted.json"), result["snapshot"])
         write_json(self.file("facts.json"), {"facts": result["facts"], "missing": result["missing"]})
@@ -307,6 +313,7 @@ class Edition:
         if result.get("pending"):
             raise Waiting(result["pending"])
         snapshot = result["snapshot"]
+        self.expect(any(schema_v4.present(snapshot, block) for block in ai_edition.WRITTEN))
         for entry in facts["missing"] + result["missing"]:
             if not schema_v4.present(snapshot, entry["block"]):
                 schema_v4.mark_missing(snapshot, entry["block"], entry["reason"], entry.get("items"))
@@ -520,7 +527,7 @@ def main(argv=None):
     try:
         return _main(args, connect.with_choice(load_config(args.config), args.root, args.backup))
     except EditionLocked as exc:
-        cli._say(["ARRÊT : " + str(exc)])
+        cli._say(["ARRÊT : " + str(exc) + ". L'IA de secours écrit peut-être l'édition : attendre dix minutes avant de relancer."])
         return EXIT["locked"]
     except (OSError, ValueError) as exc:
         cli._say(["ERREUR : " + str(exc)])

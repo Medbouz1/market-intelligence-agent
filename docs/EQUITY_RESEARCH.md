@@ -20,6 +20,7 @@ market-intelligence-equity --score                                       # résu
 | `--peers AMD,AVGO` | pairs imposés (sinon `[equity.peers]`, sinon l'industrie de Yahoo) |
 | `--asof AAAA-MM-JJ` | étude à une date passée : estimations non datées écartées, comptes comptés après un délai supposé, jamais au registre |
 | `--no-ai`, `--no-wait` | aucun texte ; ou fin sans attendre la session, les textes manquants sont listés |
+| `--backup` | le modèle d'API branché en secours répond à la place de la session ([AI_PROVIDER_INTERFACE.md](AI_PROVIDER_INTERFACE.md) §4) |
 | `--force` | nouvelle exécution, l'ancienne est gardée |
 | `--root`, `--config` | dossier des données, configuration ajoutée à celle par défaut |
 

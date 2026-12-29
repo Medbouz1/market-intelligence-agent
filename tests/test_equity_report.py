@@ -16,7 +16,7 @@ from market_intelligence.equity import valuation as va
 from market_intelligence.provenance import LOG_STATUSES
 from test_ai_pages import Site
 from test_ai_session import SESSION
-from test_ai_support import Model, model_config, needs_jsonschema, only
+from test_ai_support import Model, model_config, needs_jsonschema, only, refused
 from test_ai_support import config as ai_config
 from test_equity_data import NOW, FakeClient
 from test_equity_filings import sec
@@ -297,6 +297,19 @@ class SessionTests(StudyCase):
         report = self.report()
         self.assertEqual([item["text"] for item in report["prose"]["blocks"]["segments"]], ["Produits : 80 M$", "Services : 53 M$"])
         self.assertEqual(report["income_flow"]["segments"], "refused")         # the accounts of the test are in dollars
+
+    def test_a_backup_that_gives_nothing_leaves_the_study_to_the_session(self):
+        backup = model_config("plan_research", "read_pages", "write_edition")
+        backup["ai"]["backup"] = True
+        for output in ({"documents": [], "facts": [], "consensus": [], "movers": [], "resolutions": [], "log": []}, texts()):
+            self.assertEqual(self.run_study(self.cfg)[0], "waiting")
+            with only(refused()):
+                outcome, text = self.run_study(backup)
+            self.assertEqual(outcome, "waiting", text)
+            self.assertIn("l'IA de secours n'a rien rendu", text)
+            self.run_study(self.cfg)                                          # the session comes back to the same order
+            self.answer(output)
+        self.assertEqual(self.run_study(self.cfg)[0], "complete")
 
     def test_without_waiting_the_texts_are_listed_as_missing(self):
         self.assertEqual(self.run_study(self.cfg)[0], "waiting")

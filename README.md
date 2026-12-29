@@ -10,11 +10,11 @@ It is a personal research tool: no advice in the newsletter, no order, no broker
 |---|---|---|
 | 1. Collection and checks | Python | Reads official free sources and Yahoo Finance (through the yfinance library). Archives every document under its SHA-256. Keeps a market observation or an official statistic only with the extract that proves it. |
 | 2. Calculations | Python | Changes, surprises, yield curves, sector rotation, market breadth, volatility, correlations, market regime. No AI computes a figure. |
-| 3. Causes and writing | an AI of your choice: the Claude session of the owner's subscription (default), or any API model | Finds why markets moved (dated public pages, word-for-word extracts), then writes the texts. The code checks every element and removes what it cannot prove. |
+| 3. Causes and writing | an AI: the Claude session of the owner's subscription, with any API model as its backup, or that model alone | Finds why markets moved (dated public pages, word-for-word extracts), then writes the texts. The code checks every element and removes what it cannot prove. |
 
 The code decides the category of each published fact: established, statement (attributed to its author) or expectation. A rumour is never published. A hypothesis is always labelled as one.
 
-MIA is a hybrid agent: the code decides, computes, opens the pages and checks; the AI chooses what to read, extracts and writes. By default the Claude session answers through files, with no API key and no API cost. One command connects another model for the newsletter, the studies and the questions (see below). Without AI the same command still produces an edition, marked as degraded.
+MIA is a hybrid agent: the code decides, computes, opens the pages and checks; the AI chooses what to read, extracts and writes. The Claude session answers through files, with no API key and no API cost. One command connects an API model that takes over when it does not answer, or does everything, for the newsletter, the studies and the questions (see below). Without AI the same command still produces an edition, marked as degraded.
 
 ## Install (Python 3.11 or later)
 
@@ -46,14 +46,17 @@ Nine stages: collect, normalise, research, check the data, analyse, write, final
 
 Code 10 exists only with the Claude session: an API model answers during the run. `--no-ai` produces the edition without any text. Everything the operator needs (the day, the folders, reruns, failures) is in [docs/OPERATIONS.md](docs/OPERATIONS.md) (French). The template of the scheduled task is in [deploy/](deploy/README.md).
 
-## Connect another AI
+## Connect a backup AI
 
 ```bash
 python -m pip install -e ".[ai]"
-python -m market_intelligence.ai.connect mistral:mistral-large-latest   # connect service:model
-python -m market_intelligence.ai.connect                                # show the choice and the known services
-python -m market_intelligence.ai.connect session                        # go back to the Claude session
+python -m market_intelligence.ai.connect mistral:mistral-large-latest                # backup of the Claude session
+python -m market_intelligence.ai.connect mistral:mistral-large-latest --principal    # does everything, without Claude
+python -m market_intelligence.ai.connect                                             # show the choice and the known services
+python -m market_intelligence.ai.connect session                                     # the Claude session alone
 ```
+
+The Claude session of the subscription researches and writes. The connected model takes over by itself when the session does not answer: the local service has it write the newsletter when nothing began 10 minutes after the hour, or nothing moved for 20 minutes, and the studies and questions as soon as the session fails. It costs nothing as long as the session answers.
 
 Known services: Anthropic, OpenAI, Gemini, Mistral, DeepSeek, xAI, Groq, OpenRouter and Ollama (models of this computer). Any other service compatible with the OpenAI API connects with `--adresse`. The key goes into an environment variable, never into a file. The command asks the model one small question before it saves the choice, and shows the estimated cost of an edition. Details and limits: [docs/AI_PROVIDER_INTERFACE.md](docs/AI_PROVIDER_INTERFACE.md) §4 (French).
 

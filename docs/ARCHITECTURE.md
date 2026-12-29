@@ -132,7 +132,7 @@ Des fichiers locaux, hors git. Le détail des dossiers est dans [OPERATIONS.md](
 | CLOUD | session Claude de l'abonnement, par fichiers ; aucune clé, aucun coût d'API | en place |
 | sans IA | aucune : édition dégradée avec données et calculs | en place (`--no-ai`) |
 | HYBRIDE | modèles locaux pour l'extraction, session pour le reste | plus tard |
-| API payante | adaptateurs `anthropic` et `openai_compat` | dans le code, éteints ; aucun appel payant n'a été fait |
+| API | tout modèle d'API, en secours de la session ou seul ([AI_PROVIDER_INTERFACE.md](AI_PROVIDER_INTERFACE.md) §4) | essayé sur des éditions d'essai ; aucune clé réelle à ce jour |
 
 ## 9. La méthode éditoriale est gardée
 

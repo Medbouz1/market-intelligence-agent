@@ -61,19 +61,25 @@ def _file(root):
 
 
 def chosen(root):
-    """The connected model, or None: the Claude session alone."""
-    return read_json(_file(root)) if _file(root).is_file() else None
+    """The connected model, or None: the Claude session alone. A damaged file counts for none: it never stops the session."""
+    try:
+        choice = read_json(_file(root))
+    except (OSError, ValueError):
+        return None
+    return choice if isinstance(choice, dict) and {"provider", "model", "main", "table", "budget"} <= set(choice) else None
 
 
 def with_choice(cfg, root, backup=False):
     """The configuration where the connected model answers every task: no session is awaited, a run always ends.
 
-    A model that is only the backup of the session changes nothing until it is called (``backup``)."""
+    A model that is only the backup of the session changes nothing until it is called (``backup``); a run where it then gives
+    nothing goes on waiting for the session (``run.Edition.expect``)."""
     choice = chosen(root)
     if choice is None or not (choice["main"] or backup):
         return cfg
     routes = {task: {"candidates": [choice["provider"] + ":" + choice["model"]]} for task in cfg["ai"]["routes"]}
     out = deep_merge(cfg, {"ai": {"enabled": True, "timeout_s": TIMEOUT_S, "max_retries": 1, "budget": choice["budget"], "routes": routes}})
+    out["ai"]["backup"] = not choice["main"]
     others = {name: table | {"enabled": False} for name, table in out["ai"]["providers"].items()}
     out["ai"]["providers"] = others | {choice["provider"]: choice["table"] | {"enabled": True}}      # whole, as it was tried
     return out
@@ -285,7 +291,10 @@ def _shown(cfg, root, env):
     choice, session = chosen(root), "la session Claude de l'abonnement"
     model = choice and choice["provider"] + ":" + choice["model"]
     lines = ["IA actuelle : " + (session + ", sans secours" if not choice else model if choice["main"] else session + ", avec " + model + " en secours")
-             + (" (branché le " + choice["checked_at"][:10] + ")" if choice else ""), "Services connus :"]
+             + (" (branché le " + choice["checked_at"][:10] + ")" if choice else "")]
+    if not choice and _file(root).exists():
+        lines.append("ATTENTION : control/ai.json est illisible ou incomplet. Rebrancher le modèle.")
+    lines.append("Services connus :")
     for name, table in cfg["ai"]["providers"].items():
         if table["adapter"] == "session":
             continue

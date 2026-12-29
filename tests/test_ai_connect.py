@@ -239,11 +239,21 @@ class ChoiceTest(TempCase):
         self.save(main=False)
         cfg = config()
         self.assertIs(connect.with_choice(cfg, self.dir), cfg)
-        self.assertEqual(connect.with_choice(cfg, self.dir, backup=True)["ai"]["routes"]["write_edition"]["candidates"], ["gemini:gemini-x"])
+        called = connect.with_choice(cfg, self.dir, backup=True)["ai"]
+        self.assertEqual((called["routes"]["write_edition"]["candidates"], called["backup"]), (["gemini:gemini-x"], True))
+
+    def test_a_damaged_choice_never_stops_the_session(self):
+        self.save()
+        path, cfg = self.dir / "control" / "ai.json", config()
+        for text in ("{", "[]", json.dumps({"provider": "gemini", "model": "gemini-x", "table": {}, "budget": {}})):
+            path.write_text(text, encoding="utf-8")
+            self.assertIs(connect.with_choice(cfg, self.dir, backup=True), cfg)
+            self.assertEqual((connect.state(self.dir, True)["provider"], connect.state(self.dir, True)["backup"]), ("session", None))
+            self.assertIn("control/ai.json est illisible", " ".join(connect._shown(cfg, self.dir, {})))
 
     def test_the_chosen_model_answers_every_task_and_nobody_waits_for_a_session(self):
         cfg = self.choose()["ai"]
-        self.assertTrue(cfg["enabled"])
+        self.assertEqual((cfg["enabled"], cfg["backup"]), (True, False))
         self.assertEqual([name for name, table in cfg["providers"].items() if table.get("enabled")], ["gemini"])
         self.assertEqual({tuple(route["candidates"]) for route in cfg["routes"].values()}, {("gemini:gemini-x",)})
         self.assertEqual((cfg["budget"]["day_usd"], cfg["budget"]["month_usd"]), (4.0, 40.0))

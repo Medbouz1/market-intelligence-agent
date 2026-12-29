@@ -2,6 +2,7 @@
 and the connected model that writes the edition when the Claude session does not."""
 import http.client
 import json
+import os
 import tempfile
 import unittest
 from datetime import datetime, timedelta
@@ -47,8 +48,9 @@ class AlertsTest(unittest.TestCase):
         self.reports = self.folders.reports
         self.reports.mkdir()
 
-    def publish(self, day, *texts):
-        (self.reports / "newsletter.json").write_text(json.dumps({"latest": {"date": day, "alerts": list(texts)}}), encoding="utf-8")
+    def publish(self, day, *texts, highlights=("Hausse des taux.",)):
+        (self.reports / "newsletter.json").write_text(json.dumps({"latest": {"date": day, "alerts": list(texts), "highlights": highlights}}),
+                                                      encoding="utf-8")
 
     def current(self, moment):
         return alerts.current(self.root, self.folders, CFG["control"], at(moment))
@@ -97,7 +99,7 @@ class AlertsTest(unittest.TestCase):
         self.assertEqual(self.shown(friday), [])                                      # frozen sources: no window
 
     def test_a_computer_just_switched_on_leaves_the_session_the_time_to_start(self):
-        self.assertEqual(self.shown([at("2030-01-11T07:00")] + looks("2030-01-11T09:20", "2030-01-11T09:34")), [])
+        self.assertEqual(self.shown([at("2030-01-11T07:00")] + looks("2030-01-11T09:20", "2030-01-11T09:29")), [])
         self.assertEqual(len(self.shown(looks("2030-01-11T09:20", "2030-01-11T09:40"))), 1)
 
     def test_a_computer_on_battery_before_an_edition(self):
@@ -121,31 +123,34 @@ class AlertsTest(unittest.TestCase):
     # --- the connected model ---------------------------------------------------------------------------------
 
     def connect(self, main=False, **table):
-        (control.folder(self.root) / "ai.json").write_text(json.dumps({"provider": "gemini", "model": "m", "main": main, "table": {
+        (control.folder(self.root) / "ai.json").write_text(json.dumps({"provider": "gemini", "model": "m", "main": main, "budget": {}, "table": {
             "adapter": "replay", "enabled": True} | table}), encoding="utf-8")
 
-    def relay(self, moments, codes=(0,), online=lambda moment: True):
-        """(when the connected model was asked for the edition, what the screen said)."""
+    def relay(self, moments, codes=(0,), online=lambda moment: True, called=True, highlights=("Hausse des taux.",), battery=False):
+        """(when the edition was asked for without the session, what the screen said); ``called``: the backup was needed."""
         asked, said, left, clock = [], [], list(codes), iter(moments)
 
         def now():
             self.moment = next(clock)
             return self.moment
 
-        def write(root, conf):
+        def write(root, conf, day):
+            self.assertEqual(day, self.moment.date())
             asked.append(self.moment.strftime("%H:%M"))
             code = left.pop(0)
+            if isinstance(code, Exception):
+                raise code
             if code == 0:
-                self.publish(self.moment.date().isoformat())
-            return code
-        alerts.watch(self.root, self.folders, CFG["control"], now, Ticks(len(moments)), battery=lambda: False, show=said.append,
+                self.publish(day.isoformat(), highlights=highlights)
+            return code, called
+        alerts.watch(self.root, self.folders, CFG["control"], now, Ticks(len(moments)), battery=lambda: battery, show=said.append,
                      write=write, online=lambda: online(self.moment))
         return asked, said
 
     def test_the_backup_writes_the_edition_that_the_session_never_began(self):
         self.connect()
         self.assertEqual(self.relay(looks("2030-01-11T07:30", "2030-01-11T08:40")),
-                         (["08:05"], ["La session Claude n'a pas répondu : gemini:m a écrit la newsletter."]))
+                         (["08:00"], ["La session Claude n'a pas écrit la newsletter : gemini:m a pris le relais, elle est sortie."]))
 
     def test_a_session_at_work_keeps_the_edition_as_long_as_it_moves(self):
         self.connect()
@@ -154,20 +159,43 @@ class AlertsTest(unittest.TestCase):
         state.start("extract")
         clock[0] = at("2030-01-11T07:53")
         state.end("extract", "waiting")
-        self.assertEqual(self.relay(looks("2030-01-11T07:30", "2030-01-11T08:07"))[0], [])
+        self.assertEqual(self.relay(looks("2030-01-11T07:30", "2030-01-11T08:12"))[0], [])
         clock[0] = at("2030-01-11T08:06")
         state.start("write")
-        self.assertEqual(self.relay(looks("2030-01-11T07:30", "2030-01-11T08:40"))[0], ["08:21"])
+        self.assertEqual(self.relay(looks("2030-01-11T07:30", "2030-01-11T08:40"))[0], ["08:26"])
+        self.publish("2030-01-10")
+        answer = state.folder / "ai" / "answers" / "write_edition.json"
+        answer.parent.mkdir(parents=True)
+        answer.write_text("{}", encoding="utf-8")
+        os.utime(answer, (at("2030-01-11T08:20").timestamp(),) * 2)                   # it has just answered: it comes back at once
+        self.assertEqual(self.relay(looks("2030-01-11T07:30", "2030-01-11T08:50"))[0], ["08:40"])
+
+    def test_an_edition_that_failed_is_begun_again_without_waiting_for_the_session(self):
+        self.connect()
+        state, _ = open_run(self.folders.runs / "2030-01-11_0750", "2030-01-11_0750", lambda: at("2030-01-11T07:55"))
+        state.finish("failed")
+        self.assertEqual(self.relay(looks("2030-01-11T07:30", "2030-01-11T08:40"))[0], ["08:00"])
 
     def test_a_computer_that_wakes_up_lets_the_session_start_first(self):
         self.connect()
-        self.assertEqual(self.relay([at("2030-01-11T07:30")] + looks("2030-01-11T09:20", "2030-01-11T09:50"))[0], ["09:35"])
+        self.assertEqual(self.relay([at("2030-01-11T07:30")] + looks("2030-01-11T09:20", "2030-01-11T09:50"))[0], ["09:30"])
 
     def test_a_main_model_begins_at_the_hour_and_says_nothing(self):
         self.connect(main=True)
-        self.assertEqual(self.relay(looks("2030-01-11T07:30", "2030-01-11T08:40")), (["07:51"], []))
+        self.assertEqual(self.relay(looks("2030-01-11T07:30", "2030-01-11T08:40"), called=False), (["07:51"], []))
         self.publish("2030-01-10")
-        self.assertEqual(self.relay([at("2030-01-11T07:30")] + looks("2030-01-11T09:20", "2030-01-11T09:50"))[0], ["09:21"])
+        self.assertEqual(self.relay([at("2030-01-11T07:30")] + looks("2030-01-11T09:20", "2030-01-11T09:50"), called=False)[0], ["09:21"])
+
+    def test_an_edition_without_its_texts_is_told(self):
+        text = "La newsletter est sortie sans tous ses textes : vérifier la clé, le crédit et le plafond de gemini:m. Journal : control/newsletter.log."
+        for main in (True, False):
+            self.connect(main=main)
+            self.publish("2030-01-10")
+            self.assertEqual(self.relay(looks("2030-01-11T07:30", "2030-01-11T08:40"), called=not main, highlights=())[1], [text])
+
+    def test_a_backup_that_was_not_needed_takes_no_credit(self):
+        self.connect()                                                                # the session had answered everything
+        self.assertEqual(self.relay(looks("2030-01-11T07:30", "2030-01-11T08:40"), called=False, highlights=()), (["08:00"], []))
 
     def test_nobody_is_asked_when_no_edition_is_awaited(self):
         morning = looks("2030-01-11T07:30", "2030-01-11T09:00")
@@ -188,10 +216,24 @@ class AlertsTest(unittest.TestCase):
     def test_a_model_that_fails_is_asked_once_and_another_run_in_progress_is_no_failure(self):
         self.connect()
         asked, said = self.relay(looks("2030-01-11T07:30", "2030-01-11T10:00"), codes=[3, 1])
-        self.assertEqual(asked, ["08:05", "08:06"])
-        self.assertEqual(said, ["gemini:m n'a pas pu écrire la newsletter (code 1). Journal : control/newsletter.log."])
+        self.assertEqual(asked, ["08:00", "08:01"])
+        self.assertEqual(said, ["La newsletter n'a pas pu être écrite : code 1. Journal : control/newsletter.log."])
         self.assertEqual(self.current("2030-01-11T08:30"),
                          ["Aucune newsletter du 11/01/2030 à 8h30. Vérifier Internet et le journal control/newsletter.log."])
+
+    def test_a_backup_that_gives_nothing_leaves_the_edition_waiting_and_says_what_to_check(self):
+        self.connect()
+        self.assertEqual(self.relay(looks("2030-01-11T07:30", "2030-01-11T10:00"), codes=[10]),
+                         (["08:00"], ["La newsletter n'est pas sortie : ni la session Claude ni gemini:m n'ont répondu. Vérifier l'application "
+                                      "Claude, puis la clé, le crédit et le plafond de gemini:m. Journal : control/newsletter.log."]))
+
+    def test_a_run_that_cannot_start_is_told_once_and_the_other_alerts_go_on(self):
+        self.connect()
+        moments = looks("2030-01-10T07:30", "2030-01-10T08:40") + [at("2030-01-10T21:00")]
+        asked, said = self.relay(moments, codes=[ValueError("control/local.json illisible")], battery=True)
+        self.assertEqual((asked, said[1]), (["08:00"], "La newsletter n'a pas pu être écrite : control/local.json illisible. "
+                                                        "Journal : control/newsletter.log."))
+        self.assertEqual([text[:22] for text in said], ["Le PC est sur batterie", "La newsletter n'a pas ", "Le PC est sur batterie"])
 
     def test_a_model_that_cannot_answer_is_not_asked_and_the_alert_says_why(self):
         self.connect(api_key_env="CLE_ABSENTE")

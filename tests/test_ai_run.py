@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from test_ai_session import BUNDLE, SESSION
-from test_ai_support import BUNDLE_ID, Clock, TempCase, config, demo_snapshot, load, needs_jsonschema
+from test_ai_support import BUNDLE_ID, Clock, TempCase, config, demo_snapshot, load, model_config, needs_jsonschema, only, refused
 
 from market_intelligence import interface, learning, run
 from market_intelligence.engine import build_report, validate
@@ -228,6 +228,45 @@ class SessionRunTest(TempCase):
                          {"provider_unavailable"})
         shown = (self.run_dir / "report" / (run.REPORT + ".md")).read_text(encoding="utf-8")
         self.assertIn("extraction : partielle (recherche incomplète : 1 demande à l'IA sans réponse (IA indisponible)", shown)
+
+    def run_backup_without_credit(self):
+        """The same run by the connected model, called in place of the session, whose key is refused."""
+        session, self.cfg = self.cfg, model_config("plan_research", "read_pages", "write_edition")
+        self.cfg["ai"]["backup"] = True
+        with only(refused()):
+            outcome, text = self.run_edition()
+        self.cfg = session
+        self.assertEqual(outcome, "waiting", text)
+        self.assertIn("l'IA de secours n'a rien rendu", text)
+        self.assertIn("401 clé refusée", text)
+
+    def test_a_backup_that_gives_nothing_leaves_the_edition_to_the_session(self):
+        title = {"id": "L1", "title": "Les taux montent", "publisher": "Presse", "published_at": "2026-12-01T07:00:00+01:00",
+                 "url": "https://press.example/taux", "lang": "fr", "company": ""}
+        with mock.patch.object(run.leads, "gather", return_value=[title]), \
+                mock.patch.object(run.ai_edition, "official_leads", return_value=[]):         # something to read: the model is asked
+            self.assertEqual(self.run_edition()[0], "waiting")
+            self.run_backup_without_credit()
+        self.assertEqual(json.loads((self.run_dir / "state.json").read_text(encoding="utf-8"))["stages"]["extract"]["status"], "waiting")
+        self.assertFalse((self.folders.reports / "newsletter.json").exists())
+        (outcome, text), keys = self.finish()                                 # the session comes back to the same orders
+        self.assertEqual((outcome, len(keys)), ("degraded", 3), text)
+
+    def test_a_backup_run_without_ai_still_ends(self):
+        self.cfg["ai"]["backup"] = True
+        self.assertEqual(self.run_edition(use_ai=False)[0], "degraded")
+
+    def test_the_texts_of_the_session_survive_a_backup_that_gives_nothing(self):
+        bad = load("edition_answer.json")
+        bad["risks"][1]["adverse"]["triggers"][0]["condition"] = "baril au-dessus de 95 dollars"
+        for output in (load("research_answer.json"), bad):
+            self.run_edition()
+            self.answer(output)
+        self.assertEqual(self.run_edition()[0], "waiting")                    # one block is asked again
+        self.run_backup_without_credit()
+        self.assertEqual(self.run_edition(wait=False)[0], "degraded")
+        snapshot = json.loads((self.run_dir / "snapshot.json").read_text(encoding="utf-8"))
+        self.assertEqual([bool(snapshot.get(block)) for block in ("summary", "diagnostic", "risks")], [True, True, False])
 
     def test_a_crash_of_the_research_or_of_the_writing_gives_a_degraded_edition(self):
         for stage in ("extract", "write"):

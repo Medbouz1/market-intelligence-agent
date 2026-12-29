@@ -10,11 +10,11 @@ C'est un outil de recherche personnel : aucun conseil dans la newsletter, aucun 
 |---|---|---|
 | 1. Collecte et contrôles | Python | Lit des sources officielles gratuites et Yahoo Finance (par la bibliothèque yfinance). Archive chaque document sous son empreinte SHA-256. Ne garde une observation de marché ou une statistique officielle qu'avec l'extrait qui la prouve. |
 | 2. Calculs | Python | Variations, surprises, courbes de taux, rotation sectorielle, largeur de marché (part des valeurs en hausse), volatilité, corrélations, régime de marché. Aucune IA ne calcule un chiffre. |
-| 3. Causes et rédaction | une IA au choix : la session Claude de l'abonnement du propriétaire (par défaut), ou n'importe quel modèle d'API | Cherche pourquoi les marchés ont bougé (pages publiques datées, extraits mot pour mot), puis écrit les textes. Le code contrôle chaque élément et retire ce qu'il ne peut pas prouver. |
+| 3. Causes et rédaction | une IA : la session Claude de l'abonnement du propriétaire, avec n'importe quel modèle d'API en secours, ou ce modèle seul | Cherche pourquoi les marchés ont bougé (pages publiques datées, extraits mot pour mot), puis écrit les textes. Le code contrôle chaque élément et retire ce qu'il ne peut pas prouver. |
 
 Le code décide la catégorie de chaque fait publié : établi, attribué (à son auteur) ou non réalisé (prévision, consensus). Une rumeur n'est jamais publiée. Une hypothèse est toujours présentée comme telle.
 
-MIA est un agent hybride : le code décide, calcule, ouvre les pages et vérifie ; l'IA choisit quoi lire, extrait et rédige. Par défaut, la session Claude répond par fichiers, sans clé ni coût d'API. Une commande branche un autre modèle, pour la newsletter, les études et les questions (voir plus bas). Sans IA, la même commande produit quand même une édition, marquée « dégradée ».
+MIA est un agent hybride : le code décide, calcule, ouvre les pages et vérifie ; l'IA choisit quoi lire, extrait et rédige. La session Claude répond par fichiers, sans clé ni coût d'API. Une commande branche un modèle d'API qui prend le relais quand elle ne répond pas, ou qui fait tout, pour la newsletter, les études et les questions (voir plus bas). Sans IA, la même commande produit quand même une édition, marquée « dégradée ».
 
 ## Installation (Python 3.11 ou plus récent)
 
@@ -46,14 +46,17 @@ Neuf étapes : collecte, normalisation, recherche des causes, contrôle des donn
 
 Le code 10 n'existe qu'avec la session Claude : un modèle d'API répond pendant l'exécution. `--no-ai` produit l'édition sans aucun texte. Tout ce dont l'exploitant a besoin (la journée, les dossiers, les relances, les pannes) est dans [docs/OPERATIONS.md](docs/OPERATIONS.md). Le modèle de la tâche planifiée est dans [deploy/](deploy/README.md).
 
-## Brancher une autre IA
+## Brancher une IA de secours
 
 ```bash
 python -m pip install -e ".[ai]"
-python -m market_intelligence.ai.connect mistral:mistral-large-latest   # brancher service:modèle
-python -m market_intelligence.ai.connect                                # voir le choix et les services connus
-python -m market_intelligence.ai.connect session                        # revenir à la session Claude
+python -m market_intelligence.ai.connect mistral:mistral-large-latest                # en secours de la session Claude
+python -m market_intelligence.ai.connect mistral:mistral-large-latest --principal    # pour tout, sans Claude
+python -m market_intelligence.ai.connect                                             # voir le choix et les services connus
+python -m market_intelligence.ai.connect session                                     # la session Claude seule
 ```
+
+La session Claude de l'abonnement recherche et rédige. Le modèle branché prend le relais tout seul quand elle ne répond pas : le service local lui fait écrire la newsletter si rien n'a commencé 10 minutes après l'heure, ou si plus rien ne bouge depuis 20 minutes, et les études et les questions dès que la session échoue. Il ne coûte rien tant que la session répond.
 
 Services connus : Anthropic, OpenAI, Gemini, Mistral, DeepSeek, xAI, Groq, OpenRouter et Ollama (modèles de l'ordinateur). Tout autre service compatible avec l'API d'OpenAI se branche par `--adresse`. La clé se met dans une variable d'environnement, jamais dans un fichier. La commande pose une petite question au modèle avant d'enregistrer le choix, et affiche le coût estimé d'une édition. Détails et limites : [docs/AI_PROVIDER_INTERFACE.md](docs/AI_PROVIDER_INTERFACE.md) §4.
 

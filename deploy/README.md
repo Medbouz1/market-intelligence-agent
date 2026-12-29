@@ -17,7 +17,7 @@ Aucun secret dans ce dossier. L'exploitation quotidienne est décrite dans [docs
 
 La session lance la commande, lit les ordres, écrit ses réponses et relance. Elle n'écrit que dans le dossier `answers` de l'exécution.
 
-Pour qu'un modèle d'API remplace la session, sans changer la tâche : [docs/AI_PROVIDER_INTERFACE.md](../docs/AI_PROVIDER_INTERFACE.md) §4.
+Pour qu'un modèle d'API prenne le relais de la session, ou la remplace : [docs/AI_PROVIDER_INTERFACE.md](../docs/AI_PROVIDER_INTERFACE.md) §4. Il faut le service local, lancé avec Windows (`tools/mi_service.pyw`), et le dossier de livraison dans `control/local.json`.
 
 ## Plus tard : un serveur
 

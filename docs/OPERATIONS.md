@@ -14,14 +14,14 @@ Page de l'exploitant : produire l'édition du jour en mode CLOUD, la relancer, e
 | Python | 3.11 ou plus récent, paquet installé par `python -m pip install -e ".[market]"` (yfinance compris) |
 | Polices | Segoe UI (Windows) ou DejaVu Sans (Linux) ; sinon Helvetica, avec moins de caractères |
 | Réseau | les sources officielles de `[collect.collectors]` et Yahoo Finance ; aucune clé n'est nécessaire à ce jour |
-| IA | par défaut, une tâche planifiée de l'application Claude, avec l'abonnement du propriétaire ([modèle de consigne](../deploy/tache_claude.md)). Ou un modèle d'API, branché par une commande ([AI_PROVIDER_INTERFACE.md](AI_PROVIDER_INTERFACE.md) §4) : `python -m pip install -e ".[ai]"`, puis la clé dans la variable que la commande indique |
+| IA | une tâche planifiée de l'application Claude, avec l'abonnement du propriétaire ([modèle de consigne](../deploy/tache_claude.md)). En secours, ou à sa place, un modèle d'API branché par une commande ([AI_PROVIDER_INTERFACE.md](AI_PROVIDER_INTERFACE.md) §4) : `python -m pip install -e ".[ai]"`, puis la clé dans la variable que la commande indique |
 | Dossier | lancer la commande depuis la racine du dépôt, ou donner `--root` et le chemin complet de `--config` |
 
 Variables d'environnement, toutes facultatives :
 
 | Variable | Effet |
 |---|---|
-| `MI_DELIVER_DIR` | dossier qui reçoit aussi le PDF et le texte |
+| `MI_DELIVER_DIR` | dossier qui reçoit aussi le PDF et le texte. La tâche planifiée le donne sur sa ligne ; le service local, qui lance l'IA de secours, le lit dans `control/local.json` (`{"env": {"MI_DELIVER_DIR": "G:/…"}}`, avec des `/`) : y mettre le même |
 | `MI_CONFIG` | configuration lue quand `--config` n'est pas donné |
 | `MI_PING_URL` | adresse appelée quand l'édition du jour est sortie, pour une surveillance extérieure (§7) |
 | `ANTHROPIC_API_KEY`, `MISTRAL_API_KEY`… | clé du service branché. À mettre dans les variables du compte Windows, jamais dans un fichier du dépôt : elle est lue dès l'exécution suivante, sans redémarrer |
@@ -36,7 +36,7 @@ Toutes les heures sont celles de Paris. L'heure d'arrêt des données est 8 h : 
 | un peu après 8 h, jours ouvrés | tâche planifiée | lance la commande ; avant 8 h, elle refuse (code 2) |
 | étapes 1 et 2 | Python | collecte, puis calcule. Mesuré le 2 décembre 2026 : 83 secondes de collecte, 126 documents |
 | code 10 | Python | écrit l'ordre `research_press` et s'arrête |
-| recherche | session Claude | 40 pages au plus, environ 25 minutes ; écrit sa réponse ; relance la commande |
+| recherche | session Claude | 40 pages au plus, environ 15 minutes ; écrit sa réponse ; relance la commande |
 | étapes 4 et 5 | Python | contrôle les données et l'analyse, en quelques secondes |
 | code 10 | Python | écrit l'ordre `write_edition` et s'arrête |
 | rédaction | session Claude | écrit tous les textes à partir du dossier, sans ouvrir de page ; relance la commande |
@@ -45,7 +45,9 @@ Toutes les heures sont celles de Paris. L'heure d'arrêt des données est 8 h : 
 
 La consigne donne dix minutes à chaque lancement et huit relances au plus ; au-delà, la session relance une dernière fois avec `--no-wait`.
 
-Avec un modèle d'API, il n'y a pas de code 10 : la même commande va de la collecte au PDF sans s'arrêter. La tâche planifiée la lance sans changement ; elle n'a plus qu'à annoncer le résultat.
+**Quand la session ne répond pas.** Si un modèle d'API est branché en secours, le service local lui fait écrire l'édition : 10 minutes après l'heure, ou après le réveil du PC, si rien n'a commencé ; après 20 minutes sans mouvement si la session travaillait. En décembre 2026, elle a commencé moins de 2 minutes après le réveil et répondu en moins de 12 minutes, sur 19 éditions. Il garde les étapes que la session a finies, écrit dans `control/newsletter.log`, et une fenêtre dit que le secours a servi. Sans secours, ou s'il ne rend rien, l'édition attend la session ; une fenêtre le dit.
+
+Avec un modèle d'API, il n'y a pas de code 10 : la même commande va de la collecte au PDF sans s'arrêter. Quand il est seul (`--principal`), le service local la lance à l'heure, sans tâche planifiée.
 
 La commande ne connaît ni les jours fériés ni les week-ends. Elle peut tourner n'importe quel jour : la dernière clôture connue est affichée avec sa date. Au-delà de 3 jours ouvrés (réglage `[instruments.staleness]`), une valeur est périmée et n'est plus affichée. La période couverte commence à l'heure d'arrêt de la dernière édition sortie (complète ou dégradée). Pour la première, c'est 8 h, le jour ouvré d'avant.
 
@@ -62,6 +64,7 @@ market-intelligence-run --config deploy/cloud.toml [options]
 | `--date AAAA-MM-JJ` | édition d'un autre jour (défaut : aujourd'hui) |
 | `--cutoff HH:MM` | autre heure d'arrêt (défaut : 08:00) ; c'est alors une autre édition |
 | `--force` | nouvelle exécution, depuis la collecte ; l'ancienne est conservée |
+| `--backup` | le modèle branché en secours répond à la place de la session, et finit ce qu'elle a commencé ; s'il ne rend rien, l'édition reste en attente (code 10) |
 | `--no-wait` | n'attend plus la session : les textes sans réponse manquent à l'édition |
 | `--no-ai` | aucun appel d'IA : édition dégradée, données et calculs seulement |
 | `--root DOSSIER` | dossier des données (défaut : dossier courant) |
@@ -139,20 +142,24 @@ Ne modifier aucun fichier produit. Tant que l'édition n'est pas terminée, un f
 | Yahoo limite ou refuse ses réponses | reprises espacées, puis abandon au bout de 420 secondes ; l'édition continue avec les sources officielles, dégradée | accepter, ou relancer plus tard avec `--force` |
 | « bibliothèque yfinance absente » | le collecteur Yahoo échoue, l'édition continue | `python -m pip install -e ".[market]"`, puis `--force` |
 | une source officielle échoue | notée dans le journal de collecte ; une source critique (Trésor américain, BCE, Bundesbank) rend l'édition dégradée | rien, ou `--force` plus tard |
-| la session ne répond pas | l'ordre reste écrit, code 10 | relancer la session, ou `--no-wait` |
+| la session ne répond pas | l'ordre reste écrit, code 10 | rien si une IA est branchée en secours (§2) ; sinon relancer la session, ou `--no-wait` |
 | une réponse est refusée | un ordre `.repair1`, puis `.repair2`, avec les erreurs ; ensuite le bloc manque, avec sa cause | laisser faire ; les refus sont dans `ai_calls/` |
 | « recherche abandonnée », « rédaction abandonnée » | une réponse a fait échouer l'étape : elle est refaite sans IA, l'édition ou l'étude sort dégradée, avec ses chiffres | lire la note de l'étape (partie 6, `state.json`), puis `--force` |
 | « recherche incomplète : N demandes à l'IA sans réponse » | la cause est entre parenthèses (budget atteint, IA indisponible, sortie invalide) ; ce qui est prouvé est gardé | budget atteint : relever le plafond en rebranchant le modèle avec `--plafond` ([COST_CONTROL.md](COST_CONTROL.md) §4), puis `--force` |
 | « blocs rédigés refusés » | le contrôle final a refusé l'édition : les textes sont retirés, l'édition sort dégradée | lire la note de l'étape `final_check` (partie 6, `state.json`) |
 | « PDF non produit » | le texte et le JSON sont livrés | corriger la cause, puis refaire le rendu seul : `market-intelligence --input runs/<édition>/run-NN/snapshot.json --out <dossier> --no-record` |
 | « livraison impossible de … » | la copie a échoué ; l'édition est terminée, ses fichiers sont dans `runs/<édition>/run-NN/report/` | copier à la main : relancer ne recopie pas une édition terminée |
-| code 3 | une autre exécution tient le verrou | attendre sa fin : le verrou disparaît avec elle |
+| code 3 | une autre exécution tient le verrou, l'IA de secours par exemple | attendre sa fin, une dizaine de minutes : le verrou disparaît avec elle |
 
 **Alertes.** Le service local ([ALPHA_LAB_INTEGRATION.md](ALPHA_LAB_INTEGRATION.md), `mi-control-1`) regarde chaque minute et montre chaque chose une fois, dans une fenêtre de Windows :
 
 | Alerte | Quand |
 |---|---|
-| « Aucune newsletter du … » | jour ouvré, newsletter automatique allumée, rien à 8 h 30 (`[control] newsletter_due`) |
+| « Aucune newsletter du … » | jour ouvré, newsletter automatique allumée, rien à 8 h 30 (`[control] newsletter_due`), PC allumé depuis 10 minutes. La suite dit quoi vérifier : l'application Claude, la clé de l'IA branchée, ou Internet |
+| « La session Claude n'a pas écrit la newsletter : … a pris le relais… » | l'IA de secours vient de finir l'édition (§2) : vérifier l'application Claude ou l'abonnement |
+| « La newsletter n'est pas sortie : ni la session Claude ni … n'ont répondu » | l'IA de secours n'a rien rendu : clé, crédit, plafond ou service. L'édition attend toujours la session. Une fois la cause corrigée, redémarrer le PC donne un nouvel essai |
+| « La newsletter est sortie sans tous ses textes » | l'IA branchée n'a pas écrit le résumé du jour, pour les mêmes causes ; les chiffres y sont. La refaire : `--force` |
+| « La newsletter n'a pas pu être écrite : … » | la commande a échoué, ou n'a pas démarré (`control/local.json` mal écrit). Cause dans `control/newsletter.log` |
 | « Le PC est sur batterie… » | à partir de 20 h 50, la veille d'une édition : branché, le PC ne s'endort pas ; sur batterie, il se vide ou s'endort et l'édition sort en retard |
 
 Une série dont la dernière valeur a une semaine ou plus est nommée dans les avertissements de la commande, dans `reports/newsletter.json` et dans `/v1/status`, sans fenêtre : elle n'est pas urgente. Une source en panne complète n'y est pas : elle est dans les limites des données de chaque édition.

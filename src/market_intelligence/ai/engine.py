@@ -16,7 +16,7 @@ from . import providers as adapters
 from .budget import Budget
 from .journal import CallJournal, spent
 from .quality import QualityStore
-from .router import Router, parse_route
+from .router import BUDGET, UNAVAILABLE, Router, parse_route
 from .taskdefs import TASKS, load_task
 
 LOG = logging.getLogger(__name__)
@@ -79,7 +79,7 @@ class AIEngine:
         self.conf = DEFAULTS | (cfg.get("ai") or {})
         self.router, self.journal, self.budget, self.clock = router, journal, budget, clock
         self.exchange_dir = exchange_dir
-        self._budget_alerts = []
+        self._budget_alerts, self.answered = [], False                 # answered: at least one task got an answer, good or bad
 
     def available(self, name):
         """True when a candidate of the task's route can be tried."""
@@ -88,6 +88,7 @@ class AIEngine:
     def run(self, task, check=None):
         """``Outcome`` of a task built by its definition."""
         outcome = self.router.run(task, check)
+        self.answered = self.answered or outcome.reason not in (UNAVAILABLE, BUDGET)
         if outcome.pending:
             self.journal.event_once("pending", task=task.name, key=outcome.pending)
         self._budget_alerts += self.budget.new_alerts()

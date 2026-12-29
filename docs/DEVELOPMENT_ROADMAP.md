@@ -25,7 +25,7 @@ Plan par phases : ce qui est fait, ce qui vient ensuite, ce qui vient plus tard.
 | Sujet | Décision |
 |---|---|
 | Produit | une seule newsletter par jour, une seule commande. L'ancienne procédure de 8 h devient l'ancienne voie : elle reste utilisable pour les éditions manuelles, les démonstrations et les anciens snapshots |
-| Couche 3 | agent hybride (code et IA) : session Claude de l'abonnement par défaut, sans clé ni coût d'API ; tout modèle d'API par une commande (décision du 29 décembre 2026) |
+| Couche 3 | agent hybride (code et IA) : session Claude de l'abonnement, sans clé ni coût d'API ; tout modèle d'API en secours, ou seul, par une commande (décision du 29 décembre 2026) |
 | Données | sources officielles gratuites par collecteurs, Yahoo Finance par yfinance pour un usage personnel. Licence à acheter avant toute publication commerciale ([DATA_SOURCES.md](DATA_SOURCES.md) §1) |
 | Courtier | aucune connexion IBKR, aucun ordre, jamais |
 | Conseil | aucune recommandation dans la newsletter. L'analyse d'actions garde ACHAT / CONSERVER / VENTE, résultat d'une méthode écrite, jamais un conseil personnalisé |
@@ -113,5 +113,5 @@ Chaque ajout doit avoir sa source autorisée. Une donnée sans source reste abse
 | Aucune source autorisée pour OAS, CSI 300, VSTOXX, CDS, OAT, BTP, probabilités implicites | « non collecté » |
 | Aucune source de consensus utilisable par un programme | champ vide le plus souvent, aucune surprise calculée |
 | Yahoo Finance peut limiter ou changer ses données sans préavis | édition dégradée, avec la cause |
-| La session Claude dépend de l'application et de l'abonnement | sans elle, édition sans textes |
+| La session Claude dépend de l'application et de l'abonnement | sans elle, l'IA branchée en secours écrit l'édition ; sans secours, une alerte à 8 h 30 |
 | Pas d'accès au serveur | phase 6 non démarrée |

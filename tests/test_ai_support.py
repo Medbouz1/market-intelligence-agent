@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 from market_intelligence import schema_v4
 from market_intelligence.ai.engine import build_engine
 from market_intelligence.ai.outputs import read_output
-from market_intelligence.ai.types import AIResult, Capabilities, Usage
+from market_intelligence.ai.types import AIResult, AuthError, Capabilities, Usage
 from market_intelligence.collect.store import RawStore
 from market_intelligence.config import deep_merge, load_config
 from market_intelligence.engine import SCHEMA_VERSIONS, build_report
@@ -96,6 +96,13 @@ class Model:
     def sent(self, name):
         """Texts of the context parts of each call to a task."""
         return [[part.text for part in task.context] for task in self.seen if task.name == name]
+
+
+def refused():
+    """A model whose key is refused."""
+    model = Model({})
+    model.run = mock.Mock(side_effect=AuthError("401 clé refusée"))
+    return model
 
 
 def model_config(*names):
