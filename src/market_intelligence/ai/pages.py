@@ -10,17 +10,20 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from urllib.parse import urljoin, urlsplit
-from urllib.robotparser import RobotFileParser
+from fnmatch import fnmatchcase
+from urllib.parse import unquote, urljoin, urlsplit
 
-from ..collect.fetch import USER_AGENT, FetchError, fetch
+from ..collect.fetch import FetchError, fetch
 from ..engine import parse_time
+from ..normalize_base import safe_text
 from .documents import plain_text
 
 WORKERS = 6
 PAUSES = (2, 6)                         # seconds before robots.txt is asked again when the server fails
 MIN_TEXT = 400                          # characters: below, only a teaser was served
-_PAID = re.compile(r'"isAccessibleForFree"\s*:\s*"?false', re.I)
+# What a publisher declares of a paid article: in its structured data, or in one tag.
+_PAID = re.compile(r'''"isAccessibleForFree"\s*:\s*"?(?:https?://schema\.org/)?false|'''
+                   r'''<\w+\b(?=[^>]*(?:isAccessibleForFree|article:content_tier))[^>]*\bcontent\s*=\s*["']?(?:false|locked)\b''', re.I)
 _CHANGED = re.compile(r'"dateModified"\s*:\s*"([^"]+)"')
 
 
@@ -41,14 +44,28 @@ def hosts_of(url):
     return {host, host[4:] if host.startswith("www.") else "www." + host}
 
 
-def rules(url, get):
-    """robots.txt of the site of ``url``; without one, everything is open. ``FetchError`` when it cannot be read.
+def _for_every_robot(text):
+    """[(allowed, path)] that a robots.txt gives to every robot (RFC 9309): its « * » groups add up, a blank line means nothing.
 
-    shortcut: the parser of the standard library ignores the « * » inside a path, to revisit if a site relies on them."""
-    out, lines = RobotFileParser(), []
+    The parser of the standard library ends a group at a blank line, and follows the first rule instead of the longest."""
+    found, agents, naming = [], [], False
+    for line in text.splitlines():
+        key, _, value = (part.strip() for part in line.partition("#")[0].partition(":"))
+        if key.lower() == "user-agent":
+            agents, naming = [*agents, value] if naming else [value], True
+        elif key.lower() in ("allow", "disallow"):
+            naming = False
+            if "*" in agents and value:
+                found.append((key.lower() == "allow", unquote(value)))
+    return found
+
+
+def rules(url, get):
+    """Rules of the site of ``url`` for robots; without a robots.txt, everything is open. ``FetchError`` when it cannot be read."""
+    text = ""
     for pause in (*PAUSES, None):
         try:
-            lines = get(urljoin(url, "/robots.txt"), allowed_hosts=hosts_of(url)).body.decode("utf-8", "replace").splitlines()
+            text = get(urljoin(url, "/robots.txt"), allowed_hosts=hosts_of(url)).body.decode("utf-8-sig", "replace")
         except FetchError as exc:
             if exc.status != "not_found" and exc.http_status != 200:          # 200: an empty file
                 if pause is not None and (exc.http_status or 0) >= 500:
@@ -56,26 +73,38 @@ def rules(url, get):
                     continue
                 raise FetchError("robots.txt illisible (" + str(exc) + ")", "blocked") from exc
         break
-    out.parse(lines)
-    return out
+    return _for_every_robot(text)
+
+
+def _covers(rule, path):
+    """A rule covers the paths that start with it; its « * » is any text, its final « $ » the end."""
+    pattern = re.sub(r"[\[?]", r"[\g<0>]", rule)
+    return fnmatchcase(path, pattern[:-1] if rule.endswith("$") else pattern + "*")
 
 
 def allowed(url, site):
-    """``FetchError`` when the rules of the site close the address to robots."""
-    if not site.can_fetch(USER_AGENT, url):
+    """``FetchError`` when the rules of the site close the address to robots: the longest one that covers it decides."""
+    parts = urlsplit(url)
+    path = unquote((parts.path or "/") + ("?" + parts.query if parts.query else ""))
+    if not max(((len(rule), free) for free, rule in site if _covers(rule, path)), default=(0, True))[1]:
         raise FetchError("robots.txt ferme cette page aux robots", "blocked")
 
 
 def decoded(response):
-    """Text of a response; ``FetchError`` for a binary document."""
+    """Text of a response; ``FetchError`` for a binary document, a paid article, or tags that never close (hours of reading)."""
     kind = response.content_type.split(";")[0].strip().lower()
     if not (kind.startswith("text/") or "xml" in kind or "json" in kind or not kind):
         raise FetchError("document non textuel : il n'est pas lisible ici")
     charset = response.content_type.partition("charset=")[2].split(";")[0].strip().strip('"') or "utf-8"
     try:
-        return response.body.decode(charset, errors="replace")
-    except LookupError:                                # a charset Python does not know
-        return response.body.decode("utf-8", errors="replace")
+        text = response.body.decode(charset, errors="replace")
+    except (LookupError, UnicodeError):                # a charset Python does not know
+        text = response.body.decode("utf-8", errors="replace")
+    if text.count("<") > text.count(">") + 1000:
+        raise FetchError("page illisible")
+    if _PAID.search(text):
+        raise FetchError("article payant", "paywall")
+    return text
 
 
 def article_text(html):
@@ -100,8 +129,6 @@ def _open(url, site, cutoff, get):
     allowed(url, site)
     response = get(url, allowed_hosts=hosts_of(url))
     html = decoded(response)
-    if _PAID.search(html):
-        raise FetchError("article payant", "paywall")
     if _changed_after(html, cutoff):
         raise FetchError("page modifiée après l'arrêt des données", "stale")
     text = article_text(html)
@@ -118,7 +145,7 @@ def _visit(urls, cutoff, get):
             site = site or rules(url, get)
             out[url] = _open(url, site, cutoff, get)
         except FetchError as exc:
-            out[url] = Page(exc.status, datetime.now(timezone.utc), str(exc))
+            out[url] = Page(exc.status, datetime.now(timezone.utc), safe_text(str(exc)))
             if site is None:                           # robots.txt itself: the answer holds for every page of the site
                 return dict.fromkeys(urls, out[url])
     return out

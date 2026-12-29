@@ -5,6 +5,7 @@ from unittest import mock
 
 from market_intelligence.ai import pages
 from market_intelligence.collect.fetch import FetchError, Response
+from market_intelligence.schema_v2 import find_advice
 
 AT = datetime(2026, 12, 1, 7, 5, tzinfo=timezone.utc)
 CUTOFF = datetime(2026, 12, 1, 7, 0, tzinfo=timezone.utc)
@@ -59,6 +60,17 @@ class OpenTest(unittest.TestCase):
         self.assertIn("robots.txt", found["https://a.example/private/y"].note)
         self.assertEqual(site.asked, ["https://a.example/robots.txt", "https://a.example/x"])
 
+    def test_robots_txt_is_read_as_its_standard_says(self):
+        """RFC 9309: the longest rule decides, the groups of every robot add up, a blank line or a byte order mark means nothing."""
+        every, private = "User-agent: *\n", "Disallow: /private\n"
+        for rules, expected in ((every + "Allow: /\n" + private, "blocked"), ("\ufeff" + every + private, "blocked"),
+                                (every + "\n" + private, "blocked"), (every + "Disallow: /a\n\n" + every + private, "blocked"),
+                                ("User-agent: Other\n" + every + "Disallow: /", "blocked"), (every + "Disallow: /*/y$", "blocked"),
+                                (every + "Disallow: /*.pdf$\nDisallow: /*?", "ok"), (every + private + "Allow: /private/y", "ok"),
+                                (every + "Disallow:", "ok"), ("User-agent: Other\nDisallow: /", "ok")):
+            found, _site = opened({"https://a.example/robots.txt": rules, "https://a.example/private/y": HTML}, "https://a.example/private/y")
+            self.assertEqual(found["https://a.example/private/y"].status, expected, rules)
+
     def test_a_site_whose_robots_txt_cannot_be_read_stays_closed(self):
         for error, times in ((FetchError("réponse HTTP 403", "blocked", 403), 1), (FetchError("réponse HTTP 500", "failed", 500), 3)):
             with mock.patch.object(pages, "PAUSES", (0, 0)):
@@ -80,6 +92,12 @@ class OpenTest(unittest.TestCase):
             paid = HTML.replace("<nav>", '<script type="application/ld+json">{' + mark + "}</script><nav>")
             found, _site = opened({"https://a.example/x": paid}, "https://a.example/x")
             self.assertEqual((found["https://a.example/x"].status, found["https://a.example/x"].text), ("paywall", ""))
+        for mark, expected in (('<meta property="article:content_tier" content="locked">', "paywall"),
+                               ("<meta content='false' itemprop='isAccessibleForFree'/>", "paywall"),
+                               ('<script>{"isAccessibleForFree":"http://schema.org/False"}</script>', "paywall"),
+                               ('<meta property="article:content_tier" content="free"><meta name="x" content="false">', "ok")):
+            found, _site = opened({"https://a.example/x": HTML.replace("<nav>", mark + "<nav>")}, "https://a.example/x")
+            self.assertEqual(found["https://a.example/x"].status, expected, mark)
 
     def test_a_page_changed_after_the_cutoff_proves_nothing(self):
         def page(moment):
@@ -97,6 +115,21 @@ class OpenTest(unittest.TestCase):
         def pdf(url, allowed_hosts):
             return Response(url, 200, "application/pdf", {}, b"%PDF", AT)
         self.assertEqual(pages.open_pages(["https://a.example/r"], CUTOFF, get=pdf)["https://a.example/r"].status, "failed")
+
+    def test_an_odd_page_costs_neither_the_others_nor_hours(self):
+        def odd(url, **_kw):
+            if url.endswith("robots.txt"):
+                raise FetchError("réponse HTTP 404", "not_found", 404)
+            return Response(url, 200, "text/html; charset=undefined", {}, ("<a " * 9_000 + ">" * 5_000 if "slow" in url else HTML).encode(), AT)
+        found = pages.open_pages(["https://a.example/x", "https://b.example/slow"], CUTOFF, get=odd)
+        self.assertEqual([page.status for page in found.values()], ["ok", "failed"])
+        self.assertIn("illisible", found["https://b.example/slow"].note)
+
+    def test_a_note_that_reads_as_an_advice_is_not_kept(self):
+        """The page log refuses it, and every fact of the research with it."""
+        moved = FetchError("URL refusée (HTTPS simple obligatoire) : http://a.example/5-stocks-to-buy-now", "blocked")
+        found, _site = opened({"https://a.example/x": moved}, "https://a.example/x")
+        self.assertEqual((found["https://a.example/x"].status, find_advice(found["https://a.example/x"].note)), ("blocked", None))
 
     def test_a_failure_is_said_and_the_other_pages_are_read(self):
         found, _site = opened({"https://a.example/x": FetchError("réponse HTTP 403", "blocked", 403), "https://b.example/y": HTML},
