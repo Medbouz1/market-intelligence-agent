@@ -81,6 +81,50 @@ class FiguresTest(unittest.TestCase):
         self.ok("Le taux à 2 ans monte, le 10 ans aussi ; le G20 se réunit.")
         self.ok("L'indice Russell 2000 et le Nikkei 225 reculent.")
 
+    def test_a_quarter_is_a_label_in_every_spelling(self):
+        self.ok("Hausse au T3, soit le 3e trimestre ; le 1er trimestre fiscal et le 2e semestre suivent.")
+        self.ok("Les coûts montent aux 2e et 3e trimestres ; le FQ2 est attendu en mars.")
+        self.refused("La société est au 3e rang.", "terme")
+        self.refused("Hausse au 5e trimestre.", "terme")
+
+    def test_a_fiscal_year_in_two_digits_gives_its_year(self):
+        out = grounds()
+        g.add_text(out, "More than 80% of FY27 volume is contracted, and about half of FY 2028.")
+        self.assertEqual(g.text_problems("80 % des volumes de l'exercice 2027, la moitié de 2028.", out), [])
+        self.assertTrue(g.text_problems("80 % des volumes de l'exercice 2029.", out))
+
+    def proved(self, text, extract):
+        out = g.new_grounds(CFG)
+        g.add_text(out, extract)
+        return g.text_problems(text, out)
+
+    def test_an_amount_glued_to_its_unit_is_a_figure(self):
+        for text, extract in (("Un relèvement de 25 pb, à 4,25 %.", "raised the rate by 25bps to 4.25%"),
+                              ("Un investissement de 24 milliards de dollars.", "capex is about $24B"),
+                              ("63,61 milliards, contre 62,16 milliards attendus.", "Revenue $63.61B vs $62.16B est"),
+                              ("Un achat de 3,5 milliards d'euros.", "a €3.5bn deal"),
+                              ("Un rachat de 500 millions de dollars.", "a $500M buyback"),
+                              ("Un relèvement de 25pb.", "a rise of 25 basis points"),
+                              ("Environ €34.9b dans l'énergie.", "generates about €34.9b in Energy Management"),
+                              ("3M recule.", "3M shares fell")):
+            self.assertEqual(self.proved(text, extract), [], text)
+        self.assertTrue(self.proved("Un investissement de 24 millions de dollars.", "capex is about $24B"))
+        self.assertTrue(self.proved("Un investissement de 25 milliards de dollars.", "capex is about $24B"))
+
+    def test_an_english_trillion_is_a_thousand_french_milliards(self):
+        self.assertEqual(self.proved("Près de 1 800 milliards de dollars.", "may rise to $1.8 trillion"), [])
+        self.assertEqual(self.proved("Près de 10 000 milliards d'euros.", "hold around €10T in deposits"), [])
+        self.assertTrue(self.proved("Près de 1,8 milliard de dollars.", "may rise to $1.8 trillion"))
+
+    def test_two_days_joined_before_one_month_are_two_dates(self):
+        for text, extract in (("Réunion des 8 et 9 décembre.", "the Federal Reserve's Dec. 8-9 meeting"),
+                              ("Sondage mené du 7 au 9 décembre 2026.", "economists polled December 7-9, 2026"),
+                              ("Sondage mené du 7 au 9 décembre.", "polled by Reuters from Dec. 7 to 9"),
+                              ("Résultats attendus le 30 mars 2027.", "Next earnings: tentatively Mar 30, 2027.")):
+            self.assertEqual(self.proved(text, extract), [], text)
+        self.assertTrue(self.proved("Réunion des 8 et 10 décembre.", "the Federal Reserve's Dec. 8-9 meeting"))
+        self.assertTrue(self.proved("Une hausse de 9 %.", "the Federal Reserve's Dec. 8-9 meeting"))
+
     def test_a_duration_is_not_a_maturity(self):
         self.refused("Au plus bas depuis 10 ans.")
         self.refused("Le taux à 7 ans monte.")
