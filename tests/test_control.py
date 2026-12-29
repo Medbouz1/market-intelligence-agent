@@ -172,6 +172,19 @@ class JobTests(Base):
         self.assertEqual(command[command.index("--tools") + 1:], ["Read,Glob,Grep", "--allowedTools", "Read", "Glob", "Grep"])
         self.assertTrue(prompt.rstrip().endswith("Quel régime ?"))
 
+    def test_a_question_goes_to_the_connected_model_without_claude(self):
+        (control.folder(self.root) / "ai.json").write_text('{"provider": "gemini", "model": "m"}', encoding="utf-8")
+        task = control.request(self.root, "ask", {"question": "Quel régime ?", "confirmed": True}, FRIDAY)
+        calls = []
+
+        def run(command, root, out, stdin=None, timeout=None):
+            calls.append((command, stdin))
+            Path(out).write_text("Régime neutre.", encoding="utf-8")
+            return 0
+        done = control.carry_out(self.root, task, CONF, lambda: FRIDAY, run, lambda name: None)
+        self.assertEqual((done["state"], done["answer"], calls[0][1]), ("done", "Régime neutre.", "Quel régime ?"))
+        self.assertEqual(calls[0][0][-2:], ["-m", "market_intelligence.ai.ask"])
+
 
 class CatalogueTests(unittest.TestCase):
     def test_suggestions_are_shares_the_exact_ticker_first_with_their_last_rating(self):
@@ -308,6 +321,13 @@ class ServiceTests(Base):
         code, status = self.call("GET", "/v1/status")
         self.assertEqual((code, status["interface"], status["claude_code"], status["newsletter"]["next_edition"]),
                          (200, "mi-control-1", False, "2030-01-14T07:50+01:00"))
+        self.assertEqual(status["ai"], {"provider": "session", "model": "claude", "usable": False, "reason": "Claude Code introuvable"})
+        (control.folder(self.root) / "ai.json").write_text(json.dumps({"provider": "gemini", "model": "m", "table": {
+            "adapter": "replay", "enabled": True, "api_key_env": "CLE_ABSENTE"}}), encoding="utf-8")
+        ai = self.call("GET", "/v1/status")[1]["ai"]
+        self.assertEqual((ai["provider"], ai["model"], ai["usable"]), ("gemini", "m", False))
+        self.assertIn("CLE_ABSENTE", ai["reason"])
+        (control.folder(self.root) / "ai.json").unlink()
         self.assertEqual([s["symbol"] for s in self.call("GET", "/v1/instruments?q=air")[1]["results"]],
                          ["AIR", "AIR.PA"])
         self.assertEqual(self.call("GET", "/v1/instruments/NOPE")[0], 404)

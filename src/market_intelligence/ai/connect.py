@@ -87,6 +87,15 @@ def environment():
     return _account_variables() | dict(os.environ)
 
 
+def state(root, claude):
+    """Which AI answers now and whether it can, for the local service. ``claude``: Claude Code is on this computer."""
+    choice = chosen(root)
+    if choice is None:
+        return {"provider": "session", "model": "claude", "usable": claude, "reason": None if claude else "Claude Code introuvable"}
+    reason = adapters.unusable_reason(choice["provider"], choice["table"], environment())
+    return {"provider": choice["provider"], "model": choice["model"], "usable": reason is None, "reason": reason}
+
+
 # --- limits and prices -------------------------------------------------------------------------------------------
 
 def _prices(entry):

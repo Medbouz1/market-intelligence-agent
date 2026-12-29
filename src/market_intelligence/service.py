@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import control
+from .ai import connect
 from .config import load_config
 from .equity import catalogue, ledger
 from .equity.run import folders_of
@@ -51,11 +52,12 @@ class Api:
         now, found = self.now(), control.jobs(self.root)
         on, why = control.newsletter_on(self.root, now.date())
         upcoming = control.next_edition(self.root, now, time.fromisoformat(self.conf["newsletter_time"]))
+        claude = bool(self.which(self.conf["claude"]))
         return {"interface": control.VERSION, "written_at": now.isoformat(timespec="seconds"), "research_only": True,
                 "settings": control.settings(self.root),
                 "newsletter": {"automatic_today": on, "reason": why,
                                "next_edition": upcoming.isoformat(timespec="minutes") if upcoming else None},
-                "claude_code": bool(self.which(self.conf["claude"])), "waits": control.waits(self.root, now),
+                "claude_code": claude, "ai": connect.state(self.root, claude), "waits": control.waits(self.root, now),
                 "running": [j for j in found if j["state"] == "running"],
                 "queued": [j for j in found if j["state"] == "requested"],
                 "today": {kind: control.used(found, kind, now.date()) for kind in ("era", "ask")}}

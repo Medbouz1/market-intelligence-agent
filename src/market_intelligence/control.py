@@ -249,11 +249,16 @@ def _era(root, task, conf, run, which, log):
 
 
 def _ask(root, task, conf, run, which, log):
-    answer = log.with_suffix(".answer.md")
-    prompt = (DEPLOY / "claude_ask.md").read_text(encoding="utf-8").replace("{question}", task["question"])
-    code = run(_claude(conf, "ask", which), root, answer, prompt, conf["ask_timeout_minutes"] * 60)
+    from .ai.connect import chosen
+    answer, who = log.with_suffix(".answer.md"), "la session Claude"
+    if chosen(root):
+        who, command, prompt = "le modèle branché", [_python(), "-B", "-m", "market_intelligence.ai.ask"], task["question"]
+    else:
+        command = _claude(conf, "ask", which)
+        prompt = (DEPLOY / "claude_ask.md").read_text(encoding="utf-8").replace("{question}", task["question"])
+    code = run(command, root, answer, prompt, conf["ask_timeout_minutes"] * 60)
     text = answer.read_text(encoding="utf-8").strip()[:20000] if answer.is_file() else ""
-    return code, "réponse écrite" if code == 0 else "la session Claude a échoué (code " + str(code) + ")", {
+    return code, "réponse écrite" if code == 0 else who + " a échoué (code " + str(code) + ")" + (" : " + text[-300:] if text else ""), {
         "answer": text if code == 0 else None}
 
 
