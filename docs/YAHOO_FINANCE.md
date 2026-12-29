@@ -21,7 +21,7 @@ Installation : `python -m pip install -e ".[market]"`. Sans yfinance, le collect
 
 | Étape | Contenu |
 |---|---|
-| Instruments | 28 instruments configurés, une observation chacun (27 le 2 décembre 2026, sans le CSI 300) : indices, VIX, HYG et LQD (dernière clôture), changes, DXY et bitcoin (barres de 5 minutes), matières premières et futures sur indices (contrat exact, barres de 5 minutes). UST, Bund, Gilt, JGB : sources officielles seulement. |
+| Instruments | 32 instruments configurés, une observation chacun (31 le 29 décembre 2026, sans le CSI 300) : indices, VIX, MOVE, HYG et LQD (dernière clôture), changes, DXY et bitcoin (barres de 5 minutes), matières premières et futures sur indices (contrat exact, barres de 5 minutes). UST, Bund, Gilt, JGB : sources officielles seulement. |
 | Séries | 2 ans de séances pour ces instruments, 11 secteurs américains, 19 secteurs européens, 16 fonds de style ou de référence, `^STOXX`, `^VIX3M`, `^SKEW`. |
 | Panneaux | Clôtures et volumes (400 jours) des membres du S&P 500, du Nasdaq 100, du CAC 40 et de l'Euro Stoxx 50. |
 | Agenda | 95 indicateurs économiques (7 zones) avec leurs valeurs ; résultats des grandes capitalisations cotées aux États-Unis, 5 prochaines séances. |
@@ -31,7 +31,7 @@ Installation : `python -m pip install -e ".[market]"`. Sans yfinance, le collect
 ## 2. Règles point-in-time
 
 - Une séance compte quand sa clôture (fuseau de la place, `zoneinfo`), **retard de diffusion de Yahoo compris**, précède l'heure d'arrêt. La barre d'une séance ouverte n'est jamais une clôture. À 8 h à Paris : Tokyo et Séoul du jour en hiver, pas en été ; Hong Kong et Shanghai du jour jamais.
-- Une barre de 5 minutes compte si elle est terminée **et publique** à l'arrêt : avec 10 minutes de retard (futures), l'édition de 8 h montre le cours de 7 h 50. Une exécution plus tardive donne la même valeur.
+- Une barre de 5 minutes compte si elle est terminée **et publique** à l'arrêt : avec 10 minutes de retard (futures), l'édition de 8 h montre le cours de 7 h 50. Une exécution plus tardive donne la même valeur. Sans échange depuis la dernière clôture (contrat peu traité comme le gaz TTF, jour férié), c'est cette clôture qui est montrée.
 - Demi-séances : comptées à partir de l'heure de clôture habituelle (plus tard que la vraie, jamais avant). Aucun jour férié n'est supposé : les dates sont celles des données.
 - Chaque observation porte `published_at` (clôture ou fin de barre + retard, précision `exact`) ; son document aussi.
 - Agenda : la valeur réalisée **et** la révision de la précédente sont retirées, avant archivage, si la publication est postérieure à l'arrêt ou datée du jour sans heure (Yahoo écrit 0 h UTC pour « heure inconnue »).
@@ -40,7 +40,7 @@ Installation : `python -m pip install -e ".[market]"`. Sans yfinance, le collect
 ## 3. Conventions constatées sur les données (2 décembre 2026)
 
 - **Change.** La « clôture » quotidienne de Yahoo pour une paire est le cours du *début* de journée (elle peut sortir de l'intervalle haut-bas). Les journées sont donc recalculées depuis les barres horaires, fin de journée à 17 h New York ; le document le dit et cite celui des barres horaires.
-- **Futures.** La série continue (`CL=F`) mélange les échéances : elle n'est jamais utilisée. Le contrat exact a son propre historique ; sa clôture quotidienne est le règlement. Métaux, gaz, futures sur indices : contrat suivi par Yahoo (`underlyingSymbol`). Brent et WTI (`roll`) : échéance la plus proche non échue, changée 2 jours ouvrés avant son expiration, lue sur Yahoo ; si une échéance plus proche est illisible (premier contrat trouvé à plus de 36 jours), rien n'est collecté plutôt que le mois suivant. **Brent = contrat NYMEX BZ (« Last Day Financial »), pas celui de l'ICE** ; `contract.name` et le nom de la série le disent.
+- **Futures.** La série continue (`CL=F`) mélange les échéances : elle n'est jamais utilisée. Le contrat exact a son propre historique ; sa clôture quotidienne est le règlement. Métaux, gaz, blé, futures sur indices : contrat suivi par Yahoo (`underlyingSymbol`). Le lundi matin, Yahoo ne le nomme pas (« GC.CMX ») : le plus échangé des six prochains mois est pris, et le document des contrats le dit. Brent et WTI (`roll`) : échéance la plus proche non échue, changée 2 jours ouvrés avant son expiration, lue sur Yahoo ; si une échéance plus proche est illisible (premier contrat trouvé à plus de 36 jours), rien n'est collecté plutôt que le mois suivant. **Brent = contrat NYMEX BZ (« Last Day Financial »), pas celui de l'ICE** ; `contract.name` et le nom de la série le disent.
 - **Volumes.** Yahoo recopie le volume de la veille sur la dernière séance d'un future : écarté.
 - **Prix.** Nombres en simple précision : arrondis une fois, à l'archivage, à 7 chiffres significatifs et 4 décimales au plus. Ajustés des divisions, pas des dividendes ; la colonne `adj_close` les réinvestit.
 - **Euro Stoxx 50.** Yahoo suit le calendrier suisse : des séances manquent (24 et 31 décembre, Ascension…). Elles sont signalées par comparaison avec le CAC 40 (`peer`).
@@ -58,7 +58,7 @@ Clés ajoutées : observation `reference` (clôture précédente du même titre 
 
 | Contrôle | Effet |
 |---|---|
-| Nom court ou long, devise, fuseau inattendus (symbole réattribué) | titre rejeté. Le nom attendu de `^MOVE` est celui, erroné, que Yahoo lui donne : s'il change sans contenir « MOVE », la valeur est écartée |
+| Nom court ou long, devise, fuseau inattendus (symbole réattribué) | titre rejeté. Devise que Yahoo ne donne pas (Euro Stoxx 50 autour d'un jour férié) : gardée si le nom et le fuseau sont justes, avec une note. Le nom attendu de `^MOVE` est celui, erroné, que Yahoo lui donne : s'il change sans contenir « MOVE », la valeur est écartée |
 | Niveau hors de l'intervalle plausible (`range`), clôtures hors de l'intervalle du jour (plus de 10 %) | titre rejeté |
 | Prix nul ou absent, date en double | ligne écartée, note |
 | Variation quotidienne au-delà de `max_move` | gardée, signalée, recoupée avec `cross` |

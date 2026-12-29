@@ -26,6 +26,8 @@ Ce journal suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1
 
 ### Corrigé
 
+- **Lundi matin** : or, argent, cuivre, gaz et futures sur indices manquaient (7, 14, 21 et 28 décembre), car Yahoo n'y nomme pas le contrat ; le plus échangé est pris.
+- **Lendemain de jour férié** : les contrats à terme montraient une variation presque nulle, celle depuis leur propre clôture ; ils montrent cette clôture et sa variation. L'Euro Stoxx 50 manquait, faute de devise chez Yahoo.
 - Les anticipations échues les plus anciennes n'étaient plus proposées à la recherche : les trois plus anciennes y sont toujours.
 - Contrôle des chiffres : « $24B », « 25bps », « $1.8 trillion », « Dec. 8-9 », « 2e trimestre » et « FY27 » n'étaient pas lus dans les extraits. Des faits prouvés étaient refusés, dont des hausses de taux de 25 pb.
 - Une réponse d'API d'une forme inattendue arrêtait l'étude ; elle compte maintenant comme un appel raté, à son coût estimé. Une panne de l'IA laisse à l'étude ses chiffres et sa note.

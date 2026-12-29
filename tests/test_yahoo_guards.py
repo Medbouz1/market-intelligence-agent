@@ -141,7 +141,7 @@ class TestIdentity(unittest.TestCase):
 
     def test_currency_and_time_zone(self):
         self.assertIn("devise", self.check(currency="EUR"))
-        self.assertIn("devise", self.check(currency=None))
+        self.assertIsNone(self.check(currency=None))
         self.assertIn("fuseau", self.check(tz="Europe/Paris"))
 
 
