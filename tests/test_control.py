@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -12,6 +13,7 @@ from datetime import date, datetime, time, timedelta
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from market_intelligence import control, service
 from market_intelligence import run as newsletter
@@ -156,6 +158,14 @@ class JobTests(Base):
         code = control.step([sys.executable, "-c", "import os; print(os.environ['MI_EQUITY_DELIVER_DIR'], "
                              "os.environ['PATH'] != 'ignored')"], self.root, out)
         self.assertEqual((code, out.read_text(encoding="utf-8").strip()), (0, "G:/Drive/ERA True"))
+
+    def test_claude_is_never_given_a_key_that_it_would_spend_instead_of_the_subscription(self):
+        shown = "import os; print(os.environ.get('ANTHROPIC_API_KEY'), os.environ.get('ANTHROPIC_AUTH_TOKEN'))"
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "k", "ANTHROPIC_AUTH_TOKEN": "t"}):
+            control.step([sys.executable, "-c", shown], self.root, self.root / "model.txt")
+            control.step([sys.executable, "-c", shown, "-p"], self.root, self.root / "claude.txt")
+        self.assertEqual([(self.root / name).read_text(encoding="utf-8").strip() for name in ("model.txt", "claude.txt")],
+                         ["k t", "None None"])
 
     def test_local_settings_typed_wrong_are_named(self):
         (control.folder(self.root) / "local.json").write_text('{"env": {"MI_DELIVER_DIR": "G:\\Drive"}}', encoding="utf-8")

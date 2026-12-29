@@ -114,10 +114,15 @@ class ConnectTest(TempCase):
         self.assertEqual((code, saved, self.server.asked), (1, None, []))
         self.assertIn("GEMINI_API_KEY", said)
 
+    def test_the_key_of_anthropic_is_not_the_one_that_claude_code_spends(self):
+        code, said, _ = self.connect("anthropic:claude-x", env={"ANTHROPIC_API_KEY": "k" * 9})
+        self.assertEqual((code, self.server.asked), (1, []))
+        self.assertIn("MIA_ANTHROPIC_API_KEY", said)
+
     def test_a_refused_key_or_model_keeps_the_former_choice(self):
         self.connect("gemini:gemini-x")
         for error, words in ((AuthError("401 invalid"), "clé refusée"), (InvalidRequest("404 : no such model"), "404")):
-            code, said, saved = self.connect("anthropic:claude-x", server=Server(error=error), env={"ANTHROPIC_API_KEY": "k" * 9})
+            code, said, saved = self.connect("anthropic:claude-x", server=Server(error=error), env={"MIA_ANTHROPIC_API_KEY": "k" * 9})
             self.assertEqual((code, saved["provider"], len(self.server.asked)), (1, "gemini", 1))
             self.assertIn(words, said)
 
@@ -182,7 +187,7 @@ class ConnectTest(TempCase):
         self.assertIn("--prix", said)
 
     def test_the_options_win_over_what_is_known_of_the_model(self):
-        self.connect("anthropic:claude-opus-5-5", "--prix", "1", "2", "--sortie", "30000", env={"ANTHROPIC_API_KEY": "k" * 9})
+        self.connect("anthropic:claude-opus-5-5", "--prix", "1", "2", "--sortie", "30000", env={"MIA_ANTHROPIC_API_KEY": "k" * 9})
         table = connect.with_choice(config(), self.dir, backup=True)["ai"]["providers"]["anthropic"]
         caps = providers.capabilities_of("anthropic", table, "claude-opus-5-5")
         self.assertEqual((caps.prices_usd_per_mtok.input, caps.max_output_tokens), (1.0, 30_000))
