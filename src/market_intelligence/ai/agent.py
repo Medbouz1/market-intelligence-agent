@@ -21,6 +21,8 @@ from .researchview import lead_view
 from .taskdefs import dossier_part, load_task
 
 TURNS = 2
+UNUSED = ("mesures", "niveaux_reserves")                      # parts of the dossier that serve the writing alone
+TITLES = ("pistes", "communiques_officiels", "sites_fermes")  # of no use once the pages are open
 OFFICIAL_CUT = 3                      # a release of results or minutes are read three times further than an article
 
 
@@ -37,13 +39,25 @@ def _declared(lead, page, number):
             "read_mode": "verbatim", "lang": lead["lang"] or "en"}
 
 
-class Desk:
-    """The research of one dossier. ``search``: {words: rows} for a list of words, or None; ``get``: reading of a page."""
+def _offered(lead):
+    """A title without its address, which the model never writes."""
+    return {key: value for key, value in lead.items() if key != "url"}
 
-    def __init__(self, engine, cfg, *, dossier, text, sources, cutoff, oldest, search=None, get=fetch):
+
+def _shown(view, without):
+    """The dossier of a call, sent again each time: without the parts the call has no use for, nor any layout."""
+    kept = {key: list(map(_offered, value)) if key in ("pistes", "communiques_officiels") else value
+            for key, value in view.items() if key not in without}
+    return dossier_part(json.dumps(kept, ensure_ascii=False, separators=(",", ":")), cache=True)
+
+
+class Desk:
+    """The research of one dossier, shown as ``view``. ``search``: {words: rows} for a list of words, or None; ``get``: reading of a page."""
+
+    def __init__(self, engine, cfg, *, dossier, view, sources, cutoff, oldest, search=None, get=fetch):
         self.engine, self.cfg, self.dossier, self.sources = engine, cfg, dossier, sources
         self.cutoff, self.oldest, self.search, self.get = cutoff, oldest, search, get
-        self.context = dossier_part(text, cache=True)
+        self.to_choose, self.to_read = _shown(view, UNUSED), _shown(view, UNUSED + TITLES)
         self.founds, self.log, self.read, self.closed, self.documents = [], [], [], [], 0
 
     def research(self, titles, official=()):
@@ -51,7 +65,7 @@ class Desk:
         known, new, left = list(titles), [], rs.settings(self.cfg)["page_budget"]
         for turn in range(TURNS - 1, -1, -1):
             leads = {lead["id"]: lead for lead in [*official, *known]}
-            plan = self._plan({"tours_restants": turn, "pages_restantes": left, "nouvelles_pistes": [lead_view(lead) for lead in new],
+            plan = self._plan({"tours_restants": turn, "pages_restantes": left, "nouvelles_pistes": [_offered(lead_view(lead)) for lead in new],
                                "pages_lues": self.read, "pages_fermees": self.closed, "faits_trouves": self._told()}, leads)
             chosen = [ref for ref in dict.fromkeys(plan["pages"]) if ref in leads and ref not in self.read + self.closed][:left]
             left -= len(chosen)
@@ -65,7 +79,7 @@ class Desk:
     def _plan(self, state, leads):
         """What to open and to search. Without a readable answer: the order of the code at first, nothing more afterwards."""
         part = dossier_part(json.dumps(compact(state), ensure_ascii=False, indent=1), part_id="ETAT")
-        outcome = self.engine.run(load_task("plan_research").build([self.context, part]))
+        outcome = self.engine.run(load_task("plan_research").build([self.to_choose, part]))
         return outcome.result.output if outcome.result else {"pages": [] if self.log else list(leads), "searches": []}
 
     def _told(self):
@@ -101,7 +115,7 @@ class Desk:
             return rs.read_answer(result.output | {"documents": documents, "log": []}, dossier=self.dossier, sources=self.sources,
                                   cutoff=self.cutoff, now=self.engine.clock(), cfg=self.cfg, extraction=mark, texts=texts)
         check = rs.ResearchCheck(read)
-        self.engine.run(load_task("read_pages").build([self.context] + [docs.part(document) for document in group]), check)
+        self.engine.run(load_task("read_pages").build([self.to_read] + [docs.part(document) for document in group]), check)
         if check.best is not None:
             self.founds.append(self._new(check.best))
 

@@ -8,6 +8,7 @@ everything returns cleanly with the reason « ai_disabled ».
 from __future__ import annotations
 
 import copy
+import json
 
 from ..collect.fetch import fetch
 from ..engine import SCHEMA_VERSIONS, at_least, parse_time
@@ -105,7 +106,7 @@ def _agent(snapshot, bundle, report, store, engine, cfg, leads, search, get):
     """([``Research``], page log) of a model without browser."""
     dossier, text = research_view(snapshot, bundle, report, cfg, leads)
     cutoff = parse_time(snapshot["edition"]["asof"])
-    desk = agent.Desk(engine, cfg, dossier=dossier, text=text, cutoff=cutoff, oldest=oldest_title(cutoff), search=search, get=get,
+    desk = agent.Desk(engine, cfg, dossier=dossier, view=json.loads(text), cutoff=cutoff, oldest=oldest_title(cutoff), search=search, get=get,
                       sources={item["id"]: item for item in snapshot.get("sources") or []})
     return desk.research((leads or {}).get("titles") or [], official_leads(dossier, bundle))
 

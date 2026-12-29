@@ -1,6 +1,7 @@
 """Pages opened by the code: robots.txt, paid articles, text of the article, changes after the cutoff."""
 import unittest
 from datetime import datetime, timedelta, timezone
+from unittest import mock
 
 from market_intelligence.ai import pages
 from market_intelligence.collect.fetch import FetchError, Response
@@ -13,7 +14,7 @@ HTML = ("<html><nav>Menu</nav><article><h2>Other story</h2></article><article><h
 
 
 class Site:
-    """Fictitious web: {url: text, or the error to raise}; the addresses asked are kept in order."""
+    """Fictitious web: {url: text, the error to raise, or a list of them, one per request}; the addresses asked are kept in order."""
 
     def __init__(self, answers, at=AT):
         self.answers, self.asked, self.at = answers, [], at
@@ -21,6 +22,8 @@ class Site:
     def __call__(self, url, **_kw):
         self.asked.append(url)
         answer = self.answers.get(url, FetchError("réponse HTTP 404", "not_found", 404))
+        if isinstance(answer, list):
+            answer = answer.pop(0)
         if isinstance(answer, Exception):
             raise answer
         return Response(url, 200, "text/html; charset=utf-8", {}, answer.encode("utf-8"), self.at)
@@ -57,13 +60,20 @@ class OpenTest(unittest.TestCase):
         self.assertEqual(site.asked, ["https://a.example/robots.txt", "https://a.example/x"])
 
     def test_a_site_whose_robots_txt_cannot_be_read_stays_closed(self):
-        for error in (FetchError("réponse HTTP 403", "blocked", 403), FetchError("réponse HTTP 500", "failed", 500)):
-            found, site = opened({"https://a.example/robots.txt": error, "https://a.example/x": HTML}, "https://a.example/x")
+        for error, times in ((FetchError("réponse HTTP 403", "blocked", 403), 1), (FetchError("réponse HTTP 500", "failed", 500), 3)):
+            with mock.patch.object(pages, "PAUSES", (0, 0)):
+                found, site = opened({"https://a.example/robots.txt": error, "https://a.example/x": HTML}, "https://a.example/x")
             self.assertEqual(found["https://a.example/x"].status, "blocked")
-            self.assertEqual(site.asked, ["https://a.example/robots.txt"])
+            self.assertEqual(site.asked, ["https://a.example/robots.txt"] * times)
         empty = FetchError("réponse vide", http_status=200)
         found, _site = opened({"https://a.example/robots.txt": empty, "https://a.example/x": HTML}, "https://a.example/x")
         self.assertEqual(found["https://a.example/x"].status, "ok", "an empty file forbids nothing")
+
+    def test_a_passing_failure_of_robots_txt_does_not_close_the_site(self):
+        answers = [FetchError("réponse HTTP 500", "failed", 500), "User-agent: *\nDisallow: /private\n"]
+        with mock.patch.object(pages, "PAUSES", (0, 0)):
+            found, _site = opened({"https://a.example/robots.txt": answers, "https://a.example/x": HTML}, "https://a.example/x")
+        self.assertEqual(found["https://a.example/x"].status, "ok")
 
     def test_a_paid_article_stays_closed(self):
         for mark in ('"isAccessibleForFree": false', '"isAccessibleForFree":"False"'):

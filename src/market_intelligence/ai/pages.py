@@ -6,6 +6,7 @@ no bypass. A page changed after the cutoff proves nothing about the hour of the 
 from __future__ import annotations
 
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -17,6 +18,7 @@ from ..engine import parse_time
 from .documents import plain_text
 
 WORKERS = 6
+PAUSES = (2, 6)                         # seconds before robots.txt is asked again when the server fails
 MIN_TEXT = 400                          # characters: below, only a teaser was served
 _PAID = re.compile(r'"isAccessibleForFree"\s*:\s*"?false', re.I)
 _CHANGED = re.compile(r'"dateModified"\s*:\s*"([^"]+)"')
@@ -43,13 +45,17 @@ def rules(url, get):
     """robots.txt of the site of ``url``; without one, everything is open. ``FetchError`` when it cannot be read.
 
     shortcut: the parser of the standard library ignores the « * » inside a path, to revisit if a site relies on them."""
-    out = RobotFileParser()
-    try:
-        lines = get(urljoin(url, "/robots.txt"), allowed_hosts=hosts_of(url)).body.decode("utf-8", "replace").splitlines()
-    except FetchError as exc:
-        if exc.status != "not_found" and exc.http_status != 200:              # 200: an empty file
-            raise FetchError("robots.txt illisible (" + str(exc) + ")", "blocked") from exc
-        lines = []
+    out, lines = RobotFileParser(), []
+    for pause in (*PAUSES, None):
+        try:
+            lines = get(urljoin(url, "/robots.txt"), allowed_hosts=hosts_of(url)).body.decode("utf-8", "replace").splitlines()
+        except FetchError as exc:
+            if exc.status != "not_found" and exc.http_status != 200:          # 200: an empty file
+                if pause is not None and (exc.http_status or 0) >= 500:
+                    time.sleep(pause)
+                    continue
+                raise FetchError("robots.txt illisible (" + str(exc) + ")", "blocked") from exc
+        break
     out.parse(lines)
     return out
 

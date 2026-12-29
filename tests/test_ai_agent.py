@@ -90,6 +90,16 @@ class AgentTest(AgentCase):
         self.assertEqual([(p["ref"], p["titre"]) for p in second[1]["nouvelles_pistes"]], [("L3", "Oil settles lower on Gulf exports")],
                          "neither the old title, nor the one after the cutoff, nor the copy of a known one")
 
+    def test_each_call_carries_only_what_it_uses(self):
+        """An address the model never writes, or the titles once the pages are open, would be paid for at every call."""
+        self.extract([{"pages": ["L1"], "searches": ["crude oil"]}, {"pages": [], "searches": []}], [NOTHING])
+        choosing, reading = self.model.sent("plan_research")[1], self.model.sent("read_pages")[0]
+        self.assertNotIn("https://", choosing[0] + choosing[1])
+        chosen, read = (json.loads(call[0].partition("\n")[2].rpartition("\n")[0]) for call in (choosing, reading))
+        self.assertEqual(set(chosen) - set(read), {"pistes", "communiques_officiels"})
+        self.assertTrue(read["priorites"] and read["valeurs_en_mouvement"])
+        self.assertFalse({"mesures", "niveaux_reserves"} & set(chosen))
+
     def test_the_page_log_counts_every_page_within_the_budget(self):
         before = self.snapshot["edition"]["collection"]
         result = self.extract([{"pages": ["L2", "L1"], "searches": []}] * 2, [NOTHING], page_budget=1)

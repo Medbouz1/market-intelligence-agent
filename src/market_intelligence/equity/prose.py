@@ -111,7 +111,7 @@ def _by_agent(report, dossier, shown, engine, cfg, search, get):
                 "status": getattr(exc, "status", "failed"), "note": "dépôts de la société non lus : " + str(exc)}]
     titles = leads.of_company(report["name"], report["ticker"], asof, search)
     shown = shown | {"communiques_officiels": list(map(lead_view, official)), "pistes": list(map(lead_view, titles))}
-    desk = agent.Desk(engine, cfg, dossier=dossier, text=json.dumps(shown, ensure_ascii=False, indent=1), sources={}, cutoff=asof,
+    desk = agent.Desk(engine, cfg, dossier=dossier, view=shown, sources={}, cutoff=asof,
                       oldest=asof - leads.QUARTER, search=search, get=get)
     found, opened = desk.research(titles, official)
     return found, log + opened
