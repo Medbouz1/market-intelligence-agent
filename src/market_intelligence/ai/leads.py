@@ -1,7 +1,8 @@
 """Where the research may look: dated titles of the press, and the sites that stay closed. A title proves nothing.
 
 The titles come from the bundle (press feeds, Yahoo) and from a search by name for each stock that moved. A run gathers
-them once and keeps them: resumed after the answer of a session, it gives the same order.
+them once and keeps them: resumed after the answer of a session, it gives the same order. A model without browser adds
+its own searches (``searched``, see ``agent``).
 """
 from __future__ import annotations
 
@@ -40,14 +41,17 @@ def _lead(title, publisher, published_at, url, lang, company):
             "company": company}
 
 
+def _usable(rows, oldest, asof):
+    """Rows of one search that are dated within the window and lead to a page; a failed search is its exception."""
+    return [row for row in (rows if isinstance(rows, list) else ()) if row["title"] and row["published_at"]
+            and str(row["url"] or "").startswith("https://") and oldest <= row["published_at"] <= asof]
+
+
 def _of_companies(snapshot, oldest, asof, search):
     wanted = _companies(snapshot) if search else {}
     found = search(list(wanted)) if wanted else {}
     for name, ticker in wanted.items():
-        rows = found.get(name)
-        kept = [row for row in (rows if isinstance(rows, list) else ())           # a failed search is its exception
-                if row["title"] and row["published_at"] and str(row["url"] or "").startswith("https://")
-                and oldest <= row["published_at"] <= asof and (ticker in row["tickers"] or _named(row, name))]
+        kept = [row for row in _usable(found.get(name), oldest, asof) if ticker in row["tickers"] or _named(row, name)]
         for row in sorted(kept, key=lambda row: (_named(row, name), row["published_at"]), reverse=True)[:PER_COMPANY]:
             yield _lead(row["title"], row["provider"], row["published_at"].isoformat(), row["url"], "en", name)
 
@@ -62,18 +66,34 @@ def _general(bundle, oldest, asof):
             yield _lead(item["title"], item["publisher"], item["published_at"], item["url"], item.get("lang"), None)
 
 
+def _numbered(leads, known=()):
+    """The leads that say something new, numbered after the known ones: the same dispatch relayed elsewhere counts once."""
+    out, seen = [], {mark for lead in known for mark in (lead["url"], plain(lead["title"]))}
+    for lead in leads:
+        marks = {lead["url"], plain(lead["title"])}
+        if not marks & seen:
+            seen |= marks
+            out.append({"id": "L" + str(len(known) + len(out) + 1)} | lead)
+    return out
+
+
+def oldest_title(asof):
+    return asof - timedelta(hours=HOURS + (0 if asof.weekday() else WEEKEND))
+
+
+def searched(words, search, known, oldest, asof):
+    """New leads of free searches, to add to the ``known`` ones."""
+    found = search(words) if words else {}
+    return _numbered((_lead(row["title"], row["provider"], row["published_at"].isoformat(), row["url"], "en", None)
+                      for word in words for row in _usable(found.get(word), oldest, asof)), known)
+
+
 def gather(snapshot, bundle, asof, search):
     """[{"id": "L1", "title", "publisher", "published_at", "url", "lang", "company"}]: the companies first, then the day.
 
     ``search``: {name: rows of ``YahooClient.search``, or the exception of that search} for a list of names, or None."""
-    oldest = asof - timedelta(hours=HOURS + (0 if asof.weekday() else WEEKEND))
-    out, seen = [], set()
-    for lead in list(_of_companies(snapshot, oldest, asof, search)) + list(_general(bundle, oldest, asof))[:MAX_GENERAL]:
-        marks = {lead["url"], plain(lead["title"])}
-        if not marks & seen:                                      # the same dispatch, relayed elsewhere
-            seen |= marks
-            out.append({"id": "L" + str(len(out) + 1)} | lead)
-    return out
+    oldest = oldest_title(asof)
+    return _numbered(list(_of_companies(snapshot, oldest, asof, search)) + list(_general(bundle, oldest, asof))[:MAX_GENERAL])
 
 
 def closed_sites(log):

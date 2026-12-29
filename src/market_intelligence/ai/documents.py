@@ -160,7 +160,8 @@ def select_documents(bundle, store, cutoff, cfg):
     documents = {d["sha256"]: d for d in bundle.get("documents") or []}
     pages = {d.get("url"): d for d in documents.values()}
     for number, headline in enumerate(bundle.get("headlines") or [], 1):
-        offered = None if headline.get("after_cutoff") else _offer(headline, number, documents, pages, store)
+        closed = headline.get("after_cutoff") or headline.get("kind") == "lead"          # a title of the press proves nothing
+        offered = None if closed else _offer(headline, number, documents, pages, store)
         if offered is None:
             continue
         source, text = offered

@@ -115,16 +115,20 @@ def _forecast_questions(dossier):
 
 
 def _headlines(dossier, bundle):
-    """Official headlines with the address of their release."""
+    """(entry, item of the bundle) of each official headline."""
     known = {item.get("title"): item for item in (bundle or {}).get("headlines") or []}
-    out = []
-    for entry in dossier.of("headline"):
-        item = known.get(entry.view["titre"]) or {}
-        out.append(compact(entry.view | {"url": item.get("url"), "publie": item.get("published_at")}))
-    return out
+    return [(entry, known.get(entry.view["titre"]) or {}) for entry in dossier.of("headline")]
 
 
-def _lead_view(lead):
+def official_leads(dossier, bundle):
+    """The official releases of the dossier as leads, under their own reference."""
+    return [{"id": entry.ref, "title": item["title"], "publisher": item.get("publisher") or "", "url": item["url"],
+             "published_at": item["published_at"], "published_precision": item["published_precision"],
+             "lang": item.get("lang"), "company": None, "kind": "official"}
+            for entry, item in _headlines(dossier, bundle) if item.get("url") and item.get("published_at")]
+
+
+def lead_view(lead):
     return compact({"ref": lead["id"], "titre": lead["title"], "editeur": lead["publisher"], "langue": lead["lang"],
                     "publie": lead["published_at"], "url": lead["url"], "societe": lead["company"]})
 
@@ -139,9 +143,10 @@ def research_view(snapshot, bundle, report, cfg, leads=None):
                  + list(_forecast_questions(dossier)) + list(_mover_questions(dossier, titles))
                  + list(_other_questions(dossier)))
     view = dossier.view(levels=True) | {"priorites": questions}
-    headlines = _headlines(dossier, bundle)
+    headlines = [compact(entry.view | {"url": item.get("url"), "publie": item.get("published_at")})
+                 for entry, item in _headlines(dossier, bundle)]
     if headlines:
         view["communiques_officiels"] = headlines
-    view |= {"pistes": [_lead_view(lead) for lead in titles]} if titles else {}
+    view |= {"pistes": [lead_view(lead) for lead in titles]} if titles else {}
     view |= {"sites_fermes": closed} if closed else {}
     return dossier, json.dumps(view, ensure_ascii=False, indent=1)

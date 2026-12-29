@@ -9,17 +9,19 @@ from __future__ import annotations
 
 import copy
 
+from ..collect.fetch import fetch
 from ..engine import SCHEMA_VERSIONS, at_least, parse_time
 from ..fmt import edition_day
 from ..provenance import _refs
 from ..schema_v4 import missing_entries, present, settle_categories
+from . import agent, extraction, research
 from . import documents as docs
-from . import extraction, research
 from .blocks import ORDER as WRITTEN
 from .dossier import build_dossier, edition_words
 from .facts import numbered
 from .finalcheck import drop_refused
-from .researchview import research_view
+from .leads import oldest_title
+from .researchview import official_leads, research_view
 from .router import AI_DISABLED, GROUNDING, INPUT_MISSING, Check
 from .taskdefs import dossier_part, load_task
 from .writing import Writer
@@ -76,7 +78,7 @@ def _extraction_mark(result):
     return {"call_id": result.call_id, "task": result.task, "task_version": result.task_version}
 
 
-# --- research by a session -----------------------------------------------------------------------
+# --- research: by a session that browses, or by a model that chooses what the code opens ---------------
 
 def _research_values(snapshot, cfg):
     conf = research.settings(cfg)
@@ -99,17 +101,26 @@ def _research(snapshot, bundle, report, engine, cfg, leads):
     return check.best, outcome.pending
 
 
-def _apply_log(snapshot, found, cfg):
-    """Pages of the session in the collection log, counted in the research window."""
+def _agent(snapshot, bundle, report, store, engine, cfg, leads, search, get):
+    """([``Research``], page log) of a model without browser."""
+    dossier, text = research_view(snapshot, bundle, report, cfg, leads)
+    cutoff = parse_time(snapshot["edition"]["asof"])
+    desk = agent.Desk(engine, cfg, dossier=dossier, text=text, cutoff=cutoff, oldest=oldest_title(cutoff), search=search, get=get,
+                      sources={item["id"]: item for item in snapshot.get("sources") or []})
+    return desk.research((leads or {}).get("titles") or [], official_leads(dossier, bundle))
+
+
+def _apply_log(snapshot, log, cfg):
+    """Pages of the research in the collection log, counted in the research window."""
     collection = snapshot["edition"].get("collection")
-    if not isinstance(collection, dict) or not found.log:
+    if not isinstance(collection, dict) or not log:
         return
-    collection["log"] = list(collection.get("log") or []) + found.log
+    collection["log"] = list(collection.get("log") or []) + log
     if isinstance(collection.get("pages_opened"), int):
-        collection["pages_opened"] += len(found.log)
+        collection["pages_opened"] += len(log)
     if isinstance(collection.get("budget_pages"), int):
         collection["budget_pages"] += research.settings(cfg)["page_budget"]
-    last = max((entry["at"] for entry in found.log), key=parse_time)
+    last = max((entry["at"] for entry in log), key=parse_time)
     produced = snapshot["edition"].get("produced_at")
     if collection.get("ended_at") and parse_time(last) > parse_time(collection["ended_at"]) \
             and not (produced and parse_time(produced) < parse_time(last)):
@@ -136,14 +147,14 @@ def _apply_reasons(snapshot, found):
 
 
 def _apply_research(snapshot, found, store, cfg):
-    """Archive, sources, consensus, reasons, resolutions and log of the research; its facts and reasons."""
+    """Archive, sources, consensus, reasons and resolutions of the research; its facts and reasons."""
     research.archive(found, store, cfg)
     _add_sources(snapshot, found.sources)
     if found.resolutions:
-        snapshot["resolutions"] = [item | {"extraction": dict(found.mark)} for item in found.resolutions]
+        snapshot["resolutions"] = (snapshot.get("resolutions") or []) + [
+            item | {"extraction": dict(found.mark)} for item in found.resolutions]
     _apply_consensus(snapshot, found)
     _apply_reasons(snapshot, found)
-    _apply_log(snapshot, found, cfg)
     return found.facts + research.mover_facts(found)
 
 
@@ -265,11 +276,12 @@ def _missing_events(snapshot, reason):
     return [] if whole or _listed(snapshot, "events") else [{"block": "events", "reason": reason}]
 
 
-def extract(snapshot, bundle, store, engine, cfg, report=None, leads=None):
+def extract(snapshot, bundle, store, engine, cfg, report=None, leads=None, search=None, get=fetch):
     """Facts and events of the edition: ``{"snapshot", "facts", "missing", "pending"}``.
 
     ``report``: ``engine.data_report`` when it is already known (the research dossier then holds its analytics).
-    ``leads``: {"titles", "closed_sites"}, where the research may look (``ai.leads``)."""
+    ``leads``: {"titles", "closed_sites"}, where the research may look (``ai.leads``). ``search`` and ``get``: search of
+    titles and reading of a page, for a model that cannot browse (``ai.agent``)."""
     out = copy.deepcopy(snapshot)
     if engine is None:
         return {"snapshot": out, "facts": [], "missing": _missing_events(out, AI_DISABLED), "pending": []}
@@ -280,6 +292,12 @@ def extract(snapshot, bundle, store, engine, cfg, report=None, leads=None):
             return _waiting(snapshot, engine, pending, facts=[])
         if found is not None:
             facts += _apply_research(out, found, store, cfg)
+            _apply_log(out, found.log, cfg)
+    elif agent.available(engine):
+        founds, log = _agent(out, bundle, report, store, engine, cfg, leads, search, get)
+        for found in founds:
+            facts += _apply_research(out, found, store, cfg)
+        _apply_log(out, log, cfg)
     extracted, missing, pending = _extract_api(out, bundle, store, engine, cfg)
     if pending:
         return _waiting(snapshot, engine, pending, facts=[])

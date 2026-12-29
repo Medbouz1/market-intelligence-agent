@@ -23,6 +23,7 @@ from .ai import edition as ai_edition
 from .ai import leads
 from .ai.engine import build_engine
 from .collect.bundle import load_bundle, save_bundle, validate_bundle
+from .collect.fetch import fetch
 from .collect.run import collect
 from .collect.store import RawStore
 from .config import load_config
@@ -90,8 +91,8 @@ def extra_collectors(cfg):
     return (collect_yahoo,)
 
 
-def title_search(cfg):
-    """Search of press titles by company name: {name: rows, or the error of that search}. None without Yahoo."""
+def title_search(cfg, count=SEARCH_COUNT):
+    """Search of press titles by company name or subject: {words: rows, or the error of that search}. None without Yahoo."""
     if not cfg.get("yahoo", {}).get("enabled"):
         return None
     from .yahoo.client import YahooClient, YahooError
@@ -101,7 +102,7 @@ def title_search(cfg):
             client = YahooClient(cfg["yahoo"] | {"budget_s": SEARCH_BUDGET_S})
         except YahooError:                                 # no library: the collection has already said so
             return {}
-        return dict(zip(names, client.map(lambda name: client.search(name, SEARCH_COUNT), names)))
+        return dict(zip(names, client.map(lambda name: client.search(name, count), names)))
     return search
 
 
@@ -260,7 +261,8 @@ class Edition:
             found = self.leads(snapshot, bundle)
         problem = None
         try:
-            result = ai_edition.extract(snapshot, bundle, self.store, engine, self.cfg, report=report, leads=found)
+            result = ai_edition.extract(snapshot, bundle, self.store, engine, self.cfg, report=report, leads=found,
+                                        search=title_search(self.cfg), get=self.fetcher or fetch)
             if engine is not None and not result.get("pending"):
                 validate(result["snapshot"], self.cfg, stage="data")
         except Exception as exc:       # whatever the answer of the model broke, the collected data go on without it

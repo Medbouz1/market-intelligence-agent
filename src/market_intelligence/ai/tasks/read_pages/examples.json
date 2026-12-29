@@ -1,0 +1,21 @@
+[
+  {
+    "input": "Dossier : {\"priorites\": [\"Quelle raison publiée pour Société A (fictive), +8,4 % (MV1) ?\"]}\nDocument D1 : « Société A lifts full-year outlook. Société A raises its full-year revenue guidance after a strong third quarter, the company said on Monday. »",
+    "output": {
+      "facts": [
+        {
+          "text": "Société A (fictive) relève sa prévision annuelle de chiffre d'affaires après un troisième trimestre solide.",
+          "kind": "fact", "category": "statement", "attribution": "Société A", "theme": "Entreprises", "section": "États-Unis",
+          "zone": "États-Unis", "sector": "", "company": "Société A (fictive)", "figures": [],
+          "evidence": [{"document": "D1", "extract": "Société A raises its full-year revenue guidance after a strong third quarter"}]
+        }
+      ],
+      "consensus": [],
+      "movers": [
+        {"mover": "MV1", "reason": "relève sa prévision annuelle de chiffre d'affaires", "document": "D1",
+         "extract": "Société A raises its full-year revenue guidance after a strong third quarter"}
+      ],
+      "resolutions": []
+    }
+  }
+]

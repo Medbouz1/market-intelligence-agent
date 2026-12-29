@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pages", "searches"],
+  "properties": {
+    "pages": {"type": "array", "maxItems": 60, "items": {"type": "string", "pattern": "^(L|HL)[0-9]{1,3}$"}},
+    "searches": {"type": "array", "maxItems": 8, "items": {"type": "string", "minLength": 2, "maxLength": 40}}
+  }
+}

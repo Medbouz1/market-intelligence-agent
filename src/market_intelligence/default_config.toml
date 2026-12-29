@@ -1793,6 +1793,16 @@ candidates = ["session:claude"]
 critical = true
 allow_unevaluated = true
 
+# La même recherche par un modèle sans navigateur : il choisit les pistes et les mots à chercher, le code ouvre les pages
+# et prouve chaque extrait mot pour mot (ai/agent.py). Sert quand research_press n'a pas de session.
+[ai.routes.plan_research]
+candidates = ["anthropic:claude-sonnet-5-5"]
+allow_unevaluated = true
+
+[ai.routes.read_pages]
+candidates = ["anthropic:claude-sonnet-5-5"]
+allow_unevaluated = true
+
 [ai.routes.extract_facts]
 candidates = ["anthropic:claude-haiku-5-5", "anthropic:claude-sonnet-5-5"]
 min_quality = 0.80
