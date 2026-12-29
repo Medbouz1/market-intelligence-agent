@@ -18,7 +18,7 @@ from datetime import datetime, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import control
+from . import alerts, control
 from .ai import connect
 from .config import load_config
 from .equity import catalogue, ledger
@@ -57,6 +57,7 @@ class Api:
                 "settings": control.settings(self.root),
                 "newsletter": {"automatic_today": on, "reason": why,
                                "next_edition": upcoming.isoformat(timespec="minutes") if upcoming else None},
+                "alerts": alerts.current(self.root, self.files["newsletter"].parent, self.conf, now),
                 "claude_code": claude, "ai": connect.state(self.root, claude), "waits": control.waits(self.root, now),
                 "running": [j for j in found if j["state"] == "running"],
                 "queued": [j for j in found if j["state"] == "requested"],
@@ -160,6 +161,9 @@ def main(argv=None):
         return 3
     stop = threading.Event()
     threading.Thread(target=control.work, args=(root, cfg["control"], _now, stop), daemon=True).start()
+    if os.name == "nt":
+        threading.Thread(target=alerts.watch, args=(root, folders_from(cfg, root, os.environ).reports, cfg["control"], _now, stop),
+                         daemon=True).start()
     print("Service MI : http://127.0.0.1:" + str(port) + " ; jeton dans control/token")
     try:
         server.serve_forever()

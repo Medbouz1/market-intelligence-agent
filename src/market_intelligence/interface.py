@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import re
 
+from .alerts import frozen
 from .fmt import hour_text, to_paris
 from .runstate import read_json, strict, write_json
 from .view import _links as source_links, build_view
@@ -74,7 +75,7 @@ def latest(report, cfg=None):
         "releases": [_release(row, published[row["id"]], sources) for row in v.get("releases") or ()],
         "risks": [_risk(item) for item in v.get("scenarios") or ()],
         "agenda": [{k: row.get(k) for k in _AGENDA} for row in v.get("agenda_rows") or ()],
-        "limits": list(v.get("limits") or ())}
+        "limits": list(v.get("limits") or ()), "alerts": frozen(report, cfg)}
 
 
 def _files(folder):

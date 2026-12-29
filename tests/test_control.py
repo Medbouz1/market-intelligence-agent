@@ -321,6 +321,8 @@ class ServiceTests(Base):
         code, status = self.call("GET", "/v1/status")
         self.assertEqual((code, status["interface"], status["claude_code"], status["newsletter"]["next_edition"]),
                          (200, "mi-control-1", False, "2030-01-14T07:50+01:00"))
+        self.assertEqual(status["alerts"], ["Aucune newsletter du 11/01/2030 à " + FRIDAY.strftime("%Hh%M").lstrip("0")
+                                            + ". Vérifier que l'application Claude est ouverte."])
         self.assertEqual(status["ai"], {"provider": "session", "model": "claude", "usable": False, "reason": "Claude Code introuvable"})
         (control.folder(self.root) / "ai.json").write_text(json.dumps({"provider": "gemini", "model": "m", "table": {
             "adapter": "replay", "enabled": True, "api_key_env": "CLE_ABSENTE"}}), encoding="utf-8")

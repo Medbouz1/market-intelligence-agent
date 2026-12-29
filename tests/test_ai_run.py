@@ -21,6 +21,16 @@ COLLECTED = {"bundle_version": "1", "bundle_id": BUNDLE_ID, "run": {}, "observat
     key: [] for key in ("collectors", "documents", "log", "checks", "calendar", "statistics", "series")} | BUNDLE
 
 
+FROZEN = "Source figée : Gilt 10 ans, dernière observation le 17/11/2026."
+
+
+def frozen_gilt(snapshot):
+    snapshot["edition"].setdefault("collection", {}).setdefault("log", []).append(
+        {"url": "https://example.org/boe", "at": "2026-12-01T07:50:00+01:00", "status": "stale", "collector": "boe_gilts",
+         "note": "Gilt 10Y : donnée périmée (stale) : dernière observation le 17/11/2026, plus de 4 jours ouvrés avant l'édition"})
+    return snapshot
+
+
 @needs_jsonschema
 class SessionRunTest(TempCase):
     def setUp(self):
@@ -32,7 +42,7 @@ class SessionRunTest(TempCase):
 
     def run_edition(self, **kw):
         stubs = {"collect": mock.Mock(return_value=COLLECTED), "validate_bundle": mock.Mock(return_value=[]),
-                 "seed_history": mock.Mock(return_value={"unreadable": ["LQD (illisible)"]}), "normalize": mock.Mock(return_value=demo_snapshot()),
+                 "seed_history": mock.Mock(return_value={"unreadable": ["LQD (illisible)"]}), "normalize": mock.Mock(return_value=frozen_gilt(demo_snapshot())),
                  "quant": mock.Mock(**{"build.return_value": None})}
         # Fictitious data never enter the history; the ledger of the test takes the resolutions only.
         with mock.patch.multiple(run, **stubs), mock.patch.object(run.cli, "_record", side_effect=self.record):
@@ -98,6 +108,7 @@ class SessionRunTest(TempCase):
         self.assertEqual(found["latest"]["outcome"], "degraded")
         self.assertTrue(found["latest"]["diagnostic"]["text"])
         self.assertEqual([len(r["scenarios"]) for r in found["latest"]["risks"]], [3, 3, 3])
+        self.assertEqual(found["latest"]["alerts"], [FROZEN])
         release = found["latest"]["releases"][0]                  # the published figures of the PDF table
         self.assertEqual(set(release), {"date", "hour", "label", "zone", "period_text", "unit_text", "importance",
                                         "actual", "consensus", "previous", "surprise", "surprise_direction", "delta",
@@ -132,7 +143,8 @@ class SessionRunTest(TempCase):
         self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["latest"]["date"], "2026-12-01")
 
     def test_the_files_are_delivered_and_a_second_run_does_nothing(self):
-        self.finish()
+        (_, said), _ = self.finish()
+        self.assertIn("AVERTISSEMENT : " + FROZEN, said)
         text = (self.folders.reports / "2026-12-01" / (run.REPORT + ".md")).read_text(encoding="utf-8")
         self.assertIn("Société A (fictive)", text)
         for word in ("{{", "niveaux_reserves", "MK1", "acheter"):
@@ -160,8 +172,10 @@ class SessionRunTest(TempCase):
         self.assertEqual(outcome, "degraded", text)
         snapshot = json.loads((self.run_dir / "snapshot.json").read_text(encoding="utf-8"))
         self.assertEqual([(r["forecast_id"], r["outcome"]) for r in snapshot["resolutions"]], [("2026-11-24:r1:central", "adverse")])
-        self.assertIn("Résolutions établies dans cette édition",
-                      (self.folders.reports / "2026-12-01" / (run.REPORT + ".md")).read_text(encoding="utf-8"))
+        published = (self.folders.reports / "2026-12-01" / (run.REPORT + ".md")).read_text(encoding="utf-8")
+        self.assertIn("Résolutions établies dans cette édition", published)
+        self.assertIn("Anticipations échues à résoudre : 1.", published, "the one settled here is no longer to settle")
+        self.assertNotIn("2026-11-24:r1 «", published)
         path = self.folders.ledger / learning.RESOLUTIONS
         lines = path.read_bytes()
         self.assertEqual(lines.count(b"\n"), 1)
@@ -299,6 +313,18 @@ class SessionRunTest(TempCase):
     def test_an_order_waits_as_long_as_it_has_no_answer(self):
         self.assertEqual([self.run_edition()[0] for _ in range(2)], ["waiting"] * 2)
         self.assertEqual(len(list((self.run_dir / "ai" / "orders").glob("*.json"))), 1)
+
+
+class WatchdogTest(TempCase):
+    def test_the_outside_watchdog_hears_of_the_edition_of_the_day_once_it_is_out(self):
+        env, today = {"MI_PING_URL": "https://watch.example/x"}, run.datetime.now(run.PARIS).date().isoformat()
+        for outcome, day, told in (("complete", today, True), ("degraded", today, True), ("failed", today, False), ("complete", "2026-12-01", False)):
+            with mock.patch.object(run, "run_edition", return_value=(outcome, [], None)), mock.patch.object(run.cli, "_say") as said, \
+                    mock.patch.object(run.connect, "environment", return_value=env), \
+                    mock.patch.object(run.alerts, "ping", return_value="surveillance non prévenue") as ping:
+                run.main(["--root", str(self.dir), "--date", day, "--cutoff", "00:00"])
+            self.assertEqual(ping.call_args_list, [mock.call("https://watch.example/x")] if told else [])
+            self.assertEqual("AVERTISSEMENT : surveillance non prévenue" in said.call_args.args[0], told)
 
 
 if __name__ == "__main__":

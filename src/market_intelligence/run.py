@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time
 from pathlib import Path
 
-from . import __version__, cli, control, history_series, interface, quant, schema_v4
+from . import __version__, alerts, cli, control, history_series, interface, quant, schema_v4
 from .ai import connect, leads
 from .ai import edition as ai_edition
 from .ai.engine import build_engine
@@ -392,7 +392,7 @@ class Edition:
             interface.publish(read_json(self.file("report.json")), self.folders.reports, self.now(), self.cfg)
         except Exception as exc:  # the edition is delivered: another application will read the one before
             problems.append("interface de lecture non écrite : " + cause(exc))
-        self.lines += ["AVERTISSEMENT : " + text for text in problems]
+        self.lines += ["AVERTISSEMENT : " + text for text in problems + alerts.frozen(read_json(self.file("report.json")), self.cfg)]
         return problems
 
     def _replace(self, source, target):
@@ -531,8 +531,12 @@ def _main(args, cfg):
     if edition_asof(day, args.cutoff) > now():
         cli._say(["ERREUR : l'heure d'arrêt de l'édition n'est pas encore passée."])
         return 2
-    outcome, lines, _ = run_edition(day, args.cutoff, cfg, folders_from(cfg, args.root, os.environ), connect.environment(),
+    env = connect.environment()
+    outcome, lines, _ = run_edition(day, args.cutoff, cfg, folders_from(cfg, args.root, os.environ), env,
                                     now=now, force=args.force, use_ai=not args.no_ai, wait=not args.no_wait)
+    if outcome in ("complete", "degraded") and day == now().date() and env.get("MI_PING_URL"):
+        problem = alerts.ping(env["MI_PING_URL"])
+        lines += ["AVERTISSEMENT : " + problem] if problem else []
     cli._say(lines + ["Issue de l'édition : " + {"complete": "complète", "degraded": "dégradée",
                                                  "failed": "échec", "waiting": "en attente de l'IA"}[outcome]])
     return EXIT[outcome]
