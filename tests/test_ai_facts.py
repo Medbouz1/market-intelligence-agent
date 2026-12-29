@@ -280,6 +280,12 @@ class ResolutionTest(unittest.TestCase):
                                                     "declencheurs": ["Treasury 2 ans, clôture, encore : au-dessus de 3,05 %"]})
         self.assertIn("(AN1)", " ".join(json.loads(self.text)["priorites"]))
 
+    def test_the_oldest_forecasts_are_asked_again_with_the_last_ones_due(self):
+        due = [DUE | {"group": "g" + str(n), "risk_title": "Risque " + str(n)} for n in range(12)]
+        _dossier, text = research_view(self.snapshot, {}, data_report(self.snapshot, CFG, ledger={"due": due}), CFG)
+        self.assertEqual([row["risque"] for row in json.loads(text)["anticipations_echues"]],
+                         ["Risque " + str(n) for n in (0, 1, 2, 7, 8, 9, 10, 11)])
+
     def test_nothing_is_asked_when_nothing_is_due(self):
         for ledger in (None, {"due": []}):
             _dossier, text = research_view(self.snapshot, {}, data_report(self.snapshot, CFG, ledger=ledger), CFG)

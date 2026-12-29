@@ -85,9 +85,9 @@ def _research_values(snapshot, cfg):
             "time_budget": conf["time_budget_minutes"], "forbidden_sites": ", ".join(conf["forbidden_hosts"]) or "aucun"}
 
 
-def _research(snapshot, bundle, report, engine, cfg):
+def _research(snapshot, bundle, report, engine, cfg, leads):
     """(``Research`` or None, pending key)."""
-    dossier, text = research_view(snapshot, bundle, report, cfg)
+    dossier, text = research_view(snapshot, bundle, report, cfg, leads)
     task = load_task("research_press").build([dossier_part(text)], values=_research_values(snapshot, cfg))
     sources = {item["id"]: item for item in snapshot.get("sources") or []}
 
@@ -265,16 +265,17 @@ def _missing_events(snapshot, reason):
     return [] if whole or _listed(snapshot, "events") else [{"block": "events", "reason": reason}]
 
 
-def extract(snapshot, bundle, store, engine, cfg, report=None):
+def extract(snapshot, bundle, store, engine, cfg, report=None, leads=None):
     """Facts and events of the edition: ``{"snapshot", "facts", "missing", "pending"}``.
 
-    ``report``: ``engine.data_report`` when it is already known (the research dossier then holds its analytics)."""
+    ``report``: ``engine.data_report`` when it is already known (the research dossier then holds its analytics).
+    ``leads``: {"titles", "closed_sites"}, where the research may look (``ai.leads``)."""
     out = copy.deepcopy(snapshot)
     if engine is None:
         return {"snapshot": out, "facts": [], "missing": _missing_events(out, AI_DISABLED), "pending": []}
     facts = []
     if engine.available("research_press"):
-        found, pending = _research(out, bundle, report, engine, cfg)
+        found, pending = _research(out, bundle, report, engine, cfg, leads)
         if pending:
             return _waiting(snapshot, engine, pending, facts=[])
         if found is not None:

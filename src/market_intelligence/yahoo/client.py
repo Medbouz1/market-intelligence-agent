@@ -12,7 +12,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timezone
 
 from ..fmt import PARIS
 
@@ -176,6 +176,15 @@ def _article(raw):
     return {"title": _text(content.get("title")), "provider": _text((content.get("provider") or {}).get("displayName")),
             "type": _text(content.get("contentType")), "url": link, "published_at": published,
             "updated_at": _moment(content.get("displayTime")) or published}
+
+
+def _found(raw):
+    """A title given by the search: as ``_article``, with the tickers it is about."""
+    seconds = _number(raw.get("providerPublishTime"))
+    published = datetime.fromtimestamp(seconds, timezone.utc) if seconds else None
+    return {"title": _text(raw.get("title")), "provider": _text(raw.get("publisher")), "type": _text(raw.get("type")),
+            "url": raw.get("link"), "published_at": published, "updated_at": published,
+            "tickers": list(raw.get("relatedTickers") or [])}
 
 
 # --- client ---------------------------------------------------------------------------------
@@ -348,3 +357,11 @@ class YahooClient:
         def call():
             return [_article(raw) for raw in self._module.Ticker(ticker).get_news(count=count) or []]
         return self._do("news", ticker, call)
+
+    def search(self, name, count):
+        """Titles that a search by name gives, with the tickers each one is about."""
+        def call():
+            found = self._module.Search(name, max_results=1, news_count=count, lists_count=0,
+                                        timeout=self._settings["timeout_s"])
+            return [_found(raw) for raw in found.news or []]
+        return self._do("search", name, call)

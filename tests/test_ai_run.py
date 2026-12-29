@@ -3,7 +3,7 @@ collection and the normalisation are replaced by the fictitious data; everything
 import hashlib
 import json
 import unittest
-from datetime import date, time
+from datetime import date, time, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -169,6 +169,31 @@ class SessionRunTest(TempCase):
         self.assertIn("Anticipations échues à résoudre : 1.", follow_up)
         self.assertIn("2026-11-24:r2 « EXEMPLE FICTIF : risque 2 »", follow_up)
         self.assertNotIn("2026-11-24:r1 «", follow_up)
+
+    def test_the_leads_are_gathered_once_and_the_same_order_comes_back_after_the_answer(self):
+        searched = []
+
+        def search(names):
+            searched.extend(names)
+            at = self.clock() - timedelta(hours=len(searched))        # another search would not give the same titles
+            return {name: [{"title": name + " publie un avis", "provider": "Agence", "url": "https://example.org/a", "tickers": [],
+                            "published_at": at}] for name in names}
+        with mock.patch.object(run, "title_search", return_value=search):
+            self.run_edition()
+            self.assertIn("Société A (fictive) publie un avis", json.dumps(self.order(), ensure_ascii=False))
+            self.answer(load("research_answer.json"))
+            self.assertEqual(self.run_edition()[0], "waiting")
+        self.assertEqual(self.order()["task"], "write_edition")
+        self.assertEqual(searched, ["Société A (fictive)", "Société B (fictive)"])
+
+    def test_the_sites_that_refused_every_page_of_the_last_editions_are_set_aside(self):
+        for day in ("2026-11-26", "2026-11-27", "2026-11-30"):
+            log = [{"url": "https://closed.example/" + day, "status": "blocked"}]
+            path = self.folders.runs / (day + "_0800") / "run-01" / "snapshot.extracted.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({"edition": {"collection": {"log": log}}}), encoding="utf-8")
+        self.run_edition()
+        self.assertIn("closed.example", json.dumps(self.order()))
 
     def test_without_waiting_the_edition_comes_out_without_its_texts(self):
         self.assertEqual(self.run_edition()[0], "waiting")

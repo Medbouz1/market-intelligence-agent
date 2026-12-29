@@ -1,4 +1,4 @@
-"""Official press feeds (RSS 2.0): titles, times and links of the releases, never their text."""
+"""Press feeds (RSS 2.0): titles, times and links, never their text. A title of the press is a lead, not a release."""
 from __future__ import annotations
 
 import re
@@ -43,5 +43,6 @@ def parse(body, settings, *, request=None, content_type="", headers=None, asof, 
         if published >= oldest:
             parsed.add("headlines", {
                 "title": title, "publisher": settings["publisher"], "published_at": published.isoformat(),
-                "published_precision": "exact", "url": link, "lang": settings["lang"], "extract": item}, published)
+                "published_precision": "exact", "url": link, "lang": settings["lang"], "extract": item}
+                | ({"kind": "lead"} if settings["kind"] == "press" else {}), published)
     return parsed

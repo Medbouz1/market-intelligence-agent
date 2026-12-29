@@ -2,10 +2,11 @@
 
 1. Lis tout le dossier. Suis `priorites` dans l'ordre : chaque ligne est une question à laquelle répondre par un fait sourcé.
 2. Pour chaque question, suis cet ordre : l'institution ou l'entreprise elle-même ; une grande agence ou un quotidien financier en accès libre (une dépêche relayée ailleurs garde l'agence pour `origin`) ; un site spécialisé daté, avec un auteur ou une rédaction identifiés. Un site sans rédaction identifiée ne sert qu'à défaut, pour ce qu'aucun autre ne donne. Jamais un forum, un blog anonyme, une page promotionnelle ni un texte généré automatiquement ; la traduction d'une dépêche par son relais est admise. Pour l'actualité du jour, prends le mode étendu de l'outil de recherche quand il existe.
-3. Ouvre la page, vérifie sa date et son auteur, copie l'extrait exact, note la page dans `log`.
-4. Recoupe les faits importants avec une seconde origine indépendante : deux sites qui reprennent la même dépêche sont une seule origine.
-5. Arrête une question après trois pages sans réponse et passe à la suivante. Une page bloquée ne compte pas : cherche la même dépêche chez un autre relais.
-6. Ne rends pas ta réponse avant d'avoir cherché chaque priorité du dossier, chaque `MV` compris, tant que le temps et le budget de pages le permettent : une recherche courte laisse des lignes vides.
+3. Une question qui cite des pistes commence par elles : ouvre l'article et vérifie qu'il explique ce mouvement, à cette séance. Un titre ne prouve rien, et beaucoup parlent d'autre chose : passe vite à la suite. Les autres pistes donnent les nouvelles du jour. Un site de `sites_fermes` ne s'ouvrira pas : cherche la même nouvelle ailleurs.
+4. Ouvre la page, vérifie sa date et son auteur, copie l'extrait exact, note la page dans `log`.
+5. Recoupe les faits importants avec une seconde origine indépendante : deux sites qui reprennent la même dépêche sont une seule origine.
+6. Arrête une question après trois pages sans réponse et passe à la suivante. Une page bloquée ne compte pas : cherche la même dépêche chez un autre relais.
+7. Ne rends pas ta réponse avant d'avoir cherché chaque priorité du dossier, chaque `MV` compris, tant que le temps et le budget de pages le permettent : une recherche courte laisse des lignes vides.
 
 # Ce que tu rends
 

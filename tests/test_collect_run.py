@@ -523,7 +523,7 @@ class ConfigurationTest(unittest.TestCase):
         ids = []
         for ident, settings, loaded in collectors(load_config()):
             self.assertTrue(loaded.VERSION)
-            self.assertEqual(settings["kind"], "official", ident)
+            self.assertIn(settings["kind"], ("official", "press") if settings["module"] == "rss" else ("official",), ident)
             self.assertTrue(settings["title"].startswith(settings["publisher"] + " - "), ident)
             ids.append(settings["source_id"])
         self.assertEqual(len(ids), len(set(ids)))

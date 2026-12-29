@@ -316,6 +316,15 @@ class RssTest(ProofMixin, unittest.TestCase):
         self.assertGreater(parsed.items[0].known_at, ASOF)
         self.check_proofs(parsed, "ecb_press.xml")
 
+    def test_a_title_of_the_press_is_a_lead_never_an_official_release(self):
+        section = load_config()["collect"]["collectors"]
+        press = [ident for ident, conf in section.items() if conf["module"] == "rss" and conf["kind"] == "press"]
+        self.assertGreater(len(press), 3)
+        for ident in press:
+            data = rss.parse(body("ecb_press.xml"), settings(ident), asof=ASOF).items[0].data
+            self.assertEqual((data["kind"], data["publisher"]), ("lead", section[ident]["publisher"]))
+        self.assertNotIn("kind", rss.parse(body("ecb_press.xml"), settings("ecb_press"), asof=ASOF).items[0].data)
+
     def test_incomplete_items_are_noted_not_guessed(self):
         feed = (b"<rss><channel><item><title>A</title><link>https://x.org/a</link></item>"
                 b"<item><title>B</title><link>http://x.org/b</link>"

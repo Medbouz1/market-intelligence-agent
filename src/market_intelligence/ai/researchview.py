@@ -16,8 +16,8 @@ from .dossier import _market_levels, build_dossier, edition_words
 from .entries import Entry, compact, is_number
 from .grounding import plain
 
-MAX_MARKETS, MAX_EXTENDED, MAX_RELEASES, MAX_MOVERS, MAX_HEADLINES, MAX_EVENTS = 6, 3, 6, 8, 5, 3
-MAX_FORECASTS = 6                   # the last ones to have come due: two editions
+MAX_MARKETS, MAX_EXTENDED, MAX_RELEASES, MAX_MOVERS, MAX_HEADLINES, MAX_EVENTS = 6, 3, 6, 14, 5, 3
+MAX_FORECASTS, OLDEST = 8, 3        # due forecasts: the oldest still open, then the last ones to have come due
 _IMPORTANCE = {"high": 0, "medium": 1, "low": 2}
 
 
@@ -53,10 +53,16 @@ def _release_questions(dossier):
             yield "Quel consensus, daté avant la publication : " + name + " (" + entry.ref + ") ?"
 
 
-def _mover_questions(dossier):
-    for entry in dossier.of("mover")[:MAX_MOVERS]:
-        yield ("Quelle raison publiée pour " + entry.view["societe"] + ", " + entry.levels["variation"] + " ("
-               + entry.ref + ") ?")
+def _mover_questions(dossier, titles):
+    """The stocks to explain: those that a title of the press names first."""
+    known = {}
+    for lead in titles:
+        known.setdefault(lead["company"], []).append(lead["id"])
+    entries = sorted(dossier.of("mover"), key=lambda entry: entry.view["societe"] not in known)
+    for entry in entries[:MAX_MOVERS]:
+        refs = known.get(entry.view["societe"])
+        yield ("Quelle raison publiée pour " + entry.view["societe"] + ", " + entry.levels["variation"] + " (" + entry.ref
+               + (" ; pistes : " + ", ".join(refs) if refs else "") + ") ?")
 
 
 def _other_questions(dossier):
@@ -97,7 +103,9 @@ def _forecast_entry(ref, row, cfg):
 
 def _forecasts(report, cfg):
     due = (((report or {}).get("analytics") or {}).get("learning") or {}).get("due") or []
-    return [_forecast_entry("AN" + str(n), row, cfg) for n, row in enumerate(due[-MAX_FORECASTS:], 1)]
+    if len(due) > MAX_FORECASTS:                       # the oldest would otherwise never be asked again
+        due = due[:OLDEST] + due[OLDEST - MAX_FORECASTS:]
+    return [_forecast_entry("AN" + str(n), row, cfg) for n, row in enumerate(due, 1)]
 
 
 def _forecast_questions(dossier):
@@ -116,16 +124,24 @@ def _headlines(dossier, bundle):
     return out
 
 
-def research_view(snapshot, bundle, report, cfg):
-    """(``Dossier``, JSON text) of the research order."""
+def _lead_view(lead):
+    return compact({"ref": lead["id"], "titre": lead["title"], "editeur": lead["publisher"], "langue": lead["lang"],
+                    "publie": lead["published_at"], "url": lead["url"], "societe": lead["company"]})
+
+
+def research_view(snapshot, bundle, report, cfg, leads=None):
+    """(``Dossier``, JSON text) of the research order. ``leads``: {"titles", "closed_sites"} of ``ai.leads``."""
+    titles, closed = (leads or {}).get("titles") or [], (leads or {}).get("closed_sites") or []
     dossier = build_dossier(snapshot, report, [], cfg)
     dossier.entries |= {entry.ref: entry for entry in _forecasts(report, cfg)}
     source = report if report and report.get("markets") else snapshot
     questions = (list(_market_questions(source, cfg)) + list(_release_questions(dossier))
-                 + list(_forecast_questions(dossier)) + list(_mover_questions(dossier))
+                 + list(_forecast_questions(dossier)) + list(_mover_questions(dossier, titles))
                  + list(_other_questions(dossier)))
     view = dossier.view(levels=True) | {"priorites": questions}
     headlines = _headlines(dossier, bundle)
     if headlines:
         view["communiques_officiels"] = headlines
+    view |= {"pistes": [_lead_view(lead) for lead in titles]} if titles else {}
+    view |= {"sites_fermes": closed} if closed else {}
     return dossier, json.dumps(view, ensure_ascii=False, indent=1)

@@ -20,6 +20,7 @@ from pathlib import Path
 
 from . import __version__, cli, control, history_series, interface, quant, schema_v4
 from .ai import edition as ai_edition
+from .ai import leads
 from .ai.engine import build_engine
 from .collect.bundle import load_bundle, save_bundle, validate_bundle
 from .collect.run import collect
@@ -33,6 +34,8 @@ from .runstate import (DONE, FAILED, OK, PARTIAL, SKIPPED, WAITING, EditionLock,
 
 REPORT = cli.REPORT
 DEFAULT_DIRS = {"runs": "runs", "raw": "raw", "reports": "reports", "ai_calls": "ai_calls", "deliver": ""}
+SEARCH_COUNT, SEARCH_BUDGET_S = 8, 60                       # titles asked per company, seconds for all of them
+LOG_EDITIONS = 14                                          # past editions whose page log is read
 EXIT = {"complete": 0, "degraded": 0, "failed": 1, "locked": 3, "off": 4, "waiting": 10}
 
 
@@ -85,6 +88,21 @@ def extra_collectors(cfg):
         return ()
     from .yahoo.collect import collect_yahoo
     return (collect_yahoo,)
+
+
+def title_search(cfg):
+    """Search of press titles by company name: {name: rows, or the error of that search}. None without Yahoo."""
+    if not cfg.get("yahoo", {}).get("enabled"):
+        return None
+    from .yahoo.client import YahooClient, YahooError
+
+    def search(names):
+        try:
+            client = YahooClient(cfg["yahoo"] | {"budget_s": SEARCH_BUDGET_S})
+        except YahooError:                                 # no library: the collection has already said so
+            return {}
+        return dict(zip(names, client.map(lambda name: client.search(name, SEARCH_COUNT), names)))
+    return search
 
 
 class Edition:
@@ -182,6 +200,24 @@ class Edition:
                 continue
         return None
 
+    def page_log(self):
+        """Pages that the last editions opened, or could not open."""
+        log = []
+        for path in self._earlier("snapshot.extracted.json")[:LOG_EDITIONS]:
+            try:
+                log += read_json(path)["edition"]["collection"]["log"]
+            except (OSError, ValueError, KeyError):
+                continue
+        return log
+
+    def leads(self, snapshot, bundle):
+        """Leads of the research, gathered once: resumed after an answer, the run must write the same order."""
+        path = self.file("leads.json")
+        if not path.is_file():
+            write_json(path, {"titles": leads.gather(snapshot, bundle, self.asof, title_search(self.cfg)),
+                              "closed_sites": leads.closed_sites(self.page_log())})
+        return read_json(path)
+
     # --- stages -----------------------------------------------------------------------------------
 
     def collect(self):
@@ -218,12 +254,13 @@ class Edition:
     def extract(self):
         snapshot, bundle = read_json(self.file("snapshot.data.json")), load_bundle(self.file("bundle.json"))
         engine = self.engine(bundle)
-        report = None
+        report = found = None
         if engine is not None:                     # the research dossier also holds the computed regime and spreads
             report = data_report(snapshot, self.cfg, history=self.rows(snapshot), ledger=self.ledger(snapshot))
+            found = self.leads(snapshot, bundle)
         problem = None
         try:
-            result = ai_edition.extract(snapshot, bundle, self.store, engine, self.cfg, report=report)
+            result = ai_edition.extract(snapshot, bundle, self.store, engine, self.cfg, report=report, leads=found)
             if engine is not None and not result.get("pending"):
                 validate(result["snapshot"], self.cfg, stage="data")
         except Exception as exc:       # whatever the answer of the model broke, the collected data go on without it

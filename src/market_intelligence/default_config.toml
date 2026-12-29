@@ -872,6 +872,77 @@ url = "https://www.ecb.europa.eu/rss/press.html"
 lang = "en"
 max_age_days = 7
 
+# Presse en accès libre : titres, heures et adresses seulement. Un titre est une piste pour la recherche, jamais un fait.
+[collect.collectors.cnbc]
+enabled = true
+module = "rss"
+source_id = "CNBC"
+title = "CNBC - Titres (flux RSS)"
+publisher = "CNBC"
+origin = "CNBC"
+kind = "press"
+ext = "xml"
+allowed_hosts = ["www.cnbc.com"]
+url = "https://www.cnbc.com/id/100003114/device/rss/rss.html"
+lang = "en"
+max_age_days = 4
+
+[collect.collectors.investinglive]
+enabled = true
+module = "rss"
+source_id = "INVESTINGLIVE"
+title = "InvestingLive - Titres (flux RSS)"
+publisher = "InvestingLive"
+origin = "InvestingLive"
+kind = "press"
+ext = "xml"
+allowed_hosts = ["investinglive.com"]
+url = "https://investinglive.com/feed/"
+lang = "en"
+max_age_days = 4
+
+[collect.collectors.figaro]
+enabled = true
+module = "rss"
+source_id = "FIGARO"
+title = "Le Figaro - Flash éco (flux RSS)"
+publisher = "Le Figaro"
+origin = "Le Figaro"
+kind = "press"
+ext = "xml"
+allowed_hosts = ["www.lefigaro.fr"]
+url = "https://www.lefigaro.fr/rss/figaro_flash-eco.xml"
+lang = "fr"
+max_age_days = 4
+
+[collect.collectors.globenewswire]
+enabled = true
+module = "rss"
+source_id = "GLOBENEWSWIRE"
+title = "GlobeNewswire - Communiqués de sociétés françaises (flux RSS)"
+publisher = "GlobeNewswire"
+origin = "GlobeNewswire"
+kind = "press"
+ext = "xml"
+allowed_hosts = ["www.globenewswire.com"]
+url = "https://www.globenewswire.com/RssFeed/country/France/feedTitle/GlobeNewswire%20-%20News%20from%20France"
+lang = "fr"
+max_age_days = 4
+
+[collect.collectors.guardian]
+enabled = true
+module = "rss"
+source_id = "GUARDIAN"
+title = "The Guardian - Business (flux RSS)"
+publisher = "The Guardian"
+origin = "The Guardian"
+kind = "press"
+ext = "xml"
+allowed_hosts = ["www.theguardian.com"]
+url = "https://www.theguardian.com/uk/business/rss"
+lang = "en"
+max_age_days = 4
+
 # Eurostat : calendrier des euro-indicateurs (dates sans heure). Réutilisation permise, source citée.
 [collect.collectors.eurostat_calendar]
 enabled = true
