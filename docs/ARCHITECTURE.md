@@ -85,12 +85,13 @@ Paquet `src/market_intelligence/`.
 | `quant/`, `horizons.py`, `curves.py` | bloc calculé `quant` |
 | `provenance.py`, `macro.py`, `crossasset.py`, `technicals.py`, `scenarios.py`, `sectors.py`, `portfolio_intel.py`, `learning.py` | analyses et leurs contrôles |
 | `engine.py`, `schema_v2.py`, `schema_v3.py`, `schema_v4.py` (0.4 et 0.5), `schema_v6.py` | validation par version, rapport des données, rapport final |
-| `ai/` | couche IA : tâches, ordres de session, fournisseurs, contrôle de preuve, journal, budget |
+| `ai/` | couche IA : tâches, ordres de session, fournisseurs, agent de recherche, contrôle de preuve, journal, budget |
+| `control.py`, `service.py`, `alerts.py`, `interface.py` | service local pour AlphaLab, alertes, fichier `newsletter.json` |
 | `view*.py`, `markdown*.py`, `pdf*.py`, `fmt.py`, `fonts.py` | modèle de présentation commun, texte, PDF |
 | `config.py`, `default_config.toml` | configuration |
 | `cli.py` | ancienne voie : un snapshot en entrée, trois rapports en sortie |
 
-Seuls `collect/fetch.py`, `yahoo/client.py` (par yfinance), `yahoo/wikipedia.py` et les deux adaptateurs d'API (éteints) ouvrent une connexion.
+Seuls `collect/fetch.py` (collecteurs, pages de la recherche, dépôts de la SEC), `yahoo/client.py` (par yfinance), `yahoo/wikipedia.py`, les deux adaptateurs d'API (éteints tant qu'ils ne sont pas branchés) et `alerts.ping` (si `MI_PING_URL` est donnée) ouvrent une connexion.
 
 ## 5. Issue d'une édition
 

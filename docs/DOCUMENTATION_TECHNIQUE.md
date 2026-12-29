@@ -213,7 +213,11 @@ Hors paquet, bibliothèque standard seulement : `build_snapshot(report_date, bud
 | `blocks*.py`, `prose.py`, `writing.py`, `finalcheck.py` | contrôle des blocs écrits, élément par élément, puis essai du contrôle final |
 | `outputs.py`, `check_answer.py` | forme d'une réponse |
 | `journal.py`, `budget.py`, `costs.py`, `quality.py` | journal, plafonds, prix, résultats d'évaluation |
-| `documents.py` | documents archivés proposés aux tâches d'extraction (API) |
+| `connect.py` | choix de l'IA par une commande : essai, limites, prix, plafonds, `control/ai.json` ; `with_choice(cfg, root)` l'applique |
+| `leads.py` | pistes : titres datés du bundle et recherche par nom ; sites laissés de côté |
+| `agent.py`, `pages.py` | recherche par un modèle sans navigateur ; ouverture des pages (robots.txt, paywall, texte de l'article) |
+| `ask.py` | réponse à une question d'AlphaLab par le modèle branché |
+| `documents.py` | documents archivés proposés aux tâches d'extraction, groupes de pages à lire (API) |
 | `types.py` | types et erreurs |
 
 ## 4. Schéma, champ par champ
@@ -508,7 +512,7 @@ Une édition 0.6 se rend dans une seule version courte (`view["layout"] == "fina
 - **Agenda (partie 6)** : rendez-vous et publications à venir dans une seule table, par date, avec consensus et valeur précédente ; le rendez-vous clé est marqué.
 - **Annexes** : provenance, une ligne par famille de sources avec les calculs qu'elle nourrit ; sources groupées par organisme (plage de numéros au-delà de six pages) ; avertissements par type, avec leur nombre ; instruments absents avec leur cause.
 - **Textes** : identifiant interne de source → organisme ; citation que les polices ne dessinent pas → retirée, la phrase reste ; texte complet dans `market_intelligence.json`.
-- **Taille** : `fitted` essaie les tailles `SCALES` pour obtenir 10 à 12 pages (pas de minimum pour une édition dégradée) et une dernière page remplie à 40 % au moins, sans page intérieure remplie à moins de 75 %. Un titre n'est jamais seul en bas de page (`titled`), une note ne commence jamais une page (dernière ligne de sa table).
+- **Taille** : `fitted` essaie les tailles `SCALES` pour obtenir 10 à 12 pages (pas de minimum pour une édition dégradée) et une dernière page remplie à 40 % au moins, sans page intérieure remplie à moins de 75 %. Si aucune taille ne donne tout, neuf pages pleines passent avant dix pages dont la dernière est presque vide. Un titre n'est jamais seul en bas de page (`titled`), une note ne commence jamais une page (dernière ligne de sa table).
 - **Données seules** (sans texte d'IA) : les parties sans contenu ne sont pas publiées et le bandeau le dit ; les registres passent alors en partie 6.
 
 ## 5. Configuration

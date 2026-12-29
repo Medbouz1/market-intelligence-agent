@@ -36,7 +36,7 @@ EXTENDED = {
     "Copper": ("Cuivre", 3, "$/lb", "%", 0.30, "matieres_premieres", "price"),
     "TTF": ("Gaz européen (TTF)", 2, "€/MWh", "%", 0.50, "matieres_premieres", "price"),
     "Aluminium": ("Aluminium", 0, "$/t", "%", 0.30, "matieres_premieres", "price"),
-    "Wheat": ("Blé (Chicago)", 2, "cts/boisseau", "%", 0.30, "matieres_premieres", "price"),
+    "Wheat": ("Blé (Chicago)", 2, "cts/bu", "%", 0.30, "matieres_premieres", "price"),
     "VIX": ("VIX", 2, "", "pts", 0.50, "volatilite", "vol"),
     "MOVE": ("MOVE (volatilité des Treasuries)", 2, "", "pts", 2.0, "volatilite", "vol"),
     "US IG OAS": ("Crédit IG US (écart)", 0, "pb", "pb", 2, "credit", "spread"),

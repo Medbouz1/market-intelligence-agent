@@ -276,6 +276,9 @@ class TestFitted(unittest.TestCase):
     def test_larger_rather_than_too_short(self):
         self.assertEqual(self.builder_for({1.0: (9, 1, 0.9), 1.02: (9, 1, 0.95), 0.98: (9, 1, 0.8), 1.04: (10, 1, 0.5)}), 1.04)
 
+    def test_a_page_short_rather_than_two_lines_alone_on_the_last_one(self):
+        self.assertEqual(self.builder_for({s: (10, 0.9, 0.05) for s in pdf_final.SCALES} | {1.0: (9, 0.9, 0.72)}), 1.0)
+
     def test_never_more_than_twelve_pages_when_a_size_allows_it(self):
         self.assertEqual(self.builder_for({1.0: (13, 1, 0.9), 1.02: (13, 1, 0.9), 0.98: (13, 1, 0.2), 0.92: (12, 1, 0.9)}),
                          0.92)

@@ -301,7 +301,7 @@ freshness_hours = 72
 [instruments.extended."Wheat"]
 label = "Blé (Chicago)"
 decimals = 2
-unit = "cts/boisseau"
+unit = "cts/bu"
 change_unit = "%"
 threshold = 0.30
 asset_class = "matieres_premieres"
