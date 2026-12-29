@@ -107,6 +107,13 @@ def missing_lines(report, cfg):
     return lines
 
 
+def lost_research(lost):
+    """« recherche incomplète : 3 demandes à l'IA sans réponse (budget atteint) » for {cause: calls}; None when nothing was lost."""
+    parts = [str(calls) + " demande" + ("s" if calls > 1 else "") + " à l'IA sans réponse (" + REASON_SHORT[cause] + ")"
+             for cause, calls in (lost or {}).items()]
+    return "recherche incomplète : " + ", ".join(parts) if parts else None
+
+
 def missing_instruments(report):
     """{code: cause} of the instruments ``missing`` lists (a whole block counts for all its instruments)."""
     out = {}

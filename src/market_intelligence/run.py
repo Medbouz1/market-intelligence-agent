@@ -33,6 +33,7 @@ from .fmt import PARIS
 from .normalize import edition_config, normalize, seed_history
 from .runstate import (DONE, FAILED, OK, PARTIAL, SKIPPED, WAITING, EditionLock, EditionLocked, open_run,
                        read_json, write_json)
+from .view_production import lost_research
 
 REPORT = cli.REPORT
 DEFAULT_DIRS = {"runs": "runs", "raw": "raw", "reports": "reports", "ai_calls": "ai_calls", "deliver": ""}
@@ -273,6 +274,7 @@ class Edition:
             result = ai_edition.extract(snapshot, bundle, self.store, None, self.cfg)
         if result.get("pending"):
             raise Waiting(result["pending"])
+        problem = problem or lost_research(result.get("lost"))
         write_json(self.file("snapshot.extracted.json"), result["snapshot"])
         write_json(self.file("facts.json"), {"facts": result["facts"], "missing": result["missing"]})
         status = SKIPPED if engine is None else PARTIAL if result["missing"] or problem else OK

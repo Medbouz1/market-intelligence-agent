@@ -137,7 +137,7 @@ class SessionRunTest(TempCase):
         given = interface.latest(report, self.cfg)["ideas"][0]
         self.assertEqual((given["universe"], given["new"][0]["ticker"], given["new"][0]["fall"]), ("États-Unis", "FICB", "−12,4\xa0%"))
         self.assertEqual(given["new"][0]["values"], {k: idea[k] for k in ("fall", "volume_ratio", "reference", "before", "invalid")})
-        self.assertTrue(given["new"][0]["sources"] and given["lines"][0].startswith("Bilan. "))
+        self.assertTrue(given["new"][0]["sources"] and given["lines"][0].startswith("Bilan, en écart avec la moyenne des valeurs. "))
         report["edition"]["date"] = "2026-11-02"                               # an older edition made again
         interface.publish(report, self.folders.reports, self.clock(), self.cfg)
         self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["latest"]["date"], "2026-12-01")
@@ -226,6 +226,8 @@ class SessionRunTest(TempCase):
         missing = json.loads((self.run_dir / "snapshot.json").read_text(encoding="utf-8"))["edition"]["production"]["missing"]
         self.assertEqual({m["reason"] for m in missing if m["block"] in ("summary", "risks", "diagnostic")},
                          {"provider_unavailable"})
+        shown = (self.run_dir / "report" / (run.REPORT + ".md")).read_text(encoding="utf-8")
+        self.assertIn("extraction : partielle (recherche incomplète : 1 demande à l'IA sans réponse (IA indisponible)", shown)
 
     def test_a_crash_of_the_research_or_of_the_writing_gives_a_degraded_edition(self):
         for stage in ("extract", "write"):

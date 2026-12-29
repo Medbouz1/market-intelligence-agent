@@ -113,6 +113,19 @@ class AgentTest(AgentCase):
         self.assertEqual([url for url in self.site.asked if not url.endswith("robots.txt")],
                          ["https://alpha.example/1", "https://alpha.example/2"])
 
+    def test_what_the_model_left_without_answer_is_counted(self):
+        plans = [{"pages": ["L1"], "searches": []}, {"pages": [], "searches": []}]
+        self.assertEqual(self.extract(plans, [])["lost"], {"invalid_output": 1})
+        self.assertEqual(self.extract(plans, [NOTHING])["lost"], {})
+
+    def test_a_cost_that_the_service_does_not_tell_is_shown_at_its_estimate(self):
+        self.extract([{"pages": [], "searches": []}], [])
+        called = self.ai.router.call_ids[0]
+        self.ai.journal.start(call_id="x", estimated_cost_usd=0.25)
+        self.ai.journal.end(call_id="x", provider="fake", model="m", status="error", cost_usd=None)
+        self.ai.router.call_ids.append("x")
+        self.assertEqual((called != "x", self.ai.production()["calls"], self.ai.production()["cost_usd"]), (True, 2, 0.25))
+
     def test_an_official_release_can_be_opened_under_its_reference(self):
         self.pages["https://www.federalreserve.gov/x"] = article("The Board announced a review of its rules on capital.")
         source = next(s for s in self.snapshot["sources"] if s["kind"] == "official" and s["published_precision"] == "exact")

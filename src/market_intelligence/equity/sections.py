@@ -8,8 +8,8 @@ from .universe import BALANCE_SHEET_KINDS
 
 SCENARIO = {"bear": "Bear", "base": "Base", "bull": "Bull"}
 MISSING_PROSE = {
-    "ai_disabled": "rédaction désactivée", "provider_unavailable": "session de rédaction absente",
-    "invalid_output": "réponse de la session hors format", "grounding_rejected": "texte refusé par le contrôle des chiffres",
+    "ai_disabled": "rédaction désactivée", "provider_unavailable": "session ou modèle de rédaction absent",
+    "invalid_output": "réponse hors format", "budget_exceeded": "budget atteint", "grounding_rejected": "texte refusé par le contrôle des chiffres",
     "advice_rejected": "texte refusé (formulation de conseil)", "input_missing": "rien à rédiger"}
 PROSE = {"thesis": "Thèse", "drivers": "Activité et moteurs", "changes": "Ce qui a changé", "catalysts": "Catalyseurs",
          "risks": "Risques", "mind": "Ce qui changerait notre lecture",
@@ -50,11 +50,14 @@ def prose(report, name):
 
 
 def _prose_missing(report):
-    by = {}
-    for entry in (report.get("prose") or {}).get("missing") or []:
+    by, prose, out = {}, report.get("prose") or {}, []
+    for entry in prose.get("missing") or []:
         by.setdefault(MISSING_PROSE.get(entry["reason"], entry["reason"]), []).append(PROSE[entry["block"]].lower())
-    return [("note", "Textes absents de ce rapport : " + " ; ".join(
-        ", ".join(names) + " (" + why + ")" for why, names in by.items()) + ".")] if by else []
+    if by:
+        out.append(("note", "Textes absents de ce rapport : " + " ; ".join(
+            ", ".join(names) + " (" + why + ")" for why, names in by.items()) + "."))
+    lost = prose.get("research")
+    return out + ([("note", lost[0].upper() + lost[1:] + ".")] if lost else [])
 
 
 # --- company and accounts ------------------------------------------------------------------------------------------

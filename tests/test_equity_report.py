@@ -5,7 +5,9 @@ import io
 import json
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
 from market_intelligence.collect.fetch import FetchError
 from market_intelligence.equity import disclosures, forecast, interface, ledger, lines, markdown, pdf, run, study
@@ -180,11 +182,13 @@ class AgentTests(StudyCase):
             "sector": "", "company": "Société Test", "figures": ["80 M$", "53 M$"],
             "evidence": [{"document": "D1", "extract": "Revenue was $80 million from products and $53 million from services."}]}
 
+    ENOUGH = {"pages": [], "searches": []}
+
     def study(self, site, *plans):
         found = {"facts": [self.FACT], "consensus": [], "movers": [], "resolutions": []}
         written = texts(changes=[{"kind": "fact", "text": "Les produits rapportent 80 M$, les services 53 M$.", "refs": ["F1"],
                                   "alternatives": []}])
-        self.model = Model({"plan_research": plans, "read_pages": [found], "write_equity": [written]})
+        self.model = Model({"plan_research": [*plans, self.ENOUGH], "read_pages": [found], "write_equity": [written]})
         with only(self.model):
             return self.run_study(self.cfg, fetcher=site)
 
@@ -199,6 +203,28 @@ class AgentTests(StudyCase):
             self.assertIn(expected, plan)
         log = json.loads((self.out / "run-01" / "facts.json").read_text(encoding="utf-8"))["log"]
         self.assertEqual([(entry["url"], entry["status"]) for entry in log], [(source["url"], "ok")])
+
+    def test_a_research_that_was_cut_is_said_in_the_study(self):
+        self.model = Model({"plan_research": [{"pages": ["HL1"], "searches": []}, self.ENOUGH], "write_equity": [texts()]})
+        with only(self.model):
+            outcome, text = self.run_study(self.cfg, fetcher=sec(NOW))
+        self.assertEqual(outcome, "degraded")
+        for shown in (text, (self.out / "TEST.md").read_text(encoding="utf-8")):
+            self.assertIn("echerche incomplète : 1 demande à l'IA sans réponse (sortie invalide)", shown)
+
+    def test_a_model_of_a_middle_size_writes_the_study(self):
+        with mock.patch.object(Model, "capabilities", lambda self, model, usual=Model.capabilities: replace(usual(self, model), max_output_tokens=16_384)):
+            outcome, text = self.study(sec(NOW), {"pages": ["HL1"], "searches": []})
+        self.assertEqual(outcome, "complete", text)
+
+    def test_a_crash_of_the_research_or_of_the_writing_leaves_the_figures(self):
+        for stage in ("research", "write"):
+            with mock.patch("market_intelligence.equity.prose." + stage, side_effect=OverflowError("hors limites")), only(Model({})):
+                outcome, text = self.run_study(self.cfg, fetcher=Site({}), force=True)
+            self.assertEqual(outcome, "degraded", text)
+            state = json.loads((sorted(self.out.glob("run-*"))[-1] / "state.json").read_text(encoding="utf-8"))
+            self.assertIn("hors limites", state["stages"][stage]["note"])
+            self.assertTrue(self.report()["rating"]["rating"])
 
     def test_filings_out_of_reach_are_noted_and_the_study_goes_on(self):
         outcome, text = self.study(Site({}), {"pages": [], "searches": []})

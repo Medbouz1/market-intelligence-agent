@@ -59,6 +59,7 @@ class Desk:
         self.cutoff, self.oldest, self.search, self.get = cutoff, oldest, search, get
         self.to_choose, self.to_read = _shown(view, UNUSED), _shown(view, UNUSED + TITLES)
         self.founds, self.log, self.read, self.closed, self.documents = [], [], [], [], 0
+        self.lost = {}                                        # {cause: calls without an answer}: a budget reached, a service down
 
     def research(self, titles, official=()):
         """([``Research``], page log): the titles are those of the dossier, its official releases apart."""
@@ -76,10 +77,16 @@ class Desk:
                 break
         return self.founds, self.log
 
+    def _ask(self, task, check=None):
+        outcome = self.engine.run(task, check)
+        if outcome.result is None and (check is None or check.best is None):
+            self.lost[outcome.reason] = self.lost.get(outcome.reason, 0) + 1
+        return outcome
+
     def _plan(self, state, leads):
         """What to open and to search. Without a readable answer: the order of the code at first, nothing more afterwards."""
         part = dossier_part(json.dumps(compact(state), ensure_ascii=False, indent=1), part_id="ETAT")
-        outcome = self.engine.run(load_task("plan_research").build([self.to_choose, part]))
+        outcome = self._ask(load_task("plan_research").build([self.to_choose, part]))
         return outcome.result.output if outcome.result else {"pages": [] if self.log else list(leads), "searches": []}
 
     def _told(self):
@@ -115,7 +122,7 @@ class Desk:
             return rs.read_answer(result.output | {"documents": documents, "log": []}, dossier=self.dossier, sources=self.sources,
                                   cutoff=self.cutoff, now=self.engine.clock(), cfg=self.cfg, extraction=mark, texts=texts)
         check = rs.ResearchCheck(read)
-        self.engine.run(load_task("read_pages").build([self.to_read] + [docs.part(document) for document in group]), check)
+        self._ask(load_task("read_pages").build([self.to_read] + [docs.part(document) for document in group]), check)
         if check.best is not None:
             self.founds.append(self._new(check.best))
 

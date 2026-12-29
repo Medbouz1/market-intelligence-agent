@@ -14,7 +14,7 @@ from pathlib import Path
 from ..fmt import PARIS
 from . import providers as adapters
 from .budget import Budget
-from .journal import CallJournal
+from .journal import CallJournal, spent
 from .quality import QualityStore
 from .router import Router, parse_route
 from .taskdefs import TASKS, load_task
@@ -113,7 +113,8 @@ class AIEngine:
         if not calls:
             return None
         kinds = {self._kind(call["provider"]) for call in calls}
-        cost = sum(call.get("cost_usd") or 0.0 for call in calls)
+        ids = {call["call_id"] for call in calls}
+        cost = spent([record for record in self.journal.records() if record.get("call_id") in ids])      # as the caps count it
         block = {"mode": kinds.pop() if len(kinds) == 1 else "mixed", "calls": len(calls),
                  "cost_usd": round(cost, 4),
                  "models": sorted({call["model"] for call in calls if call.get("status") == "ok"} or

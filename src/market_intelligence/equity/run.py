@@ -20,6 +20,7 @@ from ..config import load_config
 from ..fmt import PARIS
 from ..run import EXIT, Edition, Folders, Waiting, _day, cause, title_search
 from ..runstate import OK, PARTIAL, SKIPPED, EditionLock, EditionLocked, open_run, read_json, write_json
+from ..view_production import lost_research
 from ..yahoo.guards import clean
 from . import bundle as bd
 from . import collect, dataset, disclosures, flows, frozen, interface, ledger, markdown, pdf, rating, study
@@ -80,31 +81,44 @@ class Study(Edition):
 
     def research(self):
         report = read_json(self.file("analysis.json"))
-        engine, found = self._ai(report), {"facts": [], "sources": [], "log": []}
+        engine, found, problem = self._ai(report), {"facts": [], "sources": [], "log": []}, None
         if engine is not None:
             from .prose import research
-            found, pending = research(report, self.store, engine, self.cfg, search=title_search(self.cfg, TITLES), get=self.fetcher)
+            pending = None
+            try:
+                found, pending = research(report, self.store, engine, self.cfg, search=title_search(self.cfg, TITLES), get=self.fetcher)
+            except Exception as exc:       # whatever the answer of the model broke, the figures go on without it
+                problem = "recherche abandonnée : " + cause(exc)
             if pending:
                 engine.publish_index([pending])
                 raise Waiting([pending])
-        write_json(self.file("facts.json"), found)
-        return SKIPPED if engine is None else OK, None, ["facts.json"]
+            problem = problem or lost_research(found.get("lost"))
+        write_json(self.file("facts.json"), found | {"problem": problem})
+        return SKIPPED if engine is None else PARTIAL if problem else OK, problem, ["facts.json"]
 
     def write(self):
         report, found = read_json(self.file("analysis.json")), read_json(self.file("facts.json"))
-        engine = self._ai(report)
+        engine, problem = self._ai(report), None
         if engine is None:
-            from .tasks import BLOCKS
-            prose = {"blocks": {}, "missing": [{"block": b, "reason": "ai_disabled"} for b in BLOCKS], "sources": []}
+            prose = self._without_texts("ai_disabled")
         else:
             from .prose import write
-            prose, pending = write(report, found["facts"], found["sources"], engine, self.cfg)
+            pending = None
+            try:
+                prose, pending = write(report, found["facts"], found["sources"], engine, self.cfg)
+            except Exception as exc:
+                problem, prose = "rédaction abandonnée : " + cause(exc), self._without_texts("invalid_output")
             if pending:
                 engine.publish_index([pending])
                 raise Waiting([pending])
             engine.publish_index([])
-        write_json(self.file("prose.json"), prose)
-        return SKIPPED if engine is None else PARTIAL if prose["missing"] else OK, None, ["prose.json"]
+        write_json(self.file("prose.json"), prose | {"research": found.get("problem")})
+        return SKIPPED if engine is None else PARTIAL if prose["missing"] else OK, problem, ["prose.json"]
+
+    @staticmethod
+    def _without_texts(reason):
+        from .tasks import BLOCKS
+        return {"blocks": {}, "missing": [{"block": b, "reason": reason} for b in BLOCKS], "sources": []}
 
     def render(self):
         report = read_json(self.file("analysis.json")) | {"produced_at": self.now().isoformat(timespec="seconds"),
@@ -167,7 +181,9 @@ class Study(Edition):
             except Exception as exc:
                 return self._fail(name, exc)
         prose, decision = read_json(self.file("prose.json")), read_json(self.file("analysis.json"))["rating"]
-        outcome = "degraded" if prose["missing"] or decision["rating"] == rating.NOT_RATED else "complete"
+        lost = [note for note in (self.state.stage(name)["note"] for name in ("research", "write")) if note]
+        self.lines += [note[0].upper() + note[1:] + "." for note in lost]
+        outcome = "degraded" if prose["missing"] or lost or decision["rating"] == rating.NOT_RATED else "complete"
         self.state.finish(outcome)
         self._deliver_study()
         try:

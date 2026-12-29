@@ -23,7 +23,7 @@ from .facts import numbered
 from .finalcheck import drop_refused
 from .leads import oldest_title
 from .researchview import official_leads, research_view
-from .router import AI_DISABLED, GROUNDING, INPUT_MISSING, Check
+from .router import AI_DISABLED, GROUNDING, INPUT_MISSING, UNAVAILABLE, Check
 from .taskdefs import dossier_part, load_task
 from .writing import Writer
 
@@ -89,7 +89,7 @@ def _research_values(snapshot, cfg):
 
 
 def _research(snapshot, bundle, report, engine, cfg, leads):
-    """(``Research`` or None, pending key)."""
+    """(``Research`` or None, pending key, {cause: calls without an answer})."""
     dossier, text = research_view(snapshot, bundle, report, cfg, leads)
     task = load_task("research_press").build([dossier_part(text)], values=_research_values(snapshot, cfg))
     sources = {item["id"]: item for item in snapshot.get("sources") or []}
@@ -99,16 +99,16 @@ def _research(snapshot, bundle, report, engine, cfg, leads):
                                     cutoff=parse_time(snapshot["edition"]["asof"]), extraction=_extraction_mark(result))
     check = research.ResearchCheck(read)
     outcome = engine.run(task, check)
-    return check.best, outcome.pending
+    return check.best, outcome.pending, {} if check.best or outcome.pending else {outcome.reason: 1}
 
 
 def _agent(snapshot, bundle, report, store, engine, cfg, leads, search, get):
-    """([``Research``], page log) of a model without browser."""
+    """([``Research``], page log, {cause: calls without an answer}) of a model without browser."""
     dossier, text = research_view(snapshot, bundle, report, cfg, leads)
     cutoff = parse_time(snapshot["edition"]["asof"])
     desk = agent.Desk(engine, cfg, dossier=dossier, view=json.loads(text), cutoff=cutoff, oldest=oldest_title(cutoff), search=search, get=get,
                       sources={item["id"]: item for item in snapshot.get("sources") or []})
-    return desk.research((leads or {}).get("titles") or [], official_leads(dossier, bundle))
+    return *desk.research((leads or {}).get("titles") or [], official_leads(dossier, bundle)), desk.lost
 
 
 def _apply_log(snapshot, log, cfg):
@@ -278,7 +278,8 @@ def _missing_events(snapshot, reason):
 
 
 def extract(snapshot, bundle, store, engine, cfg, report=None, leads=None, search=None, get=fetch):
-    """Facts and events of the edition: ``{"snapshot", "facts", "missing", "pending"}``.
+    """Facts and events of the edition: ``{"snapshot", "facts", "missing", "pending", "lost"}``; ``lost``: {cause: calls of
+    the research without an answer}.
 
     ``report``: ``engine.data_report`` when it is already known (the research dossier then holds its analytics).
     ``leads``: {"titles", "closed_sites"}, where the research may look (``ai.leads``). ``search`` and ``get``: search of
@@ -286,16 +287,16 @@ def extract(snapshot, bundle, store, engine, cfg, report=None, leads=None, searc
     out = copy.deepcopy(snapshot)
     if engine is None:
         return {"snapshot": out, "facts": [], "missing": _missing_events(out, AI_DISABLED), "pending": []}
-    facts = []
+    facts, lost = [], {UNAVAILABLE: 1}
     if engine.available("research_press"):
-        found, pending = _research(out, bundle, report, engine, cfg, leads)
+        found, pending, lost = _research(out, bundle, report, engine, cfg, leads)
         if pending:
             return _waiting(snapshot, engine, pending, facts=[])
         if found is not None:
             facts += _apply_research(out, found, store, cfg)
             _apply_log(out, found.log, cfg)
     elif agent.available(engine):
-        founds, log = _agent(out, bundle, report, store, engine, cfg, leads, search, get)
+        founds, log, lost = _agent(out, bundle, report, store, engine, cfg, leads, search, get)
         for found in founds:
             facts += _apply_research(out, found, store, cfg)
         _apply_log(out, log, cfg)
@@ -306,7 +307,7 @@ def extract(snapshot, bundle, store, engine, cfg, report=None, leads=None, searc
     engine.publish_index([])
     if not any(entry["block"] == "events" for entry in missing):
         missing += _missing_events(out, INPUT_MISSING)
-    return {"snapshot": out, "facts": numbered(facts + extracted), "pending": [], "missing": _merge(missing)}
+    return {"snapshot": out, "facts": numbered(facts + extracted), "pending": [], "missing": _merge(missing), "lost": lost}
 
 
 def _waiting(snapshot, engine, key, **kw):
