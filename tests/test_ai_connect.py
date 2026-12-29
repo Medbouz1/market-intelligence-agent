@@ -10,6 +10,7 @@ from test_ai_support import NOW, TempCase, config, needs_jsonschema
 from market_intelligence import run
 from market_intelligence.ai import connect, providers
 from market_intelligence.ai.engine import build_engine
+from market_intelligence.ai.journal import CallJournal
 from market_intelligence.ai.outputs import read_output
 from market_intelligence.ai.types import AIResult, AuthError, InvalidRequest, ProviderUnavailable, Usage
 from market_intelligence.equity import run as equity
@@ -128,6 +129,18 @@ class ConnectTest(TempCase):
         code, _, saved = self.connect("openrouter:maker/model:free", env={"OPENROUTER_API_KEY": "abcdefgh"})
         self.assertEqual((code, saved["model"]), (0, "maker/model:free"))
         self.assertEqual(saved["table"]["capabilities"]["max_output_tokens"], 200_000)
+
+    def test_what_the_day_already_cost_is_said(self):
+        self.assertNotIn("Déjà dépensé", self.connect("gemini:gemini-x", "--prix", "1", "4")[1])
+        journal = CallJournal(self.dir / "ai_calls", clock=lambda: NOW)
+        journal.start(call_id="c1", estimated_cost_usd=1.5)
+        said = self.connect("gemini:gemini-x", "--prix", "1", "4")[1]
+        self.assertIn("Déjà dépensé aujourd'hui : 1,50 $", said)
+        self.assertNotIn("ATTENTION", said)
+        journal.start(call_id="c2", estimated_cost_usd=0.8)
+        said = self.connect("gemini:gemini-x", "--prix", "1", "4")[1]
+        self.assertIn("ATTENTION : 2,30 $ déjà dépensés aujourd'hui", said)
+        self.assertNotIn("ATTENTION", self.connect("gemini:gemini-x", "--prix", "1", "4", "--plafond", "6")[1])
 
     def test_the_caps_are_shown_and_a_price_above_one_of_them_is_said(self):
         _, said, saved = self.connect("gemini:gemini-x", "--prix", "1", "4")

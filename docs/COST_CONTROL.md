@@ -67,7 +67,7 @@ Section `[ai.budget]` de la configuration. Ils comptent ensemble la newsletter, 
 | Par appel | `max_output_tokens` de la tâche | selon la tâche | coupe une réponse trop longue |
 
 - Un prix inconnu bloque l'appel. Un appel interrompu, ou dont le service ne dit pas l'usage, compte à son estimation : une panne ne cache pas une dépense.
-- Les plafonds se règlent au branchement : `--plafond DOLLARS` fixe celui du jour, et porte celui du mois à 21 fois ce montant, sans jamais le baisser sous 40 $. La commande les affiche, et avertit quand une édition par jour ouvré ne tiendrait pas dedans.
+- Les plafonds se règlent au branchement : `--plafond DOLLARS` fixe celui du jour, et porte celui du mois à 21 fois ce montant, sans jamais le baisser sous 40 $. La commande les affiche, et avertit quand une édition par jour ouvré ne tiendrait pas dedans, ou quand ce qui est déjà dépensé dans la journée n'en laisse plus la place (deux modèles comparés le même jour).
 - Les alertes sont écrites dans le journal. La commande d'édition ne les imprime pas et ne les envoie pas.
 
 ## 5. Comptabilité

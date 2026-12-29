@@ -25,7 +25,9 @@ from ..config import deep_merge, load_config
 from ..fmt import PARIS, number
 from ..runstate import read_json, write_json
 from . import providers as adapters
+from .budget import Budget
 from .costs import MTOK
+from .journal import CallJournal
 from .taskdefs import TASKS, load_task
 from .types import AITask, AuthError, InvalidRequest, ProviderError, ProviderUnavailable, RateLimited
 
@@ -210,7 +212,7 @@ def _edition_cost(caps):
     return 0.0 if caps.free or prices is None else (EDITION_TOKENS[0] * prices.input + EDITION_TOKENS[1] * prices.output) / MTOK
 
 
-def _summary(name, model, table, caps, budget, latency):
+def _summary(name, model, table, caps, budget, latency, used):
     prices, cost = caps.prices_usd_per_mtok, budget["expected_edition_usd"]
     form = "schéma imposé" if caps.structured_output else "format JSON" if caps.json_mode else "consigne écrite"
     lines = ["BRANCHÉ : " + name + ":" + model + " répond pour la newsletter, les études et les questions.",
@@ -234,10 +236,15 @@ def _summary(name, model, table, caps, budget, latency):
                      "Les relever ensemble avec --plafond DOLLARS (par jour).")
     elif both > budget["day_usd"]:
         lines.append("Une étude coûte jusqu'à autant qu'une édition : pour une étude le même jour, ajouter --plafond " + str(math.ceil(both)) + ".")
+    if cost and used:
+        lines.append("Déjà dépensé aujourd'hui : " + number(used, 2) + " $." if used + cost <= budget["day_usd"] else
+                     "ATTENTION : " + number(used, 2) + " $ déjà dépensés aujourd'hui, il ne reste pas de quoi faire une édition "
+                     "avant demain. Relever le plafond avec --plafond DOLLARS (par jour).")
     return lines + ["Retour à la session Claude : python -m market_intelligence.ai.connect session"]
 
 
 def _connect(cfg, args, env, get, now):
+    from ..run import folders_from                     # which imports this module
     name, _, model = args.choix.partition(":")
     if not model:
         raise NotConnected("attendu : service:modèle, par exemple mistral:mistral-large-latest, ou « session »")
@@ -256,10 +263,12 @@ def _connect(cfg, args, env, get, now):
     usual = cfg["ai"]["budget"]
     budget = {"day_usd": args.plafond or usual["day_usd"], "month_usd": max(usual["month_usd"], MONTH * (args.plafond or 0)),
               "expected_edition_usd": round(_edition_cost(caps), 2)}
+    journal = CallJournal(folders_from(cfg, args.root, env).ai_calls, clock=now)
+    used = Budget(usual | budget, journal, clock=now).spent_day()
     control.folder(args.root)
     write_json(_file(args.root), {"provider": name, "model": model, "table": table, "budget": budget,
                                   "checked_at": now().isoformat(timespec="seconds")})
-    return _summary(name, model, table, caps, usual | budget, latency)
+    return _summary(name, model, table, caps, usual | budget, latency, used)
 
 
 def _shown(cfg, root, env):
