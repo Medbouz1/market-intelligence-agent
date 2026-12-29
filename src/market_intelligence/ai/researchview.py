@@ -54,11 +54,11 @@ def _release_questions(dossier):
 
 
 def _mover_questions(dossier, titles):
-    """The stocks to explain: those that a title of the press names first."""
+    """The stocks to explain: the trading ideas, then those that a title of the press names."""
     known = {}
     for lead in titles:
         known.setdefault(lead["company"], []).append(lead["id"])
-    entries = sorted(dossier.of("mover"), key=lambda entry: entry.view["societe"] not in known)
+    entries = sorted(dossier.of("mover"), key=lambda entry: ("trading_idea" not in entry.view, entry.view["societe"] not in known))
     for entry in entries[:MAX_MOVERS]:
         refs = known.get(entry.view["societe"])
         yield ("Quelle raison publiée pour " + entry.view["societe"] + ", " + entry.levels["variation"] + " (" + entry.ref

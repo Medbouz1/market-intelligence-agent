@@ -101,7 +101,7 @@ class TestComplete(unittest.TestCase):
     def test_every_sub_block_is_there(self):
         self.assertEqual(list(self.block), list(quant.SUB_BLOCKS) + ["meta"])
         self.assertEqual(quant.SUB_BLOCKS, ("horizons", "sparklines", "curves", "rotation", "styles", "breadth",
-                                            "movers", "volatility", "correlations", "technicals", "earnings"))
+                                            "movers", "ideas", "volatility", "correlations", "technicals", "earnings"))
 
     def test_shapes_of_the_contract(self):
         for name in ("horizons", "rotation", "styles", "breadth", "movers", "technicals", "earnings"):
@@ -120,6 +120,8 @@ class TestComplete(unittest.TestCase):
             self.assertEqual(max(len(group["up"]), len(group["down"])), 5)
             self.assertEqual({row["sector"] for row in group["up"] + group["down"]}, {"Fictif"})
         self.assertEqual(len(self.block["styles"]), 3)
+        self.assertEqual([(g["universe"], g["new"], g["open"]) for g in self.block["ideas"]],
+                         [("États-Unis", [], []), ("Europe", [], [])])
 
     def test_the_figures_expected_of_complete_data_are_not_null(self):
         row = next(r for r in self.block["horizons"] if r["instrument"] == "S&P 500")

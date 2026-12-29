@@ -97,31 +97,40 @@ def quant_entries(quant):
 
 # --- movers -----------------------------------------------------------------------------------
 
+def _idea_rows(quant):
+    """[(row, universe)] of the new trading ideas."""
+    return [(row, group) for group in _rows(quant.get("ideas")) for row in _rows(group.get("new"))]
+
+
 def mover_rows(quant):
-    """[(row, universe)] of the movers, the largest moves first within each universe and side."""
+    """[(row, universe)] of the movers, the largest moves first within each universe and side, then the other ideas."""
     out = []
     for universe in _rows(quant.get("movers")):
         rows = _rows(universe.get("up"))[:MAX_MOVERS] + _rows(universe.get("down"))[:MAX_MOVERS]
         out += [(row, universe) for row in rows if row.get("ticker") and is_number(row.get("change_1d"))]
-    return out
+    known = {row["ticker"] for row, _universe in out}
+    return out + [(row, group) for row, group in _idea_rows(quant) if row["ticker"] not in known]
 
 
 def mover_text(row, universe):
-    """Move as the edition prints it: « +4,2 % (séance du lundi 30 novembre) »."""
+    """Move as the edition prints it: « +4,2 % (séance du lundi 30 novembre) »; that of an idea is its whole fall."""
     day = _iso_date(universe.get("date") or str(universe.get("asof") or "")[:10])
-    text = change_text(row["change_1d"], "%")
+    text = (change_text(row["fall"], "%") + " en " + str(universe["rule"]["fall_sessions"]) + " séances" if "fall" in row
+            else change_text(row["change_1d"], "%"))
     return text + " (séance du " + date_words(day) + ")" if day else text
 
 
 def mover_entries(quant, facts):
     """``MV`` entries; the reasons come from the grounded research, never from the move itself."""
     reasons = {fact["mover"]: fact for fact in facts if fact.get("mover")}
+    ideas = {row["ticker"]: group.get("universe") for row, group in _idea_rows(quant)}
     out = []
     for n, (row, universe) in enumerate(mover_rows(quant), 1):
-        known = reasons.get(row["ticker"])
+        known, move = reasons.get(row["ticker"]), row.get("fall", row["change_1d"])
         view = {"ref": "MV" + str(n), "societe": row.get("name") or row["ticker"], "code": row["ticker"],
                 "indice": universe.get("universe"), "secteur": row.get("sector"),
-                "mouvement": "hausse" if row["change_1d"] > 0 else "baisse" if row["change_1d"] < 0 else "stable",
+                "mouvement": "hausse" if move > 0 else "baisse" if move < 0 else "stable",
+                "trading_idea": ideas.get(row["ticker"]),
                 "raison": known["reason"] if known else None}
         sources = _sources(universe) + (list(known["source_ids"]) if known else [])
         out.append(Entry("MV" + str(n), "mover", compact(view), list(dict.fromkeys(sources)),

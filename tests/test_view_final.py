@@ -84,7 +84,7 @@ class TestLayout(unittest.TestCase):
              "volatility",
              "correlations", "comovements", "readings"],
             ["scenarios", "cross_signal"],
-            ["sectors", "opportunities", "registers"],
+            ["ideas", "sectors", "opportunities", "registers"],
             ["agenda_rows", "earnings", "provenance_families", "sources", "collection", "limits", "production",
              "warning_groups"]])
 
@@ -338,7 +338,8 @@ class TestAnnexes(unittest.TestCase):
     def test_instruments_not_collected_with_their_cause(self):
         line = next(line for line in VIEW["limits"] if line.startswith("Non collectés"))
         self.assertEqual(line, "Non collectés : CSI 300 (aucune observation dans la collecte) ; Crédit IG US (écart), "
-                               "Crédit HY US (écart) (donnée sous licence, licence non prise).")
+                               "Crédit HY US (écart) (donnée sous licence, licence non prise) ; hors collecte : "
+                               "Gaz européen (TTF), Aluminium, Blé (Chicago), MOVE (volatilité des Treasuries).")
         self.assertEqual(sum(line.startswith(("Non collectés", "Indisponibles")) for line in VIEW["limits"]), 1)
 
     def test_critical_sources_by_name_or_counted(self):
@@ -390,10 +391,18 @@ class TestDataOnly(unittest.TestCase):
     """No AI text: data and calculations, deliberate and short."""
 
     def test_parts_without_content_are_named_not_shown(self):
-        self.assertEqual([p["number"] for p in BARE["parts"] if p["blocks"]], [1, 2, 3, 6])
-        self.assertTrue(BARE["degraded"]["line"].endswith("Parties 4 et 5 non publiées."))
-        self.assertIn("registers", part(BARE, 6))
-        self.assertEqual(part(BARE, 6).index("registers") + 1, part(BARE, 6).index("limits"))
+        self.assertEqual([p["number"] for p in BARE["parts"] if p["blocks"]], [1, 2, 3, 5, 6])
+        self.assertTrue(BARE["degraded"]["line"].endswith(" Partie 4 non publiée."))
+        self.assertEqual(part(BARE, 5), ["ideas", "registers"])
+
+    def test_registers_alone_leave_part_5(self):
+        snapshot = data_only(DEMO_V6)
+        del snapshot["quant"]["ideas"]
+        bare = build_view(finished(snapshot))
+        self.assertEqual([p["number"] for p in bare["parts"] if p["blocks"]], [1, 2, 3, 6])
+        self.assertTrue(bare["degraded"]["line"].endswith("Parties 4 et 5 non publiées."))
+        self.assertIn("registers", part(bare, 6))
+        self.assertEqual(part(bare, 6).index("registers") + 1, part(bare, 6).index("limits"))
 
     def test_calculated_blocks_are_all_there(self):
         self.assertEqual(part(BARE, 3), ["curves", "markets_table", "rotation", "styles", "breadth", "movers",

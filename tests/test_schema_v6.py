@@ -57,6 +57,15 @@ QUANT = {
         {"ticker": "FICA", "name": "Société A (fictive)", "sector": "Technologie", "change_1d": 9.4, "volume_ratio": 2.1}],
         "down": [{"ticker": "FICB", "name": "Société B (fictive)", "sector": None, "change_1d": -6.0,
                   "volume_ratio": None}]}],
+    "ideas": [{"universe": "États-Unis", "asof": "2026-11-30", "date": "2026-11-30", "currency": "$", "crossed": 4,
+               "rule": {"fall_sessions": 5, "fall_pct": 10, "min_names": 3, "horizon": 20, "invalid_pct": 10, "top": 5},
+               "record": {"since": 2016, "until": 2026, "cases": 3351, "gain": 1.3, "won_pct": 52, "worst": -17},
+               "new": [{"ticker": "FICB", "name": "Société B (fictive)", "sector": None, "change_1d": -6.0, "fall": -12.4,
+                        "volume_ratio": 0.8, "reference": 88.0, "before": 100.5, "invalid": 79.2}],
+               "open": [{"date": "2026-11-24", "sessions": 3, "rows": [
+                   {"ticker": "FICD", "name": None, "change": 2.0, "relative": 1.4}]}],
+               "closed": {"since": "2026-01-05", "n": 40, "mean": 1.1, "won_pct": 52.5, "worst": -21.0},
+               "source_ids": [SID]}],
     "volatility": {"vix": 15.2, "vix_prev": 15.9, "vix3m": 17.0, "term_ratio": 0.89, "vix_pctile_1y": 34.0,
                    "realised": [{"instrument": "S&P 500", "vol20": 9.8, "vol60": None}]},
     "correlations": {"window": 60, "pairs": [{"a": "S&P 500", "b": "Gold", "value": -0.21, "n": 58, "value_prev": 0.1}]},
@@ -164,6 +173,9 @@ class TestQuant(Base):
         self.assertBlocked("quant.movers.*raison sans source", edition(movers=movers))
         movers[0]["up"][0]["source_ids"] = [SID]
         self.assertEqual(validate(edition(movers=movers), CFG), [])
+        ideas = copy.deepcopy(QUANT["ideas"])
+        ideas[0]["new"][0]["reason"] = "EXEMPLE FICTIF : prévisions abaissées"
+        self.assertBlocked("quant.ideas.*raison sans source", edition(ideas=ideas))
 
     def test_structure(self):
         cases = (("horizons", "texte"), ("horizons", [{"label": "x"}]), ("horizons", [dict(QUANT["horizons"][0], unit="€")]),
@@ -183,6 +195,10 @@ class TestQuant(Base):
                  ("breadth", [dict(QUANT["breadth"][0], above_ma50_pct=140)]),
                  ("movers", [dict(QUANT["movers"][0], up=[{"ticker": "FICA", "change_1d": None}])]),
                  ("movers", [dict(QUANT["movers"][0], up={"ticker": "FICA"})]),
+                 ("ideas", [dict(QUANT["ideas"][0], universe="")]), ("ideas", [dict(QUANT["ideas"][0], new=None)]),
+                 ("ideas", [dict(QUANT["ideas"][0], new=[dict(QUANT["ideas"][0]["new"][0], invalid=None)])]),
+                 ("ideas", [dict(QUANT["ideas"][0], open=[{"date": "2026-11-24", "sessions": 3, "rows": [{"ticker": "FICD"}]}])]),
+                 ("ideas", [dict(QUANT["ideas"][0], closed={"n": "40"})]), ("ideas", [dict(QUANT["ideas"][0], record=None)]),
                  ("volatility", {"vix": "15"}), ("volatility", {"realised": [{"instrument": ""}]}),
                  ("correlations", {"window": 0, "pairs": []}),
                  ("correlations", {"window": 60, "pairs": [{"a": "x", "b": "y", "value": 1.2, "n": 60}]}),
@@ -215,6 +231,7 @@ class TestQuant(Base):
                 ("rotation", [dict(QUANT["rotation"][0], asof="2026-12-02")]),
                 ("breadth", [dict(QUANT["breadth"][0], asof="2026-12-01T17:30:00+01:00")]),
                 ("movers", [dict(QUANT["movers"][0], asof="2027-01-04")]),
+                ("ideas", [dict(QUANT["ideas"][0], open=[dict(QUANT["ideas"][0]["open"][0], date="2027-01-04")])]),
                 ("technicals", [dict(QUANT["technicals"][0], last_date="2026-12-03")]))
         for name, value in late:
             with self.subTest(block=name):

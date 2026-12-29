@@ -21,11 +21,12 @@ _REFUSED = ("blocked", "failed", "paywall", "summary_only")          # says some
 
 
 def _companies(snapshot):
-    """{name: ticker} of the stocks whose move wants a cause, the largest moves first."""
-    groups = (snapshot.get("quant") or {}).get("movers") or []
-    rows = [row for group in groups for row in (group.get("up") or []) + (group.get("down") or []) if row.get("name")]
+    """{name: ticker} of the stocks whose move wants a cause: the trading ideas, then the largest moves."""
+    quant = snapshot.get("quant") or {}
+    rows = [row for group in quant.get("movers") or [] for row in (group.get("up") or []) + (group.get("down") or [])]
     rows.sort(key=lambda row: -abs(row.get("change_1d") or 0))
-    return dict(list({row["name"]: row["ticker"] for row in rows}.items())[:MAX_COMPANIES])
+    rows = [row for group in quant.get("ideas") or [] for row in group["new"]] + rows
+    return dict(list({row["name"]: row["ticker"] for row in rows if row.get("name")}.items())[:MAX_COMPANIES])
 
 
 def _named(row, name):

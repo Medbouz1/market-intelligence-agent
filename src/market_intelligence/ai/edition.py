@@ -126,10 +126,10 @@ def _apply_consensus(snapshot, found):
 
 
 def _apply_reasons(snapshot, found):
-    """Reasons of the movers in the computed block, with their source: the tables print them under the names."""
-    known = {item["mover"]: item for item in found.movers}
-    for universe in (snapshot.get("quant") or {}).get("movers") or []:
-        for row in (universe.get("up") or []) + (universe.get("down") or []):
+    """Reasons of the movers and of the ideas in the computed block, with their source, printed under the names."""
+    known, quant = {item["mover"]: item for item in found.movers}, snapshot.get("quant") or {}
+    for group in (quant.get("movers") or []) + (quant.get("ideas") or []):
+        for row in (group.get("up") or []) + (group.get("down") or []) + (group.get("new") or []):
             if row.get("ticker") in known:
                 row["reason"] = known[row["ticker"]]["reason"]
                 row["source_ids"] = [known[row["ticker"]]["source_id"]]

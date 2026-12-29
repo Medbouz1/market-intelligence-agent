@@ -503,7 +503,7 @@ def fitted(view, fonts, part_break):
 FINAL_METHODS = {
     "curves": "curves", "markets_table": "markets_table", "rotation": "rotation", "styles": "styles",
     "breadth": "breadth",
-    "movers": "movers", "volatility": "volatility", "correlations": "volatility", "agenda_rows": "agenda_rows",
+    "movers": "movers", "ideas": "ideas", "volatility": "volatility", "correlations": "volatility", "agenda_rows": "agenda_rows",
     "earnings": "earnings", "watch_rest": "watch_rest",
     "provenance_families": "provenance_families", "warning_groups": "warnings",
 }

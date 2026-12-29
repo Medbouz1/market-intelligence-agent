@@ -259,7 +259,8 @@ class TestCrossAsset(unittest.TestCase):
         cov = V["coverage"]
         self.assertEqual(cov["collected"], 10)
         self.assertEqual(cov["missing"], ["Dow Jones", "Russell 2000", "Hang Seng", "CSI 300", "Kospi", "Argent",
-                                          "Crédit IG US (écart)"])
+                                          "Gaz européen (TTF)", "Aluminium", "Blé (Chicago)",
+                                          "MOVE (volatilité des Treasuries)", "Crédit IG US (écart)"])
         self.assertIn("non collectés : Dow Jones", cov["text"])
 
     def test_derived_spreads_say_computed(self):

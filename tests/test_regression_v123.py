@@ -3,6 +3,7 @@
 Fingerprints of the JSON report, of the Markdown edition and of the PDF texts (Helvetica, so that they do
 not depend on the fonts of the machine), taken on the code that preceded schema 0.4. A change here is a
 change of behaviour for editions already produced: it must be wanted, documented and reviewed.
+29/12/2026: TTF, aluminium, wheat and MOVE join the extended universe; the 0.3 editions list them as not collected.
 """
 import copy
 import hashlib
@@ -29,10 +30,10 @@ EXPECTED = {
             "markdown": "f5db656c198305aa", "pdf": "dc8eb58dfbd4fd36"},
     "0.2": {"warnings": "e3b0c44298fc1c14", "json": "ea0ba1380cf635fe",
             "markdown": "6941e12b4db9a147", "pdf": "b3223a3be582e8dc"},
-    "0.3": {"warnings": "e3b0c44298fc1c14", "json": "0fbca392b74f4c70",
-            "markdown": "57353532b9522d5b", "pdf": "10d2f7828364b212"},
-    "0.3 complete": {"warnings": "679bed2d47c9fc4f", "json": "b764670cd927fd14",
-                     "markdown": "4bdda4201ef4d92a", "pdf": "862bfaeb7eb814d2"},
+    "0.3": {"warnings": "e3b0c44298fc1c14", "json": "c4bd1fe0f8c7758a",
+            "markdown": "6ab1eb68d5b1a014", "pdf": "1b3162effa8efb84"},
+    "0.3 complete": {"warnings": "679bed2d47c9fc4f", "json": "16a3e0bfb1127da1",
+                     "markdown": "be0dbbd1c76d8042", "pdf": "12e2eb8b24637a9b"},
 }
 
 

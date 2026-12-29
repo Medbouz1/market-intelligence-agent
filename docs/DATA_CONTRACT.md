@@ -151,7 +151,7 @@ Chaque version est un sur-ensemble de la précédente. Les snapshots 0.1 à 0.5 
 | 0.5 | `edition.production.ai` | `mode`, `calls`, `cost_usd`, `models` ; `budget_day_usd` pour un fournisseur payant |
 | 0.5 | `extraction` | `{call_id, task, task_version}` sur un élément venu de l'IA |
 | 0.5 | `category` | sur `summary[]`, `macro[]`, `headlines[]` ; décidée par le code ([ARCHITECTURE.md](ARCHITECTURE.md) §6) |
-| 0.6 | `quant` | `horizons`, `sparklines`, `curves`, `rotation`, `styles`, `breadth`, `movers`, `volatility`, `correlations`, `technicals`, `earnings`, `meta` |
+| 0.6 | `quant` | `horizons`, `sparklines`, `curves`, `rotation`, `styles`, `breadth`, `movers`, `ideas` ([TRADING_IDEAS.md](TRADING_IDEAS.md)), `volatility`, `correlations`, `technicals`, `earnings`, `meta` |
 
 Une édition automatique sort en 0.6. Le plan initial prévoyait en 0.6 trois blocs (`curves`, `sector_indices`, `constituents`) : ils sont remplacés par le bloc unique `quant`.
 

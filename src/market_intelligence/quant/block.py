@@ -16,6 +16,7 @@ from .correlations import correlations
 from .curve_points import curves
 from .earnings import earnings
 from .horizon_rows import horizons, sparklines
+from .ideas import ideas
 from .inputs import Missing, french_dates, open_inputs
 from .movers import movers
 from .relative import rotation, rotation_codes, styles
@@ -29,8 +30,8 @@ def _sparklines(inputs):
 
 # Each returns (value, note), or (value, note, source ids) when the value cannot carry its sources.
 COMPUTED = {"horizons": horizons, "sparklines": _sparklines, "curves": curves, "rotation": rotation, "styles": styles,
-            "breadth": breadth, "movers": movers, "volatility": volatility, "correlations": correlations,
-            "technicals": technicals, "earnings": earnings}
+            "breadth": breadth, "movers": movers, "ideas": ideas, "volatility": volatility,
+            "correlations": correlations, "technicals": technicals, "earnings": earnings}
 SUB_BLOCKS = tuple(COMPUTED)
 
 

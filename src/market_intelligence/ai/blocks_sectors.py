@@ -159,9 +159,9 @@ def _name(row):
 def _watch(item, ctx):
     entry = ctx.dossier.entries[item["mover"]]
     row = entry.data["row"]
-    refs = list(dict.fromkeys([item["mover"]] + item["refs"]))
+    refs, move = list(dict.fromkeys([item["mover"]] + item["refs"])), row.get("fall", row["change_1d"])
     return {"name": _name(row), "move_text": mover_text(row, entry.data["universe"]),
-            "direction": (row["change_1d"] > 0) - (row["change_1d"] < 0), "reason": squash(item["reason"]),
+            "direction": (move > 0) - (move < 0), "reason": squash(item["reason"]),
             "source_ids": ctx.dossier.sources(refs)}
 
 

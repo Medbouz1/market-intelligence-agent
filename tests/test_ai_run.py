@@ -117,6 +117,16 @@ class SessionRunTest(TempCase):
         for row in published:                       # no reading: the PDF names the sources once, under the table
             row.update(why=None, higher_means=None, priced_in=None, reaction=None, interpretation=None)
         self.assertEqual([{s["url"] for s in r["sources"]} for r in interface.latest(report, self.cfg)["releases"]], own)
+        idea = {"ticker": "FICB", "name": None, "sector": None, "change_1d": -6.0, "fall": -12.4, "volume_ratio": 0.8,
+                "reference": 88.0, "before": 100.5, "invalid": 79.2, "reason": "x", "source_ids": published[0]["source_ids"]}
+        group = {"universe": "États-Unis", "date": "2026-11-30", "currency": "$", "crossed": 3, "new": [idea], "open": [], "closed": None,
+                 "record": {"since": 2016, "until": 2026, "cases": 3351, "gain": 1.3, "won_pct": 52, "worst": -17},
+                 "rule": {"fall_sessions": 5, "fall_pct": 10, "min_names": 3, "horizon": 20, "invalid_pct": 10, "top": 5}}
+        report["quant"]["ideas"] = [group]
+        given = interface.latest(report, self.cfg)["ideas"][0]
+        self.assertEqual((given["universe"], given["new"][0]["ticker"], given["new"][0]["fall"]), ("États-Unis", "FICB", "−12,4\xa0%"))
+        self.assertEqual(given["new"][0]["values"], {k: idea[k] for k in ("fall", "volume_ratio", "reference", "before", "invalid")})
+        self.assertTrue(given["new"][0]["sources"] and given["lines"][0].startswith("Bilan. "))
         report["edition"]["date"] = "2026-11-02"                               # an older edition made again
         interface.publish(report, self.folders.reports, self.clock(), self.cfg)
         self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["latest"]["date"], "2026-12-01")

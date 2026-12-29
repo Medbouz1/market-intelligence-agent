@@ -45,9 +45,9 @@ class Board:
     def counted(self):
         return [line for line in self.lines if line.change is not None]
 
-    def coverage_issue(self, minimum_pct):
-        """Why the coverage is too low to speak for the index, or None."""
-        covered = len(self.counted)
+    def coverage_issue(self, minimum_pct, closed_too=False):
+        """Why the coverage is too low to speak for the index, or None; ``closed_too`` counts the closed exchanges in."""
+        covered = len(self.counted) + (closed_too and sum(line.reason == CLOSED for line in self.lines))
         if covered and covered * 100 >= minimum_pct * self.members:
             return None
         return "couverture insuffisante (" + count(covered, "titre") + " sur " + str(self.members) + ")"

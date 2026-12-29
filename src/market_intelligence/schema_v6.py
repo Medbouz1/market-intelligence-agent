@@ -200,6 +200,14 @@ def _breadth(block, where):
             raise ValueError(path + " : hausses, baisses et stables dépassent les valeurs couvertes")
 
 
+def _reason(row, where):
+    """The published cause of a move is a text with its source."""
+    if row.get("reason") is not None and not isinstance(row["reason"], str):
+        raise ValueError(where + " : reason : texte attendu")
+    if row.get("reason") and not row.get("source_ids"):
+        raise ValueError(where + " : raison sans source (source_ids)")
+
+
 def _movers(block, where):
     for path, group in _entries(block, where):
         _texts(group, ("universe",), path)
@@ -209,10 +217,33 @@ def _movers(block, where):
                 if not _finite(row.get("change_1d")):
                     raise ValueError(inner + " : change_1d non numérique")
                 _numbers(row, ("volume_ratio",), inner)
-                if row.get("reason") is not None and not isinstance(row["reason"], str):
-                    raise ValueError(inner + " : reason : texte attendu")
-                if row.get("reason") and not row.get("source_ids"):
-                    raise ValueError(inner + " : raison sans source (source_ids)")
+                _reason(row, inner)
+
+
+def _figures(row, keys, where):
+    """Each key is a finite number."""
+    if not isinstance(row, dict) or not all(_finite(row.get(key)) for key in keys):
+        raise ValueError(where + " : " + ", ".join(keys) + " : nombres attendus")
+
+
+def _ideas(block, where):
+    for path, group in _entries(block, where):
+        _texts(group, ("universe", "currency"), path)
+        _figures(group, ("crossed",), path)
+        _figures(group.get("rule"), ("fall_sessions", "fall_pct", "min_names", "horizon", "invalid_pct", "top"),
+                 path + ".rule")
+        _figures(group.get("record"), ("since", "until", "cases", "gain", "won_pct", "worst"), path + ".record")
+        if group.get("closed") is not None:
+            _figures(group["closed"], ("n", "mean", "won_pct", "worst"), path + ".closed")
+        for inner, row in _objects(group.get("new"), path + ".new"):
+            _texts(row, ("ticker",), inner)
+            _figures(row, ("change_1d", "fall", "reference", "before", "invalid"), inner)
+            _numbers(row, ("volume_ratio",), inner)
+            _reason(row, inner)
+        for day, item in _objects(group.get("open"), path + ".open"):
+            for inner, row in _objects(item.get("rows"), day + ".rows"):
+                _texts(row, ("ticker",), inner)
+                _figures(row, ("change", "relative"), inner)
 
 
 def _volatility(block, where):
@@ -266,7 +297,7 @@ def _check_meta(block, where):
 
 
 CHECKS = {"horizons": _horizons, "sparklines": _sparklines, "curves": _curves, "rotation": _rotation,
-          "styles": _styles, "breadth": _breadth, "movers": _movers, "volatility": _volatility,
+          "styles": _styles, "breadth": _breadth, "movers": _movers, "ideas": _ideas, "volatility": _volatility,
           "correlations": _correlations, "technicals": _technicals, "earnings": _earnings, "meta": _check_meta}
 
 

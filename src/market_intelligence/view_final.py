@@ -26,7 +26,7 @@ PART_BLOCKS = (
     ("summary", "curves", "derived", "markets_table", "rotation", "styles", "breadth", "movers", "technicals",
      "volatility", "correlations", "comovements", "readings"),
     ("scenarios", "cross_signal", "learning"),
-    ("sectors", "opportunities", "portfolio", "exposures", "registers"),
+    ("ideas", "sectors", "opportunities", "portfolio", "exposures", "registers"),
     ("agenda_rows", "earnings", "provenance_families", "sources", "collection", "limits", "production",
      "warning_groups"),
 )
@@ -99,9 +99,10 @@ def clean(report):
         out[block] = [item for item in out[block] if item["text"].strip()]
     if isinstance(out.get("analytics"), dict):
         out["analytics"] = out["analytics"] | {key: _map(out["analytics"][key], change, _KEPT) for key in _ANALYTICS}
-    if isinstance((out.get("quant") or {}).get("movers"), list):
-        out["quant"] = out["quant"] | {"movers": _map(copy.deepcopy(out["quant"]["movers"]), drop_foreign,
-                                                        {"ticker", "asof", "source_ids"})}
+    for name in ("movers", "ideas"):
+        if isinstance((out.get("quant") or {}).get(name), list):
+            out["quant"] = out["quant"] | {name: _map(copy.deepcopy(out["quant"][name]), drop_foreign,
+                                                      {"ticker", "asof", "source_ids"})}
     out["headlines"] = [dict(h, title=drop_foreign(h["title"])) for h in out.get("headlines") or []]
     out["headlines"] = [h for h in out["headlines"] if sum(c.isalpha() for c in h["title"]) > 2]
     return out
@@ -616,7 +617,8 @@ def overlay(view, report, ctx, links, words):
     view |= {"layout": "final", "legend": LEGEND, "curves": curves, "derived": [] if curves else view["derived"],
              "markets_table": vq.markets_table(report, view["tiles"], cfg), "rotation": vq.rotation(quant),
              "styles": vq.styles(quant), "breadth": vq.breadth(quant), "movers": movers,
-             "movers_note": vq.movers_note(movers), "reconstituted": _reconstituted(report, ctx["asof"]),
+             "movers_note": vq.movers_note(movers), "ideas": vq.ideas(quant, links),
+             "ideas_note": vq.ideas_note(quant), "reconstituted": _reconstituted(report, ctx["asof"]),
              "volatility": vq.volatility(quant, cfg, "VIX" in codes), "correlations": vq.correlations(quant, cfg),
              "technicals": vq.technicals(report, cfg), "earnings": vq.earnings(quant),
              "agenda_rows": _agenda(view, report, view["events"], links),

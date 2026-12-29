@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from datetime import date
+from statistics import mean
 
 from .config import instrument_spec
 from .engine import MARKETS
@@ -44,6 +45,7 @@ GROUP_TITLES = {"actions": "Actions", "taux": "Taux", "devises": "Devises",
                 "matieres_premieres": "Matières premières",
                 "volatilite": "Volatilité", "credit": "Crédit", "cryptoactifs": "Cryptoactifs"}
 MAX_MOVERS = 5
+MAX_IDEA_DAYS = 3                        # days of open ideas named one by one, the last first
 MAX_EARNINGS_DAY = 6
 ENOUGH_SMA = "50"                        # an instrument without its 50-day average has not enough history
 MONTHS = ("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
@@ -120,6 +122,7 @@ def _label(code, cfg, given=None):
 BLOCK_NAMES = {"horizons": "horizons", "sparklines": "courbes de 60 séances", "curves": "courbes de taux",
                "rotation": "rotation",
                "styles": "styles", "breadth": "largeur", "movers": "plus fortes variations",
+               "ideas": "trading ideas",
                "volatility": "volatilité",
                "correlations": "corrélations", "technicals": "indicateurs techniques",
                "earnings": "résultats attendus"}
@@ -384,6 +387,85 @@ def movers(quant, links):
         if sides["up"] or sides["down"]:
             out.append({"universe": _t(group["universe"]), "asof": day_text(group.get("asof"))} | sides)
     return out
+
+
+# --- trading ideas ------------------------------------------------------------------------------------
+
+def _many(count, noun):
+    """« 1 séance », « 3 351 cas »."""
+    return number(count, 0) + " " + noun + ("s" if count > 1 and not noun.endswith("s") else "")
+
+
+def _gap(value, decimals=1, sign=True):
+    """« +1,1 point », « 17 points »: a difference of performances."""
+    return number(value, decimals, sign=sign) + " point" + ("s" if abs(_round(value, decimals)) >= 2 else "")
+
+
+def _idea_title(group):
+    count, status = group["crossed"], "aucune nouvelle idée"
+    crossed = _many(count, "valeur") + (" franchissent" if count > 1 else " franchit") + " le seuil"
+    if group["new"]:
+        status = crossed
+    elif count:
+        status += " (" + crossed + ", il en faut " + str(group["rule"]["min_names"]) + ")"
+    return " · ".join((_t(group["universe"]), "séance du " + day_text(group["date"]), status))
+
+
+def _open_ideas(days):
+    """The last days one by one with the change of each stock, the older ones by their mean."""
+    parts, words = [], [" (écart moyen avec les autres valeurs : "]           # in full once
+
+    def average(chosen):
+        return (words.pop() if words else " (écart : ") + _gap(mean(row["relative"] for day in chosen for row in day["rows"])) + ")"
+    for day in days[:MAX_IDEA_DAYS]:
+        names = [(row.get("name") or row["ticker"]) + (" " + signed(row["change"], decimals=1) if day["sessions"] else "")
+                 + (" (invalidée)" if row.get("invalidated") else "") for row in day["rows"]]
+        since = "depuis " + _many(day["sessions"], "séance") if day["sessions"] else "suivi à partir de la dernière clôture"
+        parts.append(day_text(day["date"]) + ", " + since + " : " + ", ".join(names)
+                     + (average([day]) if day["sessions"] else ""))
+    older = days[MAX_IDEA_DAYS:]
+    if older:
+        parts.append("et " + _many(len(older), "jour") + " plus ancien" + "s" * (len(older) > 1) + average(older))
+    return ["**En cours.** " + " ; ".join(parts) + "."] if parts else []
+
+
+def _record_of_ideas(group):
+    closed, record, text = group["closed"], group["record"], "**Bilan.** "
+    if closed:
+        text += ("Depuis le " + date.fromisoformat(closed["since"]).strftime("%d/%m/%Y") + ", " + _many(closed["n"], "idée") + " à terme : " + _gap(closed["mean"])
+                 + " en moyenne, " + number(closed["won_pct"], 0) + NB + "% de gagnantes, la pire à " + _gap(closed["worst"], 0) + ". ")
+    return [text + "Sur dix ans (" + str(record["since"]) + "-" + str(record["until"]) + ", " + _many(record["cases"], "cas") + ") : "
+            + _gap(record["gain"]) + ", " + number(record["won_pct"], 0) + NB + "% de gagnantes, un cas sur vingt perd plus de "
+            + _gap(-record["worst"], 0, sign=False) + "."]
+
+
+def ideas(quant, links):
+    """Trading ideas of each universe: the new ones with their levels, the follow-up of the open ones, the record of the rule."""
+    due, out = {row["ticker"]: day_text(row["date"]) for row in rows(quant, "earnings")}, []
+    for group in rows(quant, "ideas"):
+        new = [{"name": row.get("name") or row["ticker"], "ticker": row["ticker"], "sector": _t(row.get("sector")),
+                "fall": cell(row["fall"], "%", "5d", 1), "results": due.get(row["ticker"]),
+                "volume": "×" + NB + number(row["volume_ratio"], 1) if _finite(row.get("volume_ratio")) else None,
+                "reason": _t(row.get("reason")), "links": links(row.get("source_ids"))}
+               | {key: number(row[key], 2) + NB + group["currency"] for key in ("reference", "before", "invalid")}
+               for row in group["new"]]
+        out.append({"universe": _t(group["universe"]), "title": _idea_title(group), "new": new,
+                    "lines": _open_ideas(group["open"]) + _record_of_ideas(group)})
+    return out
+
+
+def ideas_note(quant):
+    """The rule of the ideas with its settings; None without the block."""
+    group = next(iter(rows(quant, "ideas")), None)
+    if group is None:
+        return None
+    rule = group["rule"]
+    return ("Règle fixe : une valeur a perdu " + number(rule["fall_pct"], 0) + NB + "% ou plus en " + str(rule["fall_sessions"])
+            + " séances, pour la première fois et le même jour que d'autres (" + str(rule["min_names"]) + " valeurs au moins) ; les "
+            + str(rule["top"]) + " au volume relatif le plus faible sont montrées. Hypothèse : un rebond contre la moyenne des valeurs, "
+            "mesuré sur " + str(rule["horizon"]) + " séances à partir de la clôture qui suit l'édition ; elle est invalidée "
+            + number(rule["invalid_pct"], 0) + NB + "% sous le dernier cours. Avantage mince, mesuré sans frais ni dividendes. "
+            "Cause citée seulement quand une source la donne. Ce ne sont ni conseil ni ordre.")
 
 
 # --- volatility and correlations -----------------------------------------------------------------------

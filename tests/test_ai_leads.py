@@ -43,6 +43,12 @@ class GatherTest(unittest.TestCase):
         self.assertEqual([(lead["id"], lead["company"], lead["publisher"]) for lead in out], [("L1", "Beta Group", "Agence Beta")])
         self.assertEqual(out[0]["published_at"], (ASOF - timedelta(hours=5)).isoformat())
 
+    def test_the_trading_ideas_are_searched_before_the_other_moves(self):
+        asked, base = [], snapshot(("AAA", "Alpha", -9.0))
+        base["quant"]["ideas"] = [{"new": [{"ticker": "CCC", "name": "Gamma", "change_1d": 0.4}]}]
+        leads.gather(base, {}, ASOF, lambda names: asked.extend(names) or {})
+        self.assertEqual(asked, ["Gamma", "Alpha"])
+
     def test_a_title_names_the_company_or_carries_its_ticker_the_first_ones_before_the_others(self):
         answers = {"Dollar Tree": [found("Dollar slips before the Fed"), found("Why the chain fell", 1, tickers=["DLTR"]),
                                    found("Dollar Tree cuts its outlook", 9)]}
@@ -110,6 +116,15 @@ class ResearchViewTest(unittest.TestCase):
         self.assertEqual(len(asked), MAX_MOVERS)
         self.assertIn("Société 30", asked[0])
         self.assertIn("pistes : L1", asked[0])
+
+    def test_the_trading_ideas_are_asked_first(self):
+        base = demo_snapshot()
+        base["quant"]["ideas"] = [{"universe": "Europe", "date": "2026-11-30", "source_ids": [], "rule": {"fall_sessions": 5},
+                                   "new": [{"ticker": "CCC", "name": "Société C (fictive)", "change_1d": -1.0, "fall": -11.0}]}]
+        _dossier, text = research_view(base, {}, None, config(), None)
+        asked = [question for question in json.loads(text)["priorites"] if question.startswith("Quelle raison publiée")]
+        self.assertIn("Société C (fictive)", asked[0])
+        self.assertIn("en 5 séances", asked[0])
 
     def test_without_leads_nothing_is_added(self):
         _dossier, view = self.view(None)

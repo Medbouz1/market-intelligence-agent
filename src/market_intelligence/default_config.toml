@@ -1249,6 +1249,32 @@ min_avg_turnover = 5000000
 volume_window = 20
 min_volume_points = 15
 
+# Trading ideas : des membres d'un indice qui ont beaucoup baissé ensemble (docs/TRADING_IDEAS.md). Un titre compte le
+# premier jour où il a perdu fall_pct % ou plus en fall_sessions séances, et seulement si min_names titres de l'univers
+# franchissent ce seuil le même jour ; sont montrés les top au volume relatif le plus faible. Suivi sur horizon séances ;
+# niveau d'invalidation à invalid_pct % sous le dernier cours. ``record`` : mesure de cette règle exacte, relevée le
+# 29/12/2026 (gain moyen en points contre la moyenne des membres, part des cas gagnants, un cas sur vingt fait pire
+# que worst ; sans frais ni dividendes). À mesurer de nouveau si un seuil change.
+[quant.ideas]
+fall_sessions = 5
+fall_pct = 10
+min_names = 3
+top = 5
+horizon = 20
+invalid_pct = 10
+
+[[quant.ideas.universes]]
+name = "États-Unis"
+indices = ["S&P 500"]
+currency = "$"
+record = {since = 2016, until = 2026, cases = 3351, gain = 1.3, won_pct = 52, worst = -17}
+
+[[quant.ideas.universes]]
+name = "Europe"
+indices = ["Euro Stoxx 50", "CAC 40"]
+currency = "€"
+record = {since = 2016, until = 2026, cases = 421, gain = 1.8, won_pct = 56, worst = -12}
+
 # Volatilité : indices du Cboe, centile sur un an (minimum de clôtures), volatilité réalisée 20 et 60 séances
 # (en % : le bloc n'a pas d'unité, un taux serait en points de base).
 [quant.volatility]
