@@ -221,7 +221,7 @@ def _summary(name, model, table, caps, budget, latency, used):
              + " en sortie.",
              "Prix : gratuit." if not cost else
              "Prix : " + number(prices.input, 2) + " $ par million de jetons en entrée, " + number(prices.output, 2)
-             + " $ en sortie, soit environ " + number(cost, 2) + " $ par édition."]
+             + " $ en sortie, soit environ " + number(cost, 2) + " $ par édition, le double si le modèle réfléchit longuement."]
     if cost:
         lines.append("Plafonds : " + number(budget["day_usd"], 2) + " $ par jour et " + number(budget["month_usd"], 2)
                      + " $ par mois, newsletter, études et questions ensemble.")
