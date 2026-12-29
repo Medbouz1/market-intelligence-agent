@@ -17,7 +17,7 @@ from ..collect.fetch import fetch
 from ..collect.store import RawStore
 from ..config import load_config
 from ..fmt import PARIS
-from ..run import EXIT, Edition, Folders, Waiting, _day, cause
+from ..run import EXIT, Edition, Folders, Waiting, _day, cause, title_search
 from ..runstate import OK, PARTIAL, SKIPPED, EditionLock, EditionLocked, open_run, read_json, write_json
 from ..yahoo.guards import clean
 from . import bundle as bd
@@ -26,7 +26,7 @@ from .client import EquityClient
 from .texts import pct, points
 from .universe import settings
 
-NAME = "equity"
+NAME, TITLES = "equity", 40                                 # titles asked per search of a study
 
 
 def folders_of(cfg, root, env=None):
@@ -79,14 +79,14 @@ class Study(Edition):
 
     def research(self):
         report = read_json(self.file("analysis.json"))
-        engine, facts, sources = self._ai(report), [], []
+        engine, found = self._ai(report), {"facts": [], "sources": [], "log": []}
         if engine is not None:
             from .prose import research
-            facts, sources, pending = research(report, self.store, engine, self.cfg)
+            found, pending = research(report, self.store, engine, self.cfg, search=title_search(self.cfg, TITLES), get=self.fetcher)
             if pending:
                 engine.publish_index([pending])
                 raise Waiting([pending])
-        write_json(self.file("facts.json"), {"facts": facts, "sources": sources})
+        write_json(self.file("facts.json"), found)
         return SKIPPED if engine is None else OK, None, ["facts.json"]
 
     def write(self):

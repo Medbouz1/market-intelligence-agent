@@ -183,7 +183,7 @@ class SessionRunTest(TempCase):
     def test_the_leads_are_gathered_once_and_the_same_order_comes_back_after_the_answer(self):
         searched = []
 
-        def search(names):
+        def search(names, lang="en-US"):
             searched.extend(names)
             at = self.clock() - timedelta(hours=len(searched))        # another search would not give the same titles
             return {name: [{"title": name + " publie un avis", "provider": "Agence", "url": "https://example.org/a", "tickers": [],

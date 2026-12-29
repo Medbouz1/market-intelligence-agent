@@ -27,12 +27,41 @@ def snapshot(*rows):
         {"ticker": ticker, "name": name, "change_1d": change} for ticker, name, change in rows]}]}}
 
 
+class CompanyTest(unittest.TestCase):
+    def test_a_study_reads_the_titles_of_a_quarter_the_results_included(self):
+        asked, results = [], found("Stellantis earnings beat forecasts", hours=60 * 24)
+
+        def search(words, lang="en-US"):
+            asked.extend(words)
+            return {"Stellantis N.V.": [found("Stellantis slides"), found("Carmakers in 2026", tickers=["STLA"]), found("Oil slips"),
+                                        found("Stellantis in summer", hours=150 * 24)],
+                    "Stellantis earnings": [results, found("Stellantis slides")]}
+        out = leads.of_company("Stellantis N.V.", "STLA", ASOF, search)
+        self.assertEqual(asked, ["Stellantis N.V.", "Stellantis earnings", "Stellantis results", "Stellantis CEO"])
+        self.assertEqual([(lead["id"], lead["title"]) for lead in out],
+                         [("L1", "Stellantis slides"), ("L2", "Carmakers in 2026"), ("L3", "Stellantis earnings beat forecasts")])
+        self.assertEqual(leads.of_company("Stellantis N.V.", "STLA", ASOF, None), [])
+
+    def test_a_european_company_is_also_searched_in_the_language_of_its_exchange(self):
+        def search(words, lang="en-US"):
+            asked.append((lang, words))
+            return {word: [found("Alpha " + lang)] for word in words}
+        for ticker, lang in (("AAA.PA", "fr-FR"), ("AAA.DE", "de-DE"), ("AAA.CO", "en-GB")):
+            asked = []
+            out = leads.gather(snapshot((ticker, "Alpha", -3.0), ("BBB", "Alpha Beta", -2.0)), {}, ASOF, search)
+            self.assertEqual(asked, [("en-US", ["Alpha", "Alpha Beta"]), (lang, ["Alpha"])])
+            self.assertEqual([(lead["title"], lead["lang"]) for lead in out], [("Alpha en-US", "en"), ("Alpha " + lang, lang[:2])])
+        asked = []
+        leads.of_company("Alpha SA", "AAA.PA", ASOF, search)
+        self.assertEqual(asked[1:], [("fr-FR", ["Alpha"])], "the press never writes the legal form")
+
+
 class GatherTest(unittest.TestCase):
     def gather(self, rows=(), headlines=(), answers=None, asof=ASOF):
         self.asked = []
 
-        def search(names):
-            self.asked += names
+        def search(names, lang="en-US"):
+            self.asked += names if lang == "en-US" else []
             return {name: (answers or {}).get(name, []) for name in names}
         return leads.gather(snapshot(*rows), {"headlines": list(headlines)}, asof, search)
 
@@ -46,7 +75,7 @@ class GatherTest(unittest.TestCase):
     def test_the_trading_ideas_are_searched_before_the_other_moves(self):
         asked, base = [], snapshot(("AAA", "Alpha", -9.0))
         base["quant"]["ideas"] = [{"new": [{"ticker": "CCC", "name": "Gamma", "change_1d": 0.4}]}]
-        leads.gather(base, {}, ASOF, lambda names: asked.extend(names) or {})
+        leads.gather(base, {}, ASOF, lambda names, lang="en-US": asked.extend(names) or {})
         self.assertEqual(asked, ["Gamma", "Alpha"])
 
     def test_a_title_names_the_company_or_carries_its_ticker_the_first_ones_before_the_others(self):
@@ -58,6 +87,14 @@ class GatherTest(unittest.TestCase):
     def test_a_company_is_known_by_its_short_name(self):
         out = self.gather([("HSY", "Hershey Company (The)", 3.0)], answers={"Hershey Company (The)": [found("Hershey rises on cocoa")]})
         self.assertEqual(len(out), 1)
+
+    def test_a_short_name_keeps_what_tells_two_companies_apart(self):
+        for name, short in (("Bank of America Corporation", "Bank of America"), ("Stellantis N.V.", "Stellantis"),
+                            ("Schneider Electric S.E.", "Schneider Electric"), ("The Coca-Cola Company", "Coca-Cola"),
+                            ("L'Oréal S.A.", "L'Oréal"), ("NVIDIA Corporation", "NVIDIA"), ("Eli Lilly and Company", "Eli Lilly")):
+            self.assertEqual(leads.short_name(name), short)
+        out = self.gather([("BAC", "Bank of America", 2.0)], answers={"Bank of America": [found("Bank of Japan lifts rates")]})
+        self.assertEqual(out, [])
 
     def test_old_future_and_undated_titles_are_left_out(self):
         answers = {"Alpha": [found("Alpha old", hours=80), found("Alpha later", hours=-1), found("Alpha undated", published_at=None),

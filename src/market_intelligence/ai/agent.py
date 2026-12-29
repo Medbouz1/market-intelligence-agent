@@ -21,6 +21,7 @@ from .researchview import lead_view
 from .taskdefs import dossier_part, load_task
 
 TURNS = 2
+OFFICIAL_CUT = 3                      # a release of results or minutes are read three times further than an article
 
 
 def available(engine):
@@ -49,7 +50,7 @@ class Desk:
         """([``Research``], page log): the titles are those of the dossier, its official releases apart."""
         known, new, left = list(titles), [], rs.settings(self.cfg)["page_budget"]
         for turn in range(TURNS - 1, -1, -1):
-            leads = {lead["id"]: lead for lead in [*known, *official]}
+            leads = {lead["id"]: lead for lead in [*official, *known]}
             plan = self._plan({"tours_restants": turn, "pages_restantes": left, "nouvelles_pistes": [lead_view(lead) for lead in new],
                                "pages_lues": self.read, "pages_fermees": self.closed, "faits_trouves": self._told()}, leads)
             chosen = [ref for ref in dict.fromkeys(plan["pages"]) if ref in leads and ref not in self.read + self.closed][:left]
@@ -62,10 +63,10 @@ class Desk:
         return self.founds, self.log
 
     def _plan(self, state, leads):
-        """What to open and to search; the order of the code when the model gives no readable answer."""
+        """What to open and to search. Without a readable answer: the order of the code at first, nothing more afterwards."""
         part = dossier_part(json.dumps(compact(state), ensure_ascii=False, indent=1), part_id="ETAT")
         outcome = self.engine.run(load_task("plan_research").build([self.context, part]))
-        return outcome.result.output if outcome.result else {"pages": list(leads), "searches": []}
+        return outcome.result.output if outcome.result else {"pages": [] if self.log else list(leads), "searches": []}
 
     def _told(self):
         """What the research already holds, in a few words each."""
@@ -84,8 +85,9 @@ class Desk:
                 self.documents += 1
                 opened.append((_declared(lead, page, self.documents), page.text))
         limit = docs.settings(self.cfg)["max_document_chars"]
-        shown = [docs.Document(Proof(declared["id"], declared, text), docs._cut(text, limit)[0], declared["title"], declared["publisher"],
-                               declared["published_at"]) for declared, text in opened]
+        shown = [docs.Document(Proof(declared["id"], declared, text),
+                               docs._cut(text, limit * (OFFICIAL_CUT if declared["kind"] == "official" else 1))[0],
+                               declared["title"], declared["publisher"], declared["published_at"]) for declared, text in opened]
         for group in docs.batches(shown, self.cfg):
             self._read(group)
 

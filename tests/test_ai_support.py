@@ -98,12 +98,23 @@ class Model:
         return [[part.text for part in task.context] for task in self.seen if task.name == name]
 
 
+def model_config(*names):
+    """Configuration where the provider of ``only(model)`` alone answers the tasks ``names``; no search on Yahoo."""
+    routes = {name: {"candidates": ["fake:m"] if name in names else [], "allow_unevaluated": True} for name in config()["ai"]["routes"]}
+    return config({"yahoo": {"enabled": False},
+                   "ai": {"providers": {"fake": {"adapter": "replay", "enabled": True}}, "routes": routes}})
+
+
+def only(model):
+    """Context where ``model`` is the only provider that can be built."""
+    return mock.patch("market_intelligence.ai.engine.adapters.create",
+                      side_effect=lambda name, *a, **kw: (model, None) if name == "fake" else (None, "absent"))
+
+
 def model_engine(model, folder, clock, *names):
     """(configuration, engine) where ``model`` alone answers the tasks ``names``."""
-    routes = {name: {"candidates": ["fake:m"] if name in names else [], "allow_unevaluated": True} for name in config()["ai"]["routes"]}
-    cfg = config({"ai": {"providers": {"fake": {"adapter": "replay", "enabled": True}}, "routes": routes}})
-    with mock.patch("market_intelligence.ai.engine.adapters.create",
-                    side_effect=lambda name, *a, **kw: (model, None) if name == "fake" else (None, "absent")):
+    cfg = model_config(*names)
+    with only(model):
         return cfg, build_engine(cfg, {}, journal_dir=folder / "ai_calls", now=clock, sleep=clock.sleep)
 
 

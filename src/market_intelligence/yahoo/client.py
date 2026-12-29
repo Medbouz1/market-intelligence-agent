@@ -18,6 +18,8 @@ from ..fmt import PARIS
 
 PAGE = 100                                  # rows of one calendar page (limit of Yahoo)
 MAX_PAGES = 12
+ENGLISH = "en-US"
+SEARCH = "https://query2.finance.yahoo.com/v1/finance/search"       # another edition: yfinance only offers the English one
 _NOT_FOUND = ("YFPricesMissingError", "YFTzMissingError", "YFTickerMissingError", "YFInvalidPeriodError")
 _PRICES = ("open", "high", "low", "close", "adj close", "volume")
 _EVENT_COLUMNS = {"event": ("event",), "region": ("country code", "region"), "time": ("event time",),
@@ -358,10 +360,14 @@ class YahooClient:
             return [_article(raw) for raw in self._module.Ticker(ticker).get_news(count=count) or []]
         return self._do("news", ticker, call)
 
-    def search(self, name, count):
-        """Titles that a search by name gives, with the tickers each one is about."""
+    def search(self, name, count, lang=ENGLISH):
+        """Titles that a search by name gives in one edition of Yahoo (« fr-FR »), with the tickers each one is about."""
         def call():
-            found = self._module.Search(name, max_results=1, news_count=count, lists_count=0,
-                                        timeout=self._settings["timeout_s"])
-            return [_found(raw) for raw in found.news or []]
-        return self._do("search", name, call)
+            if lang == ENGLISH:
+                return [_found(raw) for raw in self._module.Search(name, max_results=1, news_count=count, lists_count=0,
+                                                                   timeout=self._settings["timeout_s"]).news or []]
+            params = {"q": name, "quotesCount": 1, "newsCount": count, "listsCount": 0, "newsQueryId": "news_cie_vespa",
+                      "lang": lang, "region": lang[3:]}
+            found = self._module.data.YfData().get(url=SEARCH, params=params, timeout=self._settings["timeout_s"])
+            return [_found(raw) for raw in found.json().get("news") or []]
+        return self._do("search", name + " " + lang, call)

@@ -92,17 +92,19 @@ def extra_collectors(cfg):
 
 
 def title_search(cfg, count=SEARCH_COUNT):
-    """Search of press titles by company name or subject: {words: rows, or the error of that search}. None without Yahoo."""
+    """Search of press titles by company name or subject, in one edition of Yahoo: {words: rows, or the error of that search}.
+
+    None without Yahoo."""
     if not cfg.get("yahoo", {}).get("enabled"):
         return None
-    from .yahoo.client import YahooClient, YahooError
+    from .yahoo.client import ENGLISH, YahooClient, YahooError
 
-    def search(names):
+    def search(names, lang=ENGLISH):
         try:
             client = YahooClient(cfg["yahoo"] | {"budget_s": SEARCH_BUDGET_S})
         except YahooError:                                 # no library: the collection has already said so
             return {}
-        return dict(zip(names, client.map(lambda name: client.search(name, count), names)))
+        return dict(zip(names, client.map(lambda name: client.search(name, count, lang), names)))
     return search
 
 

@@ -117,6 +117,13 @@ class AgentTest(AgentCase):
         result = edition.extract(self.snapshot, bundle, self.store, ai, cfg, report=data_report(self.snapshot, cfg), get=Site(self.pages))
         self.assertEqual([(f["text"], f["category"]) for f in result["facts"]], [(found["text"], "established")])
 
+    def test_an_official_text_is_shown_longer_than_an_article(self):
+        self.pages = {lead["url"]: "<main><p>" + ("Revenue rose in every segment. " * 40 + "</p><p>") * 20 + "</p></main>" for lead in self.titles}
+        self.titles[0]["kind"] = "official"
+        self.extract([{"pages": ["L1", "L2"], "searches": []}] * 2, [NOTHING, NOTHING])
+        official, press = (len(text) for call in self.model.sent("read_pages") for text in call[1:])
+        self.assertGreater(official, 1.9 * press)
+
     def test_nothing_to_open_ends_the_research_without_reading(self):
         self.titles = []
         result = self.extract([{"pages": [], "searches": []}], [])

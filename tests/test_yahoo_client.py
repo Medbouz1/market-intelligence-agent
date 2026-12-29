@@ -109,7 +109,12 @@ class Library(SimpleNamespace):
             def __init__(self, query, **options):
                 library.asked.append((query, options))
                 self.news = library.found
-        self.Ticker, self.Search = Ticker, Search
+
+        class YfData:
+            def get(self, **options):
+                library.asked.append(options)
+                return SimpleNamespace(json=lambda: {"news": library.found})
+        self.Ticker, self.Search, self.data = Ticker, Search, SimpleNamespace(YfData=YfData)
 
     infos, articles, found = {}, [], []
 
@@ -293,6 +298,11 @@ class TestOthers(unittest.TestCase):
         self.assertEqual(rows[0], {"title": "Fictif chute", "provider": "Agence", "type": "STORY", "url": "https://example.org/1",
                                    "published_at": at, "updated_at": at, "tickers": ["F.PA"]})
         self.assertEqual((rows[1]["published_at"], rows[1]["tickers"]), (None, []))
+        self.assertEqual(client(library).search("Fictif SA", 4, "fr-FR"), rows)              # the French edition
+        asked = library.asked[-1]
+        self.assertEqual({key: asked["params"][key] for key in ("q", "newsCount", "lang", "region")},
+                         {"q": "Fictif SA", "newsCount": 4, "lang": "fr-FR", "region": "FR"})
+        self.assertEqual(asked["timeout"], 7)
 
 
 class Query(SimpleNamespace):

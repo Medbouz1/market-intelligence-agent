@@ -11,6 +11,7 @@ import re
 from dataclasses import replace
 from urllib.parse import urlsplit
 
+from ..ai import agent, leads
 from ..ai import research as rs
 from ..ai.blocks_base import Context, alternatives_errors, text_errors, unknown_refs, with_alternatives
 from ..ai.categories import LABELS, weakest
@@ -19,12 +20,14 @@ from ..ai.entries import Entry
 from ..ai.facts import numbered
 from ..ai.grounding import add_value, new_grounds, squash
 from ..ai.prose import is_attributed, strongest
+from ..ai.researchview import lead_view
 from ..ai.router import AI_DISABLED, GROUNDING, INVALID, Check, Verdict
 from ..ai.taskdefs import _SHARED, _read, dossier_part, load_task
 from ..ai.types import AITask
+from ..collect.fetch import FetchError, fetch
 from ..engine import parse_time
 from ..provenance import organisation
-from . import tasks, view
+from . import filings, tasks, view
 from . import texts as t
 from .flows import segment
 
@@ -79,16 +82,47 @@ def _values(report):
 
 # --- research --------------------------------------------------------------------------------------------
 
-def research(report, store, engine, cfg):
-    """(facts, sources, pending key) of the research; nothing without a provider that can open pages."""
-    if not engine.available("research_press"):
-        return [], [], None
+def research(report, store, engine, cfg, *, search=None, get=fetch):
+    """({"facts", "sources", "log"}, pending key) of the research, by a session that browses or by the agent.
+
+    ``search`` and ``get``: search of titles and reading of a page, for a model that cannot browse (``ai.agent``)."""
     cfg = company_config(report, cfg)
-    conf, dossier = rs.settings(cfg), build_dossier(report, [], cfg)
+    dossier = build_dossier(report, [], cfg)
+    split = [tasks.SEGMENTS.format(period=t.period(report["income_flow"]))] if report.get("income_flow") else []
+    shown = dossier.view() | {"priorites": split + list(tasks.QUESTIONS)}
+    if engine.available("research_press"):
+        found, log, pending = _by_session(report, dossier, shown, engine, cfg)
+    elif agent.available(engine):
+        (found, log), pending = _by_agent(report, dossier, shown, engine, cfg, search, get), None
+    else:
+        found, log, pending = [], [], None
+    found = [rs.archive(one, store, cfg) for one in found]
+    return {"facts": numbered([fact for one in found for fact in one.facts]), "log": log,
+            "sources": list({source["id"]: source for one in found for source in one.sources}.values())}, pending
+
+
+def _by_agent(report, dossier, shown, engine, cfg, search, get):
+    """([``Research``], page log) of a model without browser: titles of a quarter, filings of a US company."""
+    asof, log, official = parse_time(report["asof"]), [], []
+    try:
+        official = filings.leads(report["ticker"], asof, get)
+    except (FetchError, KeyError, ValueError) as exc:                       # the titles of the press remain
+        log = [{"url": filings.TICKERS, "at": engine.clock().isoformat(timespec="seconds"),
+                "status": getattr(exc, "status", "failed"), "note": "dépôts de la société non lus : " + str(exc)}]
+    titles = leads.of_company(report["name"], report["ticker"], asof, search)
+    shown = shown | {"communiques_officiels": list(map(lead_view, official)), "pistes": list(map(lead_view, titles))}
+    desk = agent.Desk(engine, cfg, dossier=dossier, text=json.dumps(shown, ensure_ascii=False, indent=1), sources={}, cutoff=asof,
+                      oldest=asof - leads.QUARTER, search=search, get=get)
+    found, opened = desk.research(titles, official)
+    return found, log + opened
+
+
+def _by_session(report, dossier, shown, engine, cfg):
+    """([``Research``], page log, pending key) of a session that opens the pages itself."""
+    conf = rs.settings(cfg)
     values = _values(report) | {"page_budget": conf["page_budget"], "time_budget": conf["time_budget_minutes"],
                                 "forbidden_sites": ", ".join(conf["forbidden_hosts"]) or "aucun"}
-    split = [tasks.SEGMENTS.format(period=t.period(report["income_flow"]))] if report.get("income_flow") else []
-    text = json.dumps(dossier.view() | {"priorites": split + list(tasks.QUESTIONS)}, ensure_ascii=False, indent=1)
+    text = json.dumps(shown, ensure_ascii=False, indent=1)
     task = load_task("research_press").build([dossier_part(text)], values=values)
     task = replace(task, instruction=tasks.RESEARCH_INSTRUCTION.format(
         website=report["identity"].get("website") or "officiel", **values).strip())
@@ -101,8 +135,7 @@ def research(report, store, engine, cfg):
     outcome = engine.run(task, check)
     if outcome.pending or check.best is None:
         return [], [], outcome.pending
-    found = rs.archive(check.best, store, cfg)
-    return numbered(found.facts), found.sources, None
+    return [check.best], check.best.log, None
 
 
 # --- writing ------------------------------------------------------------------------------------------------

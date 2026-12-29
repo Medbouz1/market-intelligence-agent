@@ -15,15 +15,15 @@ HTML = ("<html><nav>Menu</nav><article><h2>Other story</h2></article><article><h
 class Site:
     """Fictitious web: {url: text, or the error to raise}; the addresses asked are kept in order."""
 
-    def __init__(self, answers):
-        self.answers, self.asked = answers, []
+    def __init__(self, answers, at=AT):
+        self.answers, self.asked, self.at = answers, [], at
 
-    def __call__(self, url, allowed_hosts):
+    def __call__(self, url, **_kw):
         self.asked.append(url)
         answer = self.answers.get(url, FetchError("réponse HTTP 404", "not_found", 404))
         if isinstance(answer, Exception):
             raise answer
-        return Response(url, 200, "text/html; charset=utf-8", {}, answer.encode("utf-8"), AT)
+        return Response(url, 200, "text/html; charset=utf-8", {}, answer.encode("utf-8"), self.at)
 
 
 def opened(answers, *urls):

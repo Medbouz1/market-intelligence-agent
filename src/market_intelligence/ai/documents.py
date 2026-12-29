@@ -20,7 +20,8 @@ from .taskdefs import document_part
 DEFAULTS = {"max_documents": 40, "max_document_chars": 12_000, "max_age_hours": 96, "batch_documents": 6,
             "batch_chars": 30_000, "max_event_days": 45}
 _TEXTUAL = ("text/", "application/xml", "application/rss", "application/atom", "application/xhtml", "application/json")
-_SKIPPED = {"script", "style", "noscript", "svg", "nav", "header", "footer", "form", "template"}
+_SKIPPED = {"script", "style", "noscript", "svg", "nav", "header", "footer", "form", "template",
+            "ix:header"}                                         # hidden accounting tags of a filing with the SEC
 _BREAKS = {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "table", "section", "article", "title",
            "description", "item", "td", "th", "ul", "ol"}
 
