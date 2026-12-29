@@ -77,6 +77,17 @@ class ConnectTest(TempCase):
         self.assertIn("1,50 $", said)
         self.assertNotIn("cle-secrete-123", said + json.dumps(saved))
 
+    def test_a_connected_model_is_the_backup_of_the_session_unless_it_is_asked_to_do_everything(self):
+        _, said, saved = self.connect("gemini:gemini-x")
+        self.assertFalse(saved["main"])
+        self.assertIn("BRANCHÉ EN SECOURS : gemini:gemini-x", said)
+        self.assertIn("--principal", said)
+        self.assertIn("IA actuelle : la session Claude de l'abonnement, avec gemini:gemini-x en secours", self.connect()[1])
+        _, said, saved = self.connect("gemini:gemini-x", "--principal")
+        self.assertTrue(saved["main"])
+        self.assertNotIn("SECOURS", said)
+        self.assertIn("IA actuelle : gemini:gemini-x", self.connect()[1])
+
     def test_what_the_server_refuses_is_left_out(self):
         _, _, saved = self.connect("gemini:gemini-x", server=Server(accepts=lambda caps: not caps.effort))
         self.assertEqual((saved["table"]["capabilities"]["structured_output"], saved["table"]["capabilities"]["effort"]),
@@ -171,7 +182,7 @@ class ConnectTest(TempCase):
 
     def test_the_options_win_over_what_is_known_of_the_model(self):
         self.connect("anthropic:claude-opus-5-5", "--prix", "1", "2", "--sortie", "30000", env={"ANTHROPIC_API_KEY": "k" * 9})
-        table = connect.with_choice(config(), self.dir)["ai"]["providers"]["anthropic"]
+        table = connect.with_choice(config(), self.dir, backup=True)["ai"]["providers"]["anthropic"]
         caps = providers.capabilities_of("anthropic", table, "claude-opus-5-5")
         self.assertEqual((caps.prices_usd_per_mtok.input, caps.max_output_tokens), (1.0, 30_000))
 
@@ -182,7 +193,7 @@ class ConnectTest(TempCase):
         self.assertIn("--prix", said)
         _, said, _ = self.connect("ollama:qwen", "--adresse", "https://ia.example/v1", "--prix", "2", "10")
         self.assertIn("2,00 $", said)
-        table = connect.with_choice(config(), self.dir)["ai"]["providers"]["ollama"]
+        table = connect.with_choice(config(), self.dir, backup=True)["ai"]["providers"]["ollama"]
         self.assertFalse(providers.capabilities_of("ollama", table, "qwen").free)
         self.assertNotIn("gratuit", self.connect("gemini:gemini-x", "--prix", "5", "0")[1])
 
@@ -207,13 +218,13 @@ class ConnectTest(TempCase):
 
 
 class ChoiceTest(TempCase):
-    def save(self):
+    def save(self, main=True):
         table = config()["ai"]["providers"]["gemini"] | {"capabilities": {
             "structured_output": True, "json_mode": False, "effort": True, "max_context_tokens": 1_000_000,
             "max_output_tokens": 65_536, "prices": {"input": 1.0, "output": 2.0}}}
         (self.dir / "control").mkdir()
         (self.dir / "control" / "ai.json").write_text(json.dumps({
-            "provider": "gemini", "model": "gemini-x", "table": table, "budget": {"day_usd": 4.0}}), encoding="utf-8")
+            "provider": "gemini", "model": "gemini-x", "main": main, "table": table, "budget": {"day_usd": 4.0}}), encoding="utf-8")
 
     def choose(self):
         self.save()
@@ -223,6 +234,12 @@ class ChoiceTest(TempCase):
         cfg = config()
         self.assertIs(connect.with_choice(cfg, self.dir), cfg)
         self.assertEqual(list(self.dir.iterdir()), [])
+
+    def test_a_backup_leaves_the_session_in_place_until_it_is_called(self):
+        self.save(main=False)
+        cfg = config()
+        self.assertIs(connect.with_choice(cfg, self.dir), cfg)
+        self.assertEqual(connect.with_choice(cfg, self.dir, backup=True)["ai"]["routes"]["write_edition"]["candidates"], ["gemini:gemini-x"])
 
     def test_the_chosen_model_answers_every_task_and_nobody_waits_for_a_session(self):
         cfg = self.choose()["ai"]
@@ -245,9 +262,15 @@ class ChoiceTest(TempCase):
         self.assertEqual([engine.available(task) for task in ("research_press", "plan_research", "read_pages", "write_edition")],
                          [False, True, True, True])
 
-
     def test_the_newsletter_and_the_studies_use_the_chosen_model(self):
         self.save()
+        self.commands_reach_the_model()
+
+    def test_the_newsletter_and_the_studies_call_the_backup_on_request(self):
+        self.save(main=False)
+        self.commands_reach_the_model("--backup")
+
+    def commands_reach_the_model(self, *option):
         seen = []
 
         def edition(day, cutoff, cfg, folders, env, **kw):
@@ -260,7 +283,8 @@ class ChoiceTest(TempCase):
         with mock.patch.object(run, "run_edition", edition), mock.patch.object(equity, "Study", study), \
                 mock.patch.object(connect, "_account_variables", return_value={"GEMINI_API_KEY": "nouvelle"}), \
                 mock.patch("market_intelligence.cli._say"):
-            codes = [run.main(["--root", str(self.dir), "--date", "2026-12-01"]), equity.main(["--root", str(self.dir), "--ticker", "X"])]
+            codes = [run.main(["--root", str(self.dir), "--date", "2026-12-01", *option]),
+                     equity.main(["--root", str(self.dir), "--ticker", "X", *option])]
         self.assertEqual(codes, [0, 0])
         self.assertEqual([(cfg["ai"]["routes"]["write_edition"]["candidates"], env["GEMINI_API_KEY"]) for cfg, env in seen],
                          [(["gemini:gemini-x"], "nouvelle")] * 2)

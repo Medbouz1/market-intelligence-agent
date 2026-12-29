@@ -1,18 +1,21 @@
 """What deserves a look: no edition at the due time, a source that no longer moves, a computer on battery before an edition.
 
-The service shows the first and the last on the screen (``watch``) and gives the texts in ``/v1/status``. A computer that is
-off says nothing: an outside watchdog, called at the end of each edition (``ping``), notices the silence.
+The service shows the first and the last on the screen (``watch``) and gives the texts in ``/v1/status``. When the Claude
+session does not write the edition, it has the connected model write it (``ai.connect``). A computer that is off says
+nothing: an outside watchdog, called at the end of each edition (``ping``), notices the silence.
 """
 from __future__ import annotations
 
 import ctypes
 import http.client
 import re
+import socket
 import threading
 import urllib.request
 from datetime import date, datetime, time, timedelta
 
 from . import control
+from .ai import connect
 from .config import instrument_spec
 from .engine import config_for
 from .fmt import hour_text
@@ -21,7 +24,8 @@ from .runstate import read_json
 
 NIGHT = timedelta(hours=11)                          # before the edition: from 20:50 for 7:50
 WEEK = timedelta(days=7)                             # below, a holiday is enough to explain it
-UNDER_WAY = timedelta(minutes=45)                    # an edition takes ten minutes, half an hour when its research is long
+QUIET = timedelta(minutes=15)                        # nobody is writing any more: the session answered within 11 minutes over 19 editions
+ASLEEP = timedelta(minutes=5)                        # between two looks, one minute apart
 WARNING_ON_TOP = 0x30 | 0x40000
 
 
@@ -42,19 +46,37 @@ def _latest(reports):
     return read_json(path)["latest"] if path.is_file() else {"date": ""}
 
 
-def _under_way(runs, now):
-    """An edition of the day began a short time ago and has no outcome yet."""
+def _last_sign(runs, now):
+    """Last moment at which an unfinished edition of the day moved, or None."""
     states = [read_json(path) for path in runs.glob(now.date().isoformat() + "_*/run-*/state.json")]
-    return any(state["outcome"] is None and now - datetime.fromisoformat(state["created_at"]) < UNDER_WAY for state in states)
+    signs = [moment for state in states if state["outcome"] is None for moment in
+             (state["created_at"], *(stage[key] for stage in state["stages"].values() for key in ("started_at", "ended_at")))]
+    return max((datetime.fromisoformat(moment) for moment in signs if moment), default=None)
+
+
+def _awaited(root, now, latest):
+    """The edition of the day is one of those that come out by themselves, and it is not out."""
+    return now.weekday() < 5 and latest["date"] < now.date().isoformat() and control.newsletter_on(root, now.date())[0]
+
+
+def _left(root, folders, conf, now, awake, main):
+    """The hour is past and nobody writes the edition: since the computer is awake, the session had time to begin or to go on."""
+    due, sign = datetime.combine(now.date(), time.fromisoformat(conf["newsletter_time"]), now.tzinfo), _last_sign(folders.runs, now)
+    patience = QUIET if sign or not main else timedelta(minutes=1)      # a main model waits for nobody, but the network needs a moment
+    return _awaited(root, now, _latest(folders.reports)) and now - max(due, awake, sign or due) >= patience
 
 
 def _missing(root, folders, conf, now, latest):
-    today = now.date()
-    if (now.weekday() > 4 or now.time() < time.fromisoformat(conf["newsletter_due"]) or latest["date"] >= today.isoformat()
-            or not control.newsletter_on(root, today)[0] or _under_way(folders.runs, now)):
+    sign = _last_sign(folders.runs, now)
+    if (now.time() < time.fromisoformat(conf["newsletter_due"]) or not _awaited(root, now, latest)
+            or sign and now - sign < QUIET):
         return []
-    return ["Aucune newsletter du " + french_date(today) + " à " + hour_text(now)
-            + ". Vérifier que l'application Claude est ouverte."]
+    ai = connect.state(root, True)
+    model, look = ai["backup"] or ai, "Vérifier que l'application Claude est ouverte."
+    if model["provider"] != "session":
+        look = ("Vérifier Internet et le journal control/newsletter.log." if model["usable"] else
+                (look + " IA de secours" if ai["backup"] else "IA branchée") + " inutilisable : " + model["reason"] + ".")
+    return ["Aucune newsletter du " + french_date(now.date()) + " à " + hour_text(now) + ". " + look]
 
 
 def current(root, folders, conf, now):
@@ -68,18 +90,52 @@ def _on_battery():
     return bool(ctypes.windll.kernel32.GetSystemPowerStatus(status)) and status[0] == 0
 
 
+def _online():
+    """Without the Internet an edition would come out empty."""
+    try:
+        socket.create_connection(("query1.finance.yahoo.com", 443), timeout=5).close()
+    except OSError:
+        return False
+    return True
+
+
 def _show(text):
     threading.Thread(target=ctypes.windll.user32.MessageBoxW, args=(None, text, "MIA", WARNING_ON_TOP), daemon=True).start()
 
 
-def watch(root, folders, conf, now, stop, battery=_on_battery, show=_show):
-    """Windows only: look every minute until ``stop`` is set, and show each thing once."""
-    told = set()
+def _relay(root, folders, conf, now, awake, write, online):
+    """Have the connected model write the edition that nobody writes: (whether it was asked, what to say of it or None)."""
+    ai = connect.state(root, True)
+    model, main = ai["backup"] or ai, ai["backup"] is None
+    if model["provider"] == "session" or not model["usable"] or not _left(root, folders, conf, now, awake, main) or not online():
+        return False, None
+    code, name = write(root, conf), model["provider"] + ":" + model["model"]
+    if code == 3:                                    # another run is writing it after all
+        return False, None
+    if code:
+        return True, name + " n'a pas pu écrire la newsletter (code " + str(code) + "). Journal : control/newsletter.log."
+    return True, None if main else "La session Claude n'a pas répondu : " + name + " a écrit la newsletter."
+
+
+def watch(root, folders, conf, now, stop, battery=_on_battery, show=_show, write=control.edition, online=_online):
+    """Windows only: look every minute until ``stop`` is set, show each thing once, and ask the connected model, once a day,
+    for the edition that the Claude session does not write."""
+    told, asked, before, awake = set(), set(), None, None
     while not stop.wait(60):
         moment = now()
+        awake = moment if before is None or moment - before > ASLEEP else awake
+        before = moment
         try:
+            if moment.date() not in asked:
+                done, text = _relay(root, folders, conf, moment, awake, write, online)
+                if done:
+                    asked.add(moment.date())
+                if text:
+                    told.add(moment.date())          # said once, whatever is still missing
+                    show(text)
             upcoming = control.next_edition(root, moment, time.fromisoformat(conf["newsletter_time"]))
-            found = [(moment.date(), text) for text in _missing(root, folders, conf, moment, _latest(folders.reports))]
+            found = [(moment.date(), text) for text in _missing(root, folders, conf, moment, _latest(folders.reports))
+                     if moment - awake >= QUIET]     # the session starts a few minutes after the computer
         except (OSError, ValueError, KeyError):      # a file being written: the next look reads it again
             continue
         if upcoming and upcoming - moment <= NIGHT and battery():

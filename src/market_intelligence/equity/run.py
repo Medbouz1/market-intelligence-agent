@@ -219,6 +219,7 @@ def _parser():
     parser.add_argument("--force", action="store_true", help="nouvelle exécution ; l'ancienne est conservée")
     parser.add_argument("--no-ai", action="store_true", help="aucun texte rédigé")
     parser.add_argument("--no-wait", action="store_true", help="n'attend plus la session : ses textes manquent")
+    parser.add_argument("--backup", action="store_true", help="le modèle branché en secours répond à la place de la session")
     parser.add_argument("--config", type=Path)
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="dossier des données (défaut : dossier courant)")
     return parser
@@ -228,7 +229,7 @@ def main(argv=None):
     """0 finished, 1 failed, 2 bad arguments, 3 another run in progress, 10 waiting for the session."""
     argv = sys.argv[1:] if argv is None else argv
     args, cfg = _parser().parse_args(argv), None
-    cfg = connect.with_choice(load_config(args.config), args.root)
+    cfg = connect.with_choice(load_config(args.config), args.root, args.backup)
     folders = folders_of(cfg, args.root, os.environ)
 
     def now():

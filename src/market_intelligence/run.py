@@ -503,6 +503,8 @@ def _parser():
     parser.add_argument("--no-ai", action="store_true", help="aucun appel d'IA : édition dégradée")
     parser.add_argument("--no-wait", action="store_true",
                         help="n'attend plus la session : les textes sans réponse manquent à l'édition")
+    parser.add_argument("--backup", action="store_true",
+                        help="le modèle branché en secours répond à la place de la session (ai.connect)")
     parser.add_argument("--auto", action="store_true",
                         help="exécution planifiée : rien si la newsletter automatique est désactivée (control/)")
     parser.add_argument("--config", type=Path)
@@ -516,7 +518,7 @@ def main(argv=None):
     edition switched off, 10 waiting for the session."""
     args = _parser().parse_args(argv)
     try:
-        return _main(args, connect.with_choice(load_config(args.config), args.root))
+        return _main(args, connect.with_choice(load_config(args.config), args.root, args.backup))
     except EditionLocked as exc:
         cli._say(["ARRÊT : " + str(exc)])
         return EXIT["locked"]

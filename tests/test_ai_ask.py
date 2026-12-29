@@ -53,19 +53,20 @@ class DocumentsTest(AskCase):
 
 @needs_jsonschema
 class AskTest(AskCase):
-    def answer(self, model, question="Quel régime ?"):
+    def answer(self, model, *option, question="Quel régime ?"):
         said = []
         connect_file = self.dir / "control" / "ai.json"
-        connect_file.parent.mkdir()
-        connect_file.write_text(json.dumps({"provider": "fake", "model": "m", "budget": {}, "table": {"adapter": "replay"}}),
+        connect_file.parent.mkdir(exist_ok=True)
+        connect_file.write_text(json.dumps({"provider": "fake", "model": "m", "main": not option, "budget": {}, "table": {"adapter": "replay"}}),
                                 encoding="utf-8")
         with only(model), mock.patch.dict(connect.os.environ):
-            code = ask.main(["--root", str(self.dir)], question=question, say=said.extend, now=Clock(NOW))
+            code = ask.main(["--root", str(self.dir), *option], question=question, say=said.extend, now=Clock(NOW))
         return code, said
 
     def test_the_answer_of_the_chosen_model_is_shown(self):
-        model = Model({"ask": [{"answer": "Régime neutre (reports/2026-12-01/mi.md)."}]})
-        self.assertEqual(self.answer(model), (0, ["Régime neutre (reports/2026-12-01/mi.md)."]))
+        for option in ((), ("--backup",)):
+            model = Model({"ask": [{"answer": "Régime neutre (reports/2026-12-01/mi.md)."}]})
+            self.assertEqual(self.answer(model, *option), (0, ["Régime neutre (reports/2026-12-01/mi.md)."]))
         task = model.seen[0]
         self.assertIn("Aucun conseil personnalisé", task.system)
         self.assertIn("Quel régime ?", task.instruction)

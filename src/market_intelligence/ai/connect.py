@@ -1,12 +1,14 @@
-"""Which AI answers: the Claude session of the subscription (the default), or any API model, chosen by one command.
+"""Which AI answers: the Claude session of the subscription, with any API model as its backup, or that model alone.
 
-    python -m market_intelligence.ai.connect mistral:mistral-large-latest    connects a model of a known service
-    python -m market_intelligence.ai.connect session                         goes back to the Claude session
+    python -m market_intelligence.ai.connect mistral:mistral-large-latest    a model of a known service, for when the session does not answer
+    python -m market_intelligence.ai.connect mistral:mistral-large-latest --principal      the same one for everything, without Claude
+    python -m market_intelligence.ai.connect session                         the Claude session alone
     python -m market_intelligence.ai.connect                                 shows the choice and the known services
 
 The key is read in the environment and never written nor shown; the limits and the prices come from a public catalogue,
 or from the options. A model is saved only after it answered one very small question, in the first form of request that
 its server accepts. The choice is ``control/ai.json``, on this computer; ``with_choice`` applies it to the configuration.
+The local service calls the backup (``alerts.watch`` for the newsletter, ``control`` for the studies and the questions).
 """
 from __future__ import annotations
 
@@ -59,14 +61,16 @@ def _file(root):
 
 
 def chosen(root):
-    """The saved choice, or None: the Claude session."""
+    """The connected model, or None: the Claude session alone."""
     return read_json(_file(root)) if _file(root).is_file() else None
 
 
-def with_choice(cfg, root):
-    """The configuration where the chosen model answers every task: no session is awaited, a run always ends."""
+def with_choice(cfg, root, backup=False):
+    """The configuration where the connected model answers every task: no session is awaited, a run always ends.
+
+    A model that is only the backup of the session changes nothing until it is called (``backup``)."""
     choice = chosen(root)
-    if choice is None:
+    if choice is None or not (choice["main"] or backup):
         return cfg
     routes = {task: {"candidates": [choice["provider"] + ":" + choice["model"]]} for task in cfg["ai"]["routes"]}
     out = deep_merge(cfg, {"ai": {"enabled": True, "timeout_s": TIMEOUT_S, "max_retries": 1, "budget": choice["budget"], "routes": routes}})
@@ -94,12 +98,15 @@ def environment():
 
 
 def state(root, claude):
-    """Which AI answers now and whether it can, for the local service. ``claude``: Claude Code is on this computer."""
+    """Which AI answers now, whether it can, and its ``backup`` or None, for the local service. ``claude``: Claude Code is on
+    this computer."""
     choice = chosen(root)
+    session = {"provider": "session", "model": "claude", "usable": claude, "reason": None if claude else "Claude Code introuvable"}
     if choice is None:
-        return {"provider": "session", "model": "claude", "usable": claude, "reason": None if claude else "Claude Code introuvable"}
+        return session | {"backup": None}
     reason = adapters.unusable_reason(choice["provider"], choice["table"], environment())
-    return {"provider": choice["provider"], "model": choice["model"], "usable": reason is None, "reason": reason}
+    model = {"provider": choice["provider"], "model": choice["model"], "usable": reason is None, "reason": reason}
+    return model | {"backup": None} if choice["main"] else session | {"backup": model}
 
 
 # --- limits and prices -------------------------------------------------------------------------------------------
@@ -212,10 +219,12 @@ def _edition_cost(caps):
     return 0.0 if caps.free or prices is None else (EDITION_TOKENS[0] * prices.input + EDITION_TOKENS[1] * prices.output) / MTOK
 
 
-def _summary(name, model, table, caps, budget, latency, used):
+def _summary(name, model, main, caps, budget, latency, used):
     prices, cost = caps.prices_usd_per_mtok, budget["expected_edition_usd"]
     form = "schéma imposé" if caps.structured_output else "format JSON" if caps.json_mode else "consigne écrite"
-    lines = ["BRANCHÉ : " + name + ":" + model + " répond pour la newsletter, les études et les questions.",
+    lines = ["BRANCHÉ : " + name + ":" + model + " répond pour la newsletter, les études et les questions, sans session Claude." if main else
+             "BRANCHÉ EN SECOURS : " + name + ":" + model + " prend le relais quand la session Claude ne répond pas, pour la newsletter, "
+             "les études et les questions. Sinon, il ne dépense rien.",
              "Essai : réponse conforme en " + number(latency / 1000, 1) + " s (" + form + (", effort réglé)." if caps.effort else ")."),
              "Limites : " + number(caps.max_context_tokens, 0) + " jetons de contexte, " + number(caps.max_output_tokens, 0)
              + " en sortie.",
@@ -240,7 +249,8 @@ def _summary(name, model, table, caps, budget, latency, used):
         lines.append("Déjà dépensé aujourd'hui : " + number(used, 2) + " $." if used + cost <= budget["day_usd"] else
                      "ATTENTION : " + number(used, 2) + " $ déjà dépensés aujourd'hui, il ne reste pas de quoi faire une édition "
                      "avant demain. Relever le plafond avec --plafond DOLLARS (par jour).")
-    return lines + ["Retour à la session Claude : python -m market_intelligence.ai.connect session"]
+    return lines + ([] if main else ["Pour lui confier tout, sans Claude : la même commande avec --principal."]) \
+        + ["Pour le débrancher : python -m market_intelligence.ai.connect session"]
 
 
 def _connect(cfg, args, env, get, now):
@@ -266,15 +276,16 @@ def _connect(cfg, args, env, get, now):
     journal = CallJournal(folders_from(cfg, args.root, env).ai_calls, clock=now)
     used = Budget(usual | budget, journal, clock=now).spent_day()
     control.folder(args.root)
-    write_json(_file(args.root), {"provider": name, "model": model, "table": table, "budget": budget,
+    write_json(_file(args.root), {"provider": name, "model": model, "main": args.principal, "table": table, "budget": budget,
                                   "checked_at": now().isoformat(timespec="seconds")})
-    return _summary(name, model, table, caps, usual | budget, latency, used)
+    return _summary(name, model, args.principal, caps, usual | budget, latency, used)
 
 
 def _shown(cfg, root, env):
-    choice = chosen(root)
-    lines = ["IA actuelle : " + (choice["provider"] + ":" + choice["model"] + " (branchée le " + choice["checked_at"][:10] + ")"
-                                 if choice else "la session Claude de l'abonnement"), "Services connus :"]
+    choice, session = chosen(root), "la session Claude de l'abonnement"
+    model = choice and choice["provider"] + ":" + choice["model"]
+    lines = ["IA actuelle : " + (session + ", sans secours" if not choice else model if choice["main"] else session + ", avec " + model + " en secours")
+             + (" (branché le " + choice["checked_at"][:10] + ")" if choice else ""), "Services connus :"]
     for name, table in cfg["ai"]["providers"].items():
         if table["adapter"] == "session":
             continue
@@ -285,8 +296,10 @@ def _shown(cfg, root, env):
 
 
 def _parser():
-    parser = argparse.ArgumentParser(description="Choisir l'IA de la newsletter et des études : la session Claude, ou un modèle d'API.")
-    parser.add_argument("choix", nargs="?", help="service:modèle, ou « session » ; sans argument, montre le choix actuel")
+    parser = argparse.ArgumentParser(description="Choisir l'IA de la newsletter et des études : la session Claude, un modèle d'API en "
+                                                 "secours de la session, ou ce modèle seul.")
+    parser.add_argument("choix", nargs="?", help="service:modèle, ou « session » (sans secours) ; sans argument, montre le choix actuel")
+    parser.add_argument("--principal", action="store_true", help="le modèle fait tout, sans attendre de session Claude")
     parser.add_argument("--adresse", metavar="URL", help="adresse d'un service compatible OpenAI qui n'est pas connu")
     parser.add_argument("--cle", metavar="VARIABLE", help="variable d'environnement qui contient la clé (jamais la clé)")
     parser.add_argument("--prix", type=float, nargs=2, metavar=("ENTRÉE", "SORTIE"), help="dollars par million de jetons")
@@ -307,7 +320,7 @@ def main(argv=None, *, env=None, get=fetch, say=cli._say, now=lambda: datetime.n
         return 0
     if args.choix == "session":
         _file(args.root).unlink(missing_ok=True)
-        say(["BRANCHÉ : la session Claude de l'abonnement recherche et rédige."])
+        say(["La session Claude de l'abonnement recherche et rédige, sans IA de secours."])
         return 0
     try:
         say(_connect(cfg, args, env, get, now))

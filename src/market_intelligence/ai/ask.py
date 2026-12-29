@@ -74,10 +74,11 @@ def task(root, question):
 def main(argv=None, *, question=None, say=cli._say, now=lambda: datetime.now(PARIS)):
     """0 answered, 1 without answer: the reason is shown."""
     parser = argparse.ArgumentParser(description="Répondre à une question sur la newsletter et les études (question sur l'entrée standard).")
+    parser.add_argument("--backup", action="store_true", help="le modèle branché en secours répond à la place de la session")
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="dossier des données (défaut : dossier courant)")
     args = parser.parse_args(argv)
     question = sys.stdin.read().strip() if question is None else question
-    cfg = connect.with_choice(load_config(), args.root)
+    cfg = connect.with_choice(load_config(), args.root, args.backup)
     engine = build_engine(cfg, connect.environment(), journal_dir=folders_from(cfg, args.root, os.environ).ai_calls, now=now)
     if engine is None:
         say(["Question sans réponse : aucun modèle utilisable (python -m market_intelligence.ai.connect)."])

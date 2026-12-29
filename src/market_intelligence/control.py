@@ -223,6 +223,15 @@ def _claude(conf, kind, which, extra=()):
             "dontAsk", "--tools", tools, "--allowedTools", *allowed, *extra]
 
 
+def _backup(root):
+    """(the connected model that takes over from the session, or None; why it cannot, in French, or None)."""
+    from .ai.connect import state
+    model = state(root, True)["backup"]                # a main model never lets a run wait for the session
+    if model and not model["usable"]:
+        return None, "IA de secours inutilisable : " + model["reason"]
+    return model, None
+
+
 def _era(root, task, conf, run, which, log):
     python = _python()
     args = ["-B", "-m", "market_intelligence.equity.run", "--ticker", task["ticker"], "--config", "deploy/cloud.toml"]
@@ -237,29 +246,56 @@ def _era(root, task, conf, run, which, log):
             .replace("{command}", " ".join([shown, *args])).replace("{python}", shown)
         rules = ["Bash(" + shown + " -B -m market_intelligence." + module + " *)"
                  for module in ("equity.run", "read", "ai.check_answer")] + ["Bash(date *)"]
-        session = run(_claude(conf, "era", which, rules), root, log, prompt, conf["era_timeout_minutes"] * 60)
-        if session:
-            notes.append("la session Claude a échoué (code " + str(session) + ")")
+        backup, problem = _backup(root)
+        try:
+            session = run(_claude(conf, "era", which, rules), root, log, prompt, conf["era_timeout_minutes"] * 60)
+            if session:
+                notes.append("la session Claude a échoué (code " + str(session) + ")")
+        except (RuntimeError, OSError) as exc:         # no Claude here, or too long
+            if not backup:
+                raise
+            notes.append(str(exc))
         code = run([python, *args], root, log)
+        if code == 10 and backup:
+            notes.append("textes demandés à l'IA de secours")
+            code = run([python, *args, "--backup"], root, log)
         if code == 10:
+            notes += [problem] if problem else []
             notes.append("textes manquants")
             code = run([python, *args, "--no-wait"], root, log)
     done = {0: "étude terminée", 1: "échec de l'étude", 2: "arguments refusés", 3: "une autre étude est en cours"}
     return code, "; ".join([done.get(code, "code " + str(code))] + notes), {}
 
 
+def edition(root, conf, run=step):
+    """Exit code of the edition of the day without a session: it goes on with what a session already answered, then the
+    connected model does the rest."""
+    command = [_python(), "-B", "-m", "market_intelligence.run", "--config", "deploy/cloud.toml", "--cutoff",
+               conf["newsletter_time"], "--auto"]
+    log = folder(root) / "newsletter.log"
+    code = run(command, root, log)
+    return run([*command, "--backup"], root, log) if code == 10 else code
+
+
 def _ask(root, task, conf, run, which, log):
     from .ai.connect import chosen
-    answer, who = log.with_suffix(".answer.md"), "la session Claude"
-    if chosen(root):
-        who, command, prompt = "le modèle branché", [_python(), "-B", "-m", "market_intelligence.ai.ask"], task["question"]
-    else:
-        command = _claude(conf, "ask", which)
-        prompt = (DEPLOY / "claude_ask.md").read_text(encoding="utf-8").replace("{question}", task["question"])
-    code = run(command, root, answer, prompt, conf["ask_timeout_minutes"] * 60)
-    text = answer.read_text(encoding="utf-8").strip()[:20000] if answer.is_file() else ""
-    return code, "réponse écrite" if code == 0 else who + " a échoué (code " + str(code) + ")" + (" : " + text[-300:] if text else ""), {
-        "answer": text if code == 0 else None}
+    answer, choice, (backup, problem) = log.with_suffix(".answer.md"), chosen(root), _backup(root)
+    model, notes = [_python(), "-B", "-m", "market_intelligence.ai.ask"], []
+    turns = [("le modèle branché", model)] if choice and choice["main"] else [("la session Claude", None)]
+    turns += [("l'IA de secours", [*model, "--backup"])] if backup else []
+    for who, command in turns:
+        answer.unlink(missing_ok=True)
+        order = task["question"] if command else (DEPLOY / "claude_ask.md").read_text(encoding="utf-8").replace("{question}", task["question"])
+        try:
+            code = run(command or _claude(conf, "ask", which), root, answer, order, conf["ask_timeout_minutes"] * 60)
+        except (RuntimeError, OSError) as exc:         # no Claude here, or too long
+            notes.append(str(exc))
+            continue
+        text = answer.read_text(encoding="utf-8").strip()[:20000] if answer.is_file() else ""
+        if code == 0:
+            return 0, "réponse écrite" + (" par l'IA de secours" if "--backup" in (command or ()) else ""), {"answer": text}
+        notes.append(who + " a échoué (code " + str(code) + ")" + (" : " + text[-300:] if text else ""))
+    return 1, "; ".join(notes + ([problem] if problem else [])), {"answer": None}
 
 
 def carry_out(root, task, conf, now, run=step, which=shutil.which):
