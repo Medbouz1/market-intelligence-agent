@@ -388,11 +388,14 @@ class Edition:
                     self._replace(source, target / name)
                 except OSError as exc:
                     problems.append("livraison impossible de " + name + " : " + cause(exc))
+        frozen = []
         try:
-            interface.publish(read_json(self.file("report.json")), self.folders.reports, self.now(), self.cfg)
+            report = read_json(self.file("report.json"))
+            frozen = alerts.frozen(report, self.cfg)
+            interface.publish(report, self.folders.reports, self.now(), self.cfg)
         except Exception as exc:  # the edition is delivered: another application will read the one before
             problems.append("interface de lecture non écrite : " + cause(exc))
-        self.lines += ["AVERTISSEMENT : " + text for text in problems + alerts.frozen(read_json(self.file("report.json")), self.cfg)]
+        self.lines += ["AVERTISSEMENT : " + text for text in problems + frozen]
         return problems
 
     def _replace(self, source, target):

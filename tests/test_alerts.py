@@ -1,4 +1,5 @@
 """Alerts: an edition that did not come out, a source that no longer moves, a computer left on battery before an edition."""
+import http.client
 import json
 import tempfile
 import unittest
@@ -9,6 +10,8 @@ from unittest import mock
 from market_intelligence import alerts, control
 from market_intelligence.config import load_config
 from market_intelligence.fmt import PARIS
+from market_intelligence.run import folders_from
+from market_intelligence.runstate import open_run
 
 CFG = load_config()
 STALE = "donnée périmée (stale) : dernière observation le {}, plus de 4 jours ouvrés avant l'édition"
@@ -34,14 +37,15 @@ class AlertsTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        self.reports = self.root / "reports"
+        self.folders = folders_from(CFG, self.root, {})
+        self.reports = self.folders.reports
         self.reports.mkdir()
 
     def publish(self, day, *texts):
         (self.reports / "newsletter.json").write_text(json.dumps({"latest": {"date": day, "alerts": list(texts)}}), encoding="utf-8")
 
     def current(self, moment):
-        return alerts.current(self.root, self.reports, CFG["control"], at(moment))
+        return alerts.current(self.root, self.folders, CFG["control"], at(moment))
 
     def test_a_missing_edition_is_told_from_the_due_time_on_the_days_it_runs(self):
         late = ["Aucune newsletter du 11/01/2030 à 8h30. Vérifier que l'application Claude est ouverte."]
@@ -56,10 +60,18 @@ class AlertsTest(unittest.TestCase):
         control.update(self.root, {"newsletter": {"enabled": False}}, at("2030-01-11T07:00"))
         self.assertEqual(self.current("2030-01-11T09:00"), [])
 
+    def test_an_edition_being_written_is_not_missing(self):
+        state, _ = open_run(self.folders.runs / "2030-01-11_0750", "2030-01-11_0750", lambda: at("2030-01-11T08:22"))
+        self.assertEqual(self.current("2030-01-11T08:30"), [])
+        self.assertEqual(len(self.current("2030-01-11T09:10")), 1)                    # it stopped on the way
+        state.finish("failed")
+        self.assertEqual(len(self.current("2030-01-11T08:31")), 1)
+
     def test_the_sources_that_no_longer_move_are_named_once_with_their_last_day(self):
         log = [{"status": "stale", "collector": "boe_gilts", "note": code + " : " + STALE.format(day)}
                for code, day in (("Gilt 2Y", "04/01/2030"), ("Gilt 10Y", "04/01/2030"), ("TTF", "05/01/2030"))]   # a holiday
         log += [{"status": "stale", "note": "Publié à 8h24, après l'heure d'arrêt : non utilisé"},   # a page of the research
+                {"status": "stale", "collector": "yahoo", "note": "séances ^GSPC : 40 ligne(s)"},    # its line above has the day
                 {"status": "ok", "collector": "boe_gilts", "note": "lu"}]
         report = {"schema_version": "0.6", "edition": {"date": "2030-01-11", "collection": {"log": log}}}
         self.assertEqual(alerts.frozen(report, CFG), ["Source figée : Gilt 2 ans, Gilt 10 ans, dernière observation le 04/01/2030."])
@@ -67,7 +79,7 @@ class AlertsTest(unittest.TestCase):
 
     def shown(self, *moments, battery=False):
         said, clock = [], iter([at(m) for m in moments])
-        alerts.watch(self.root, self.reports, CFG["control"], lambda: next(clock), Ticks(len(moments)), battery=lambda: battery,
+        alerts.watch(self.root, self.folders, CFG["control"], lambda: next(clock), Ticks(len(moments)), battery=lambda: battery,
                      show=said.append)
         return said
 
@@ -89,8 +101,9 @@ class AlertsTest(unittest.TestCase):
         with mock.patch("urllib.request.urlopen") as opened:
             self.assertIsNone(alerts.ping("https://watch.example/x"))
         self.assertEqual(opened.call_args.args, ("https://watch.example/x",))
-        with mock.patch("urllib.request.urlopen", side_effect=OSError("panne")):
-            self.assertIn("non prévenue", alerts.ping("https://watch.example/x"))
+        for failure in (OSError("panne"), http.client.InvalidURL("espace"), http.client.BadStatusLine("?")):
+            with mock.patch("urllib.request.urlopen", side_effect=failure):
+                self.assertIn("non prévenue", alerts.ping("https://watch.example/x"))
         self.assertIn("non prévenue", alerts.ping("pas une adresse"))
 
     def test_an_unreadable_file_does_not_stop_the_watch(self):

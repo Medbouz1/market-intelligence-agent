@@ -42,7 +42,8 @@ class Api:
         self.root, self.cfg, self.conf, self.now = Path(root), cfg, cfg["control"], now
         self.search, self.lookup, self.info, self.which = search, lookup, info, which or shutil.which
         self.lookup_all, self.daily = lookup_all, daily
-        self.files = {"newsletter": folders_from(cfg, root, os.environ).reports / "newsletter.json",
+        self.folders = folders_from(cfg, root, os.environ)
+        self.files = {"newsletter": self.folders.reports / "newsletter.json",
                       "studies": folders_of(cfg, root).runs / "studies.json"}
 
     def _ledger(self):
@@ -57,7 +58,7 @@ class Api:
                 "settings": control.settings(self.root),
                 "newsletter": {"automatic_today": on, "reason": why,
                                "next_edition": upcoming.isoformat(timespec="minutes") if upcoming else None},
-                "alerts": alerts.current(self.root, self.files["newsletter"].parent, self.conf, now),
+                "alerts": alerts.current(self.root, self.folders, self.conf, now),
                 "claude_code": claude, "ai": connect.state(self.root, claude), "waits": control.waits(self.root, now),
                 "running": [j for j in found if j["state"] == "running"],
                 "queued": [j for j in found if j["state"] == "requested"],
@@ -162,7 +163,7 @@ def main(argv=None):
     stop = threading.Event()
     threading.Thread(target=control.work, args=(root, cfg["control"], _now, stop), daemon=True).start()
     if os.name == "nt":
-        threading.Thread(target=alerts.watch, args=(root, folders_from(cfg, root, os.environ).reports, cfg["control"], _now, stop),
+        threading.Thread(target=alerts.watch, args=(root, folders_from(cfg, root, os.environ), cfg["control"], _now, stop),
                          daemon=True).start()
     print("Service MI : http://127.0.0.1:" + str(port) + " ; jeton dans control/token")
     try:
