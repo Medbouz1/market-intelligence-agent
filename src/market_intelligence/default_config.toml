@@ -1720,7 +1720,7 @@ repairs = 2                  # réparations demandées avant de laisser un bloc 
 [ai.providers.anthropic]
 adapter = "anthropic"
 enabled = false
-api_key_env = "ANTHROPIC_API_KEY"
+api_key_env = "MIA_ANTHROPIC_API_KEY"  # jamais ANTHROPIC_API_KEY : Claude Code la dépenserait à la place de l'abonnement
 base_url = "https://api.anthropic.com"
 data_classes = ["public"]
 

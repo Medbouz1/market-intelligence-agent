@@ -202,6 +202,8 @@ def step(command, root, out, stdin=None, timeout=None):
     except (ValueError, AttributeError) as exc:           # typed by hand: a Windows path with single backslashes
         raise ValueError("control/local.json illisible (" + str(exc) + ")") from None
     env = os.environ | extra | {"PYTHONUTF8": "1", "PYTHONPATH": "src", "ENABLE_CLAUDEAI_MCP_SERVERS": "false"}
+    if "-p" in command:                                   # claude -p spends a key that it finds rather than the subscription
+        env = {k: v for k, v in env.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
     with open(out, "a", encoding="utf-8") as handle:
         child = subprocess.Popen([str(c) for c in command], cwd=root, env=env, stdout=handle, stderr=subprocess.STDOUT,
                                  stdin=subprocess.DEVNULL if stdin is None else subprocess.PIPE, text=True,

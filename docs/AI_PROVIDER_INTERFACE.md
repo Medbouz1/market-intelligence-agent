@@ -109,7 +109,7 @@ Champs facultatifs en plus : capacités `free`, `json_mode`, `effort`, `web`, `e
 | Adaptateur | Couvre | Remarques |
 |---|---|---|
 | `session` | session Claude de l'abonnement | §3 bis. Aucune clé, coût nul, jetons inconnus. Le modèle est celui que la réponse déclare |
-| `anthropic` | Claude par l'API (bibliothèque officielle) | clé dans `ANTHROPIC_API_KEY`. Accès facturé à l'usage : un abonnement ne sert jamais d'API. Éteint tant qu'il n'est pas branché (§4) |
+| `anthropic` | Claude par l'API (bibliothèque officielle) | clé dans `MIA_ANTHROPIC_API_KEY`, un nom à part : `claude -p` dépense toute clé `ANTHROPIC_API_KEY` présente au lieu de l'abonnement ([documentation](https://code.claude.com/docs/en/authentication)). Accès facturé à l'usage : un abonnement ne sert jamais d'API. Éteint tant qu'il n'est pas branché (§4) |
 | `openai_compat` | OpenAI, Gemini, Mistral, DeepSeek, xAI, Groq, OpenRouter, Ollama, tout service compatible | la forme des requêtes que le serveur accepte est trouvée au branchement ; seul le format JSON simple est supposé accepté quand un schéma l'est. Éteint tant qu'il n'est pas branché |
 | `replay` | tests, rejeu d'une édition | réponses archivées, jamais le réseau |
 
@@ -209,7 +209,7 @@ Une clé expire, un crédit s'épuise : relancer la commande de branchement de t
 
 | Service | Variable de la clé |
 |---|---|
-| `anthropic` | `ANTHROPIC_API_KEY` |
+| `anthropic` | `MIA_ANTHROPIC_API_KEY`, jamais `ANTHROPIC_API_KEY` (§3) |
 | `openai` | `OPENAI_API_KEY` |
 | `gemini` | `GEMINI_API_KEY` |
 | `mistral` | `MISTRAL_API_KEY` |

@@ -275,7 +275,7 @@ class WritingStageTest(ReplayCase):
         from test_ai_support import HAS_ANTHROPIC
         if not HAS_ANTHROPIC:
             self.skipTest("SDK anthropic absent")
-        ai = build_engine(cfg, {"ANTHROPIC_API_KEY": "sk-ant-test-0000"}, journal_dir=self.dir / "j", now=Clock())
+        ai = build_engine(cfg, {"MIA_ANTHROPIC_API_KEY": "sk-ant-test-0000"}, journal_dir=self.dir / "j", now=Clock())
         result = edition.write(self.snapshot, data_report(self.snapshot, cfg), self.facts, ai, cfg)
         self.assertEqual({m["reason"] for m in result["missing"] if m["block"] != "morning"}, {"budget_exceeded"})
 

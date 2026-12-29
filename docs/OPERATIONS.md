@@ -24,7 +24,7 @@ Variables d'environnement, toutes facultatives :
 | `MI_DELIVER_DIR` | dossier qui reçoit aussi le PDF et le texte. La tâche planifiée le donne sur sa ligne ; le service local, qui lance l'IA de secours, le lit dans `control/local.json` (`{"env": {"MI_DELIVER_DIR": "G:/…"}}`, avec des `/`) : y mettre le même |
 | `MI_CONFIG` | configuration lue quand `--config` n'est pas donné |
 | `MI_PING_URL` | adresse appelée quand l'édition du jour est sortie, pour une surveillance extérieure (§7) |
-| `ANTHROPIC_API_KEY`, `MISTRAL_API_KEY`… | clé du service branché. À mettre dans les variables du compte Windows, jamais dans un fichier du dépôt : elle est lue dès l'exécution suivante, sans redémarrer |
+| `MIA_ANTHROPIC_API_KEY`, `MISTRAL_API_KEY`… | clé du service branché, sous le nom que donne `ai.connect`. Pour Anthropic, ne pas créer `ANTHROPIC_API_KEY` : Claude Code la dépenserait au lieu de l'abonnement ; le service local la cache aux sessions qu'il lance. À mettre dans les variables du compte Windows, jamais dans un fichier du dépôt : elle est lue dès l'exécution suivante, sans redémarrer |
 | `PYTHONUTF8=1` | recommandé dans une console Windows |
 
 ## 2. La journée
